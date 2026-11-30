@@ -9,8 +9,8 @@ The content is produced from the same lines as the on-screen / PDF label (label_
 ^CI28 (UTF-8) is used for Turkish characters (Zebra firmware V60.14 / V53.15 and later)."""
 from textwrap import wrap
 
-from .label_content import (card_fields, card_layout, code128, label_barcode, label_kind, label_lines, qr_matrix,
-                            simple_layout)
+from .label_content import (CARD_KINDS, card_fields, card_layout, code128, label_barcode, label_kind, label_lines,
+                            qr_matrix, simple_layout)
 from .label_templates import LabelTemplate
 
 
@@ -25,7 +25,7 @@ def label_zpl(t: LabelTemplate, d: dict, copies: int = 1) -> str:
     n = len(qr_matrix(d["payload"]))
     out = ["^XA", "^CI28", f"^PW{W}", f"^LL{H}", f"^LH{round(t.offset_x_mm * dpm)},{round(t.offset_y_mm * dpm)}",
            "^POI" if t.rotate == 180 else "^PON"]
-    if label_kind(d) == "lot":                               # card layout (same as on screen)
+    if label_kind(d) in CARD_KINDS:                            # card layout (same as on screen)
         return "\n".join([*out, *_card(t, d, W, H, dpm, n), f"^PQ{max(1, copies)}", "^XZ"])
     bc = label_barcode(t, d)
     L = simple_layout(t, W, H, dpm, bool(bc))

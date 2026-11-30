@@ -32,8 +32,8 @@ FIELDS = {          # key → name in the UI
 }
 NEW_FIELDS = ("expiry", "barcode")      # fields added later: on by default in old templates too
 OFF_FIELDS = ("date", "location", "category", "specs", "shelf")      # off in a new template
-# What each kind of label can show (the QR code is always there), and what it shows unless changed. "lot" starts with
-# the template's own fields (show).
+# What each kind of label can show (the QR code is always there), and what it shows unless changed. The card labels
+# (product and lot) start with the template's own fields (show).
 CONTENT = {
     "product": {k: FIELDS[k] for k in ("name", "sku", "maker", "category", "specs", "shelf", "qty", "company", "date", "barcode")},
     "lot": FIELDS,
@@ -42,7 +42,7 @@ CONTENT = {
     "equipment": {"code": "Ekipman kodu", "name": "Ekipman adı", "cal": "Sonraki kalibrasyon",
                   "company": FIELDS["company"], "date": FIELDS["date"], "barcode": FIELDS["barcode"]},
 }
-DEFAULT_CONTENT = {"product": ("name",), "location": ("address",), "equipment": ("code", "name", "cal", "barcode")}
+DEFAULT_CONTENT = {"location": ("address",), "equipment": ("code", "name", "cal", "barcode")}
 MAX_TEXT = 60
 A4_W, A4_H = 210.0, 297.0
 DESIGN_RANGES = {"w_mm": (15, 210), "h_mm": (10, 297), "cols": (1, 10), "rows": (1, 30),
@@ -89,8 +89,8 @@ class LabelTemplate:
         chosen = (self.content or {}).get(kind)
         if chosen is not None:
             return set(chosen["fields"])
-        if kind == "lot":
-            return {k for k in FIELDS if self.show.get(k, k in NEW_FIELDS)}
+        if kind in ("product", "lot"):
+            return {k for k in CONTENT[kind] if self.show.get(k, k in NEW_FIELDS)}
         return set(DEFAULT_CONTENT.get(kind, ()))
 
     def text_of(self, kind: str) -> str:

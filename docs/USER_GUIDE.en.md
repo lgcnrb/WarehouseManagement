@@ -561,7 +561,7 @@ lot code**, and packages are not split: the quantity is always the whole lot.
 
 | Label | With the QR code (default) |
 |---|---|
-| **Product** | Product name |
+| **Product** | Card layout: stock code, product name, brand and model, quantity and the stock code barcode (depends on the template) |
 | **Location** | Location |
 | **Equipment** | Equipment code, name, next calibration and barcode |
 | **Lot** | Stock code, product name, brand and model, lot, quantity, expiry and the lot code barcode |

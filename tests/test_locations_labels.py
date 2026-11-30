@@ -140,15 +140,19 @@ def _texts(t, d):
     return [x[0] for x in lc.label_lines(t, d)]
 
 
-def test_default_labels_have_only_the_qr_and_one_text(eng):
+def test_default_product_label_is_a_card_and_the_location_label_only_qr_and_address(eng):
     with session_scope(eng) as s:
         for t in lt.load(s):
-            assert _texts(t, lc.SAMPLES["product"]) == ["Konveyör bandı 480x15"]
-            assert _texts(t, lc.SAMPLES["location"]) == ["ANA:A1-1"]
-            assert lc.label_barcode(t, lc.SAMPLES["product"]) == lc.label_barcode(t, lc.SAMPLES["location"]) == ""
-            for d in (lc.SAMPLES["product"], lc.SAMPLES["location"]):
-                z = zpl.label_zpl(t, d)
-                assert "^BQN" in z and "^BCN" not in z and d["payload"] in z
+            d = lc.SAMPLES["product"]
+            card, z = lc.card_fields(t, d), zpl.label_zpl(t, d)
+            assert card["sku"] == "KNV-0002" and card["cols"] == [("MİKTAR", "20 adet")]        # no lot, no expiry
+            assert bool(card["name"]) == t.show["name"] and bool(card["maker"]) == t.show["maker"]
+            assert lc.label_barcode(t, d) == "KNV-0002" and "STOK KODU" in z and "^BQN" in z and "^BCN" in z
+            assert "ANA:A1-3" not in str(card)                                       # added fields are off at first
+            d = lc.SAMPLES["location"]
+            z = zpl.label_zpl(t, d)
+            assert _texts(t, d) == ["ANA:A1-1"] and lc.label_barcode(t, d) == ""     # no product on the shelf label
+            assert "^BQN" in z and "^BCN" not in z and d["payload"] in z and "KNV-0002" not in z
             assert lc.label_barcode(t, lc.SAMPLE) == "26110401010001"                 # a lot label keeps its code
 
 
@@ -165,16 +169,17 @@ def test_content_is_chosen_per_kind_and_kept_with_the_template(eng, custom):
         lt.set_content(s, name, "lot", [])
     with session_scope(eng) as s:
         t = lt.get(s, name)
-        assert _texts(t, lc.SAMPLES["product"]) == ["Konveyör bandı 480x15", "KNV-0002", "Depo 1"]
+        card = lc.card_fields(t, lc.SAMPLES["product"])
+        assert (card["sku"], card["name"], card["maker"], card["cols"]) == ("KNV-0002", "Konveyör bandı 480x15", "Depo 1", [])
         assert lc.label_barcode(t, lc.SAMPLES["product"]) == "KNV-0002"
         assert _texts(t, lc.SAMPLES["location"])[1].startswith("KNV-0002")
         card = lc.card_fields(t, lc.SAMPLE)
         assert not any(card[k] for k in ("sku", "name", "maker", "cols", "date")) and lc.label_barcode(t, lc.SAMPLE) == ""
         assert "KNV-0002&" in zpl.label_zpl(t, lc.SAMPLE)                             # the QR is always there
-        assert _texts(lt.get(s, lt.PRESETS[1].name), lc.SAMPLES["product"]) == ["Konveyör bandı 480x15"]   # others unchanged
+        assert lt.get(s, lt.PRESETS[1].name).fields("product") == {"sku", "name", "qty", "barcode"}      # others unchanged
         assert lt.PRESETS[0].content == {}                                           # the built-in list itself is not changed
         lt.set_content(s, name, "product", None)
-        assert lt.get(s, name).fields("product") == {"name"}
+        assert lt.get(s, name).fields("product") == {"company", "sku", "name", "qty", "maker", "barcode"}
         for bad in (("yok", "product"), (name, "yok")):
             with pytest.raises(ValueError):
                 lt.set_content(s, *bad, ["name"])
@@ -249,7 +254,7 @@ def test_every_label_fits_and_its_qr_is_large_enough():
         dpm = t.dpi / 25.4
         W, H = t.w_mm * dpm, t.h_mm * dpm
         L = lc.simple_layout(t, W, H, dpm, False)
-        modules = len(lc.qr_matrix(lc.SAMPLES["product"]["payload"]))
+        modules = len(lc.qr_matrix(lc.SAMPLES["location"]["payload"]))
         assert L["qr"] / dpm / modules >= 0.33 and L["qr"] + 2 * L["pad"] <= H + 1     # mm per QR square
 
 
@@ -260,7 +265,8 @@ def test_labels_page_changes_the_content_of_the_chosen_kind(eng):
     from wms.ui.pages.labels import LabelsPage
     page = LabelsPage(Context(eng, {"username": "yon", "role": "ADMIN"}))
     page.refresh()
-    assert [k for k, cb in page.content_checks.items() if cb.isChecked()] == ["name"]
+    default = {"company", "sku", "name", "qty", "maker", "barcode"}
+    assert {k for k, cb in page.content_checks.items() if cb.isChecked()} == default
     page.content_checks["sku"].click()
     page.mode.set_current("location")
     assert [k for k, cb in page.content_checks.items() if cb.isChecked()] == ["address"]
@@ -268,10 +274,10 @@ def test_labels_page_changes_the_content_of_the_chosen_kind(eng):
     page.f_text.editingFinished.emit()
     with session_scope(eng) as s:
         t = lt.current(s)
-        assert t.fields("product") == {"name", "sku"} and t.text_of("location") == "Raf" and t.fields("location") == {"address"}
+        assert t.fields("product") == default - {"sku"} and t.text_of("location") == "Raf" and t.fields("location") == {"address"}
     page.mode.set_current("product")
     page.content_reset.click()
-    assert page.template.fields("product") == {"name"} and not page.content_checks["sku"].isChecked()
+    assert page.template.fields("product") == default and page.content_checks["sku"].isChecked()
 
 
 # ---------------------------------------------------------------- product form: properties

@@ -8,8 +8,8 @@ The QR is drawn module by module as vectors (never blurry, small PDF, memory ind
 from PyQt6.QtCore import QMarginsF, QRectF, QSizeF, Qt
 from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPageLayout, QPageSize, QPainter, QPdfWriter, QPen
 
-from ..services.label_content import (card_fields, card_layout, code128, label_barcode, label_kind, label_lines,
-                                      qr_matrix as _qr_matrix, simple_layout)
+from ..services.label_content import (CARD_KINDS, card_fields, card_layout, code128, label_barcode, label_kind,
+                                      label_lines, qr_matrix as _qr_matrix, simple_layout)
 from ..services.label_templates import A4_H, A4_W, LabelTemplate
 
 FONT = "Arial"
@@ -89,13 +89,13 @@ BLUE = "#1E6FD0"                                             # top-left stripe o
 def draw_label(p: QPainter, rect: QRectF, t: LabelTemplate, d: dict, dpi: float):
     """rect in device units (by dpi). d: kind, payload, sku, name, batch, qty_text, maker, location, expiry
     | title (location)."""
-    if label_kind(d) == "lot":
+    if label_kind(d) in CARD_KINDS:
         return _draw_item(p, rect, t, d, dpi)
     return _draw_simple(p, rect, t, d, dpi)
 
 
 def _draw_item(p: QPainter, rect: QRectF, t: LabelTemplate, d: dict, dpi: float):
-    """Lot label (card): blue stripe + large stock code at top left, QR (info) at top right, product name, thin
+    """Product / lot label (card): blue stripe + large stock code at top left, QR (info) at top right, product name, thin
     divider, LOT NO · QTY · EXP columns, left-aligned lot barcode at the bottom with its text below."""
     mm = dpi / 25.4
     th = bool(t.thermal)
@@ -168,7 +168,7 @@ def _draw_item(p: QPainter, rect: QRectF, t: LabelTemplate, d: dict, dpi: float)
 
 
 def _draw_simple(p: QPainter, rect: QRectF, t: LabelTemplate, d: dict, dpi: float):
-    """Product, location, equipment and test label: QR + the chosen lines (the first one large, on up to three lines)."""
+    """Location, equipment and test label: QR + the chosen lines (the first one large, on up to three lines)."""
     mm = dpi / 25.4
     bc = label_barcode(t, d)
     L = simple_layout(t, rect.width(), rect.height(), mm, bool(bc))

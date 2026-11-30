@@ -22,6 +22,9 @@ SAMPLES = {"lot": SAMPLE,
                          "cal": "15.03.2027"}}
 
 
+CARD_KINDS = ("product", "lot")                       # the card layout; the others: QR + text (simple_layout)
+
+
 def label_kind(d: dict) -> str:
     """product (no lot) · lot (batch "" = unlotted stock) · location · equipment · test"""
     if d.get("kind") in SIMPLE_KINDS:
@@ -125,9 +128,10 @@ def code128(text: str) -> list[int]:
 
 def card_fields(t: LabelTemplate, d: dict) -> dict:
     """Card-label content (fields enabled in the template): sku, company, name, maker, cols [(title, value)], date."""
-    shown = t.fields("lot")
+    kind = label_kind(d)
+    shown = t.fields(kind)
     on = lambda k: k in shown
-    more = [d.get(k, "") for k in ("maker", "location", "category", "specs", "shelf") if on(k)] + [t.text_of("lot")]
+    more = [d.get(k, "") for k in ("maker", "location", "category", "specs", "shelf") if on(k)] + [t.text_of(kind)]
     cols = []
     if on("batch") and d.get("batch") is not None:
         cols.append(("PARTİ NO", d.get("batch") or "partisiz"))

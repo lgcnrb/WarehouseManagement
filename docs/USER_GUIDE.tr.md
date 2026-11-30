@@ -558,7 +558,7 @@ adresleme yapılmaz** ve paket bölünmez: miktar her zaman partinin tamamıdır
 
 | Etiket | QR ile birlikte (varsayılan) |
 |---|---|
-| **Ürün** | Ürün adı |
+| **Ürün** | Kart düzeni: stok kodu, ürün adı, marka ve model, miktar ve stok kodunun barkodu (şablona göre) |
 | **Adres** | Adres |
 | **Ekipman** | Ekipman kodu, adı, sonraki kalibrasyon ve barkod |
 | **Parti** | Stok kodu, ürün adı, marka ve model, parti, miktar, SKT ve parti kodunun barkodu |
