@@ -1,0 +1,403 @@
+/* Depo Yonetimi — illustrated user guide (print / PDF styles) */
+
+@media print {
+  @page {
+    size: A4;
+    margin: 15mm 14mm 17mm;
+  }
+
+  :root,
+  html[data-theme="dark"] {
+    --bg: #ffffff;    --surface: #ffffff;
+    --surface-soft: #f7f9fb;
+    --surface-2: #f0f4f7;
+    --ink: #101828;
+    --ink-soft: #344054;
+    --muted: #5D6779;
+    --line: #dfe6ec;
+    --line-strong: #c3d0db;
+    --brand: #3858E9;
+    --brand-strong: #2D49C8;
+    --brand-soft: #EEF1FE;
+    --brand-line: #C9D3FB;
+    --code-bg: #f2f5f7;
+    --code-ink: #2D49C8;
+    --callout-bg: #F5F7FE;
+    --callout-border: #DCE3FC;
+    --callout-icon: #3858E9;
+    --tip-bg: #f6f9fd;
+    --tip-border: #d7e5f6;
+    --tip-icon: #2563a8;
+    --warn-bg: #fffaf0;
+    --warn-border: #efdfbd;
+    --warn-icon: #a86a15;
+    color-scheme: light;
+  }
+
+  html {
+    scroll-behavior: auto;
+  }
+
+  body {
+    background: #fff !important;
+    background-image: none !important;
+    color: #101828;
+    font-size: 10pt;
+    line-height: 1.55;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .topbar,
+  .sidebar,
+  .sidebar-overlay,
+  .to-top,
+  .skip-link,
+  .progress-track,
+  .nav-toggle {
+    display: none !important;
+  }
+
+  .layout {
+    display: block;
+    max-width: none;
+  }
+
+  .main {
+    padding: 0;
+  }
+
+  .paper {
+    max-width: none;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .hero {
+    padding: 0 0 7mm;
+    color: #101828;
+    background: #fff !important;
+    border-bottom: 2px solid #3858E9;
+    break-after: avoid;
+  }
+
+  .hero::before,
+  .hero::after {
+    display: none !important;
+  }
+
+  .hero-eyebrow {
+    margin-bottom: 3mm;
+    color: #3858E9;
+    font-size: 8pt;
+  }
+
+  .eyebrow-dot {
+    background: #3858E9;
+    box-shadow: 0 0 0 3px rgba(56, 88, 233, 0.12);
+  }
+
+  .hero h1 {
+    color: #101828;
+    font-size: 27pt;
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+  }
+
+  .hero-lead {
+    margin-top: 4mm;
+    color: #344054;
+    font-size: 11pt;
+  }
+
+  .hero-meta {
+    margin-top: 5mm;
+    gap: 2mm;
+  }
+
+  .hero-chip {
+    height: 6.5mm;
+    padding: 0 3mm;
+    border-color: #d5dfe7;
+    background: #f6f8fa;
+    color: #344054;
+    font-size: 8pt;
+  }
+
+  .hero-chip--strong {
+    border-color: #C9D3FB;
+    background: #EEF1FE;
+    color: #2D49C8;
+  }
+
+  .hero-note {
+    margin-top: 6mm;
+    padding: 3mm 4mm;
+    border-left-color: #3858E9;
+    background: #f6f9fa;
+    color: #344054;
+    font-size: 8pt;
+  }
+
+  .hero-note svg {
+    color: #3858E9;
+  }
+
+  .doc-section {
+    padding: 0 0 5mm;
+    border-top: 0 !important;
+    scroll-margin-top: 0;
+  }
+
+  .doc-section + .doc-section {
+    break-before: page;
+  }
+
+  .doc-section h2 {
+    gap: 3mm;
+    margin: 0 0 5mm;
+    color: #101828;
+    font-size: 18pt;
+    line-height: 1.22;
+    break-after: avoid;
+  }
+
+  .h2-num {
+    width: 9mm;
+    height: 9mm;
+    border-radius: 2.2mm;
+    background: #EEF1FE;
+    color: #2D49C8;
+    font-size: 8pt;
+  }
+
+  .anchor {
+    display: none !important;
+  }
+
+  .doc-section h3 {
+    gap: 2mm;
+    margin: 5mm 0 2mm;
+    color: #101828;
+    font-size: 12.5pt;
+    break-after: avoid;
+  }
+
+  .doc-section h3::before {
+    width: 1mm;
+    height: 4mm;
+    background: #3858E9;
+  }
+
+  .h3-step {
+    width: 5mm;
+    height: 5mm;
+    background: #3858E9;
+    color: #fff;
+    font-size: 7.5pt;
+  }
+
+  .doc-section p,
+  .doc-footer p {
+    margin: 0 0 3mm;
+    color: #344054;
+    font-size: 10pt;
+    line-height: 1.55;
+    orphans: 3;
+    widows: 3;
+  }
+
+  .doc-section strong {
+    color: #101828;
+  }
+
+  .doc-section a:not(.anchor),
+  .doc-footer a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .doc-section code,
+  .doc-footer code {
+    padding: 0.05em 0.3em;
+    border-color: #dce4ea;
+    background: #f3f6f8;
+    color: #2D49C8;
+    font-size: 8.5pt;
+  }
+
+  .doc-section ul,
+  .doc-section ol {
+    margin: 0 0 3mm;
+    padding-left: 5mm;
+    color: #344054;
+  }
+
+  .doc-section li {
+    margin: 1.2mm 0;
+    font-size: 10pt;
+    line-height: 1.5;
+    break-inside: avoid;
+  }
+
+  .table-wrap {
+    margin: 4mm 0 5mm;
+    overflow: visible;
+    border-radius: 2mm;
+    break-inside: avoid;
+  }
+
+  .table-wrap table {
+    min-width: 0;
+    font-size: 8.3pt;
+    line-height: 1.45;
+  }
+
+  .table-wrap thead th {
+    padding: 2mm 2.5mm;
+    background: #f0f4f7 !important;
+    color: #101828;
+    font-size: 7pt;
+  }
+
+  .table-wrap tbody td {
+    padding: 2mm 2.5mm;
+    color: #344054;
+  }
+
+  .table-wrap tbody tr:nth-child(even) {
+    background: #f8fafb !important;
+  }
+
+  .table-wrap tbody tr {
+    break-inside: avoid;
+  }
+
+  .callout {
+    margin: 4mm 0;
+    padding: 3.5mm 4mm 3.5mm 11mm;
+    border-radius: 2mm;
+    break-inside: avoid;
+  }
+
+  .callout-icon {
+    top: 3.6mm;
+    left: 3.5mm;
+    width: 4.5mm;
+    height: 4.5mm;
+  }
+
+  .callout p,
+  .callout li {
+    font-size: 9pt;
+    line-height: 1.5;
+  }
+
+  .shot {
+    margin: 4mm 0 5mm;
+    break-inside: avoid;
+  }
+
+  .shot-frame {
+    border-radius: 2mm;
+    box-shadow: none;
+  }
+
+  .shot img {
+    width: auto;
+    max-width: 100%;
+    max-height: 105mm;
+    margin: 0 auto;
+  }
+
+  .shot figcaption {
+    margin-top: 2mm;
+    color: #5D6779;
+    font-size: 7.5pt;
+  }
+
+  .shot-no {
+    height: 4.5mm;
+    padding: 0 2mm;
+    background: #EEF1FE;
+    color: #2D49C8;
+    font-size: 6.5pt;
+  }
+
+  .toc-section {
+    background: #fff !important;
+    padding-top: 0;
+    break-before: page;
+  }
+
+  .toc-section h2 {
+    break-after: avoid;
+  }
+
+  .toc-lead {
+    margin-bottom: 4mm;
+    color: #5D6779;
+    font-size: 9pt;
+    break-after: avoid;
+  }
+
+  .toc-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3mm;
+    break-inside: avoid;
+  }
+
+  .toc-card {
+    padding: 3.5mm 4mm;
+    background: #fff;
+    border-radius: 2mm;
+    box-shadow: none;
+    break-inside: avoid;
+  }
+
+  .toc-card h3 {
+    margin-bottom: 2mm;
+    color: #2D49C8;
+    font-size: 7pt;
+  }
+
+  .toc-list a {
+    padding: 1mm 1.5mm;
+    color: #344054;
+    font-size: 8.3pt;
+  }
+
+  .toc-num {
+    color: #3858E9;
+    font-size: 6.5pt;
+  }
+
+  .doc-footer {
+    margin-top: 6mm;
+    padding: 5mm 0 0;
+    border-top: 1px solid #dfe6ec;
+    background: #fff;
+    break-before: avoid;
+  }
+
+  .footer-brand {
+    margin-bottom: 3mm;
+  }
+
+  .footer-brand strong {
+    color: #101828;
+  }
+
+  .footer-brand span,
+  .footer-credit,
+  .footer-note {
+    color: #5D6779 !important;
+    font-size: 7.5pt !important;
+  }
+
+  .brand-mark {
+    box-shadow: none;
+  }
+}

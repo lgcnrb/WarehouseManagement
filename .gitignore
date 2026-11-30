@@ -1,0 +1,59 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# --- virtual environments ---
+.venv/
+.venv-build/
+venv/
+env/
+
+# --- build output (build.ps1 / PyInstaller / Inno Setup) ---
+/build/
+dist/
+release/
+*.spec.bak
+
+# --- generated at build time: never commit ---
+_wmskey.py
+app.bin
+wms/_seal_keys.py
+
+# --- secrets / keys (kept outside the repository, see docs/BUILD.md) ---
+*.key
+*.pfx
+*.p12
+cihaz_izni.kod
+license.bin
+devices.json
+*.sig
+.env
+
+# --- installer / package output that may end up outside dist/ ---
+*.exe
+*.zip
+setup.ini
+.wms/
+
+# --- local data, databases, logs ---
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.log
+selftest.txt
+
+# --- archived / unneeded material (local only) ---
+_archive/
+
+# --- editors / OS ---
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store

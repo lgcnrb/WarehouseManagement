@@ -1,0 +1,50 @@
+﻿LICENCE AND USAGE INFORMATION
+Warehouse Management (Depo Yönetimi) · https://github.com/lgcnrb
+
+MIT License
+
+Copyright (c) 2026 Selim Birincioğlu
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----------------------------------------------------------------------
+APPLICATION INFORMATION
+The following is information only; it is not a licence condition and does not limit the rights granted by the MIT
+License.
+
+Activation
+The ready-made Windows package runs on the computer on which it was activated. The activation record is bound to this
+computer's device code and to the Windows installation; it is stored encrypted with Windows' own protection (DPAPI).
+The activation code (WMS3-…) may need to be entered once again:
+  • when updating from an older version whose activation record was stored without that protection,
+  • after Windows is reinstalled or the hardware changes. If the device code has changed, ask the person who gave you
+    the code for a new one.
+Entering the code again does not affect the data.
+
+Data
+The application's data (database, backups, photos, logs) is kept on the computer where it is installed or in the
+network folder chosen by the user; it is not sent automatically to the developer. Backing up the data is the user's
+responsibility.
+
+Personal data
+Details are in the "Processing of Personal Data — Information and Explicit Consent" text.
+
+Open-source components
+The MIT License covers this project's own code. PyQt6 / Qt (GPL v3 / LGPL) and the other components are subject to
+their own licences; they are listed under Settings → About.

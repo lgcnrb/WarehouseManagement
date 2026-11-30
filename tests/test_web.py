@@ -1,0 +1,748 @@
+"""Built-in web server (user, 2026-11-19): HTTPS on the LAN, the app's users with per-user web access, the same stock
+rules as the desktop (flow: issue to area only from the line-side store), CSRF guard, blind count, undo."""
+import json
+import ssl
+import urllib.error
+import urllib.request
+from http.cookiejar import CookieJar
+
+import pytest
+from sqlalchemy import select
+
+from wms.db import init_db, make_engine, session_scope
+from wms.models import Movement, Product, User
+from wms.services import auth, catalog, counting, maintenance, stock
+
+
+@pytest.fixture
+def web(tmp_path):
+    from wms.web.server import WebServer
+    eng = make_engine(f"sqlite:///{tmp_path / 'w.db'}")
+    init_db(eng)
+    with session_scope(eng) as s:
+        auth.create_user(s, "admin", "Yönetici", "ADMIN", "admin12345")
+        auth.create_user(s, "ali", "Ali Operatör", "OPERATOR", "parola1234", web_access=True)
+        auth.create_user(s, "veli", "Veli", "OPERATOR", "parola1234")              # no web access
+        pid = catalog.save_product(s, None, {"brand": "SKF", "code": "6204", "name": "Rulman"}).id
+        for a in ("ANA:A1-1", "KUCUK:K1-1"):
+            stock.add_location(s, a)
+        stock.set_product_addresses(s, pid, ["ANA:A1-1", "KUCUK:K1-1"])
+        lot = stock.receive(s, pid, 10, user="admin").batch
+        stock.putaway(s, pid, 10, "ANA:GIRIS", "ANA:A1-1", batch=lot, user="admin")
+        maintenance.save_machine(s, None, "Pres 3")
+    changes = []
+    srv = WebServer(eng, tmp_path / "data", port=0, host="127.0.0.1", on_change=lambda: changes.append(1))
+    srv.start()
+    yield srv, eng, pid, lot, changes
+    srv.stop()
+    eng.dispose()
+
+
+class Client:
+    def __init__(self, srv):
+        self.base = f"https://127.0.0.1:{srv.port}"
+        ctx = ssl.create_default_context()
+        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE                # self-signed (as on a phone)
+        self.op = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx),
+                                              urllib.request.HTTPCookieProcessor(CookieJar()))
+
+    def req(self, path, data=None, headers=None, raw=False):
+        hdr = {"Content-Type": "application/json", "X-WMS": "1"} if data is not None else {}
+        hdr.update(headers or {})
+        r = urllib.request.Request(self.base + path, data=None if data is None else json.dumps(data).encode(),
+                                   headers=hdr, method="POST" if data is not None else "GET")
+        try:
+            with self.op.open(r, timeout=20) as resp:
+                body = resp.read()
+                return resp.status, (body if raw else json.loads(body)), resp.headers
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b"{}"), e.headers
+
+
+def test_web_catalog_lists_ifs_and_second_photo(web, tmp_path, monkeypatch):
+    import base64
+    from io import BytesIO
+    from PIL import Image
+
+    srv, eng, pid, *_ = web
+    monkeypatch.setattr(maintenance, "PHOTO_DIR", tmp_path / "images")
+    with session_scope(eng) as s:
+        s.scalar(select(User).where(User.username == "admin")).web_access = True
+    admin, operator = Client(srv), Client(srv)
+    assert admin.req("/api/login", {"username": "admin", "password": "admin12345"})[0] == 200
+    assert operator.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 200
+    assert operator.req("/api/r/picklists?tab=brand")[0] == 400
+    add = {"kind": "brand", "action": "add", "name": "LST Marka"}
+    assert admin.req("/api/w/picklist_edit", add)[1]["name"] == "LST Marka"
+    product = {"id": pid, "brand": "LST Marka", "code": "6204", "name": "Rulman", "ifs": "1-02-123"}
+    sku = admin.req("/api/w/product_save", product)[1]["sku"]
+    assert not catalog.is_ifs(sku)
+    with session_scope(eng) as s:
+        assert s.get(Product, pid).ifs == "1-02-123"
+    assert admin.req("/api/r/picklists?tab=brand&name=LST%20Marka")[1]["products"][0]["id"] == pid
+    assert admin.req("/api/r/picklists?tab=quality")[1]["total"] >= 1
+
+    image = BytesIO()
+    Image.new("RGB", (12, 8), "blue").save(image, "PNG")
+    body = {"id": pid, "slot": 2, "data": base64.b64encode(image.getvalue()).decode()}
+    assert admin.req("/api/w/product_photo", body)[0] == 200
+    assert admin.req("/api/w/product_photo", body)[0] == 200
+    card = operator.req(f"/api/product?id={pid}")[1]
+    assert card["photo_slots"] == [2] and "photos" not in card
+    status, raw, headers = operator.req(f"/api/photo?id={pid}&slot=2", raw=True)
+    assert status == 200 and headers["Content-Type"] == "image/jpeg" and raw.startswith(b"\xff\xd8")
+
+
+def test_web_expiry_and_filtered_exports(web):
+    from datetime import date
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from wms.services.web_pages import lot_label_items
+
+    srv, eng, pid, _, _ = web
+    with session_scope(eng) as s:
+        s.scalar(select(User).where(User.username == "admin")).web_access = True
+    admin = Client(srv)
+    assert admin.req("/api/login", {"username": "admin", "password": "admin12345"})[0] == 200
+    product = {"id": pid, "brand": "SKF", "code": "6204", "name": "Rulman", "has_expiry": True}
+    assert admin.req("/api/w/product_save", product)[0] == 200
+    assert admin.req(f"/api/r/receive_lookup?id={pid}")[1]["product"]["has_expiry"] is True
+    receipt = {"product_id": pid, "qty": 2, "packages": 1, "expiry": "1999-12-31"}
+    st, data, _ = admin.req("/api/w/receive", receipt)
+    assert st == 200
+    with session_scope(eng) as s:
+        assert stock.lot_expiry(s, data["lots"][0]["batch"]) == date(1999, 12, 31)
+        assert lot_label_items(s, data["lots"])[0]["expiry"] == "1999-12-31"
+    assert admin.req("/api/w/product_save", {**product, "has_expiry": False})[0] == 200
+    assert admin.req(f"/api/r/product_form?id={pid}")[1]["product"]["has_expiry"] is False
+    assert admin.req("/api/w/receive", receipt)[0] == 400
+    assert admin.req("/api/w/receive", {**receipt, "expiry": ""})[0] == 200
+    st, blob, _ = admin.req("/api/x/movements?types=RECEIVE&user=admin", raw=True)
+    assert st == 200
+    book = load_workbook(BytesIO(blob), read_only=True)
+    rows = list(book.active.values)[1:]
+    book.close()
+    assert len(rows) == 3 and all(row[10] == "admin" for row in rows)
+    st, blob, _ = admin.req("/api/x/stock?wh=KUCUK", raw=True)
+    assert st == 200
+    book = load_workbook(BytesIO(blob), read_only=True)
+    assert len(list(book.active.values)) == 1
+    book.close()
+
+
+def test_about_and_guide_web_access(web):
+    srv, eng, *_ = web
+    operator = Client(srv)
+    assert operator.req("/api/guide")[0] == 401
+    assert operator.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 200
+    assert operator.req("/api/about")[0] == 403
+    st, guide, headers = operator.req("/api/guide", raw=True)
+    assert st == 200 and b"<html" in guide.lower()
+    assert "default-src 'none'" in headers["Content-Security-Policy"]
+    with session_scope(eng) as s:
+        from wms.db import set_setting
+        s.scalar(select(User).where(User.username == "admin")).web_access = True
+        set_setting(s, "update_dir", str(srv.data_dir / "missing-updates"))
+    admin = Client(srv)
+    assert admin.req("/api/login", {"username": "admin", "password": "admin12345"})[0] == 200
+    about = admin.req("/api/about")[1]
+    assert about["schema"] >= 20 and about["version"] and len(about["license"]["device"]) == 11
+    from wms.about import COMPONENTS                         # the same list, tagline and copyright as the desktop
+    assert [c[0] for c in about["components"]] == [c[0] for c in COMPONENTS]
+    assert [x["key"] for x in about["legal"]] == ["terms", "privacy"] and all(x["tr"] and x["en"] for x in about["legal"])
+    assert about["tagline"] and "© 2026" in about["copyright"] and str(srv.data_dir) not in str(about)
+    assert admin.req("/api/about_update")[1] == {"state": "unavailable"}
+
+
+def test_report_filter_and_pdf_match_web_report(web):
+    from wms.ui.report_print import save_pdf
+
+    srv, _, _, _, _ = web
+    client = Client(srv)
+    assert client.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 200
+    from wms.db import session_scope
+    with session_scope(srv.engine) as s:
+        pid = s.scalar(select(Movement.product_id))
+        stock.issue(s, pid, 1, "ANA:A1-1", user="ali", ref="Pres 3")
+    query = "key=usage_summary&machine=Pres%203"
+    assert client.req("/api/report?" + query)[1]["rows"]
+    assert client.req("/api/report?" + query + "&product=99999")[1]["rows"] == []
+    srv.report_pdf = save_pdf
+    status, raw, headers = client.req("/api/report_pdf?" + query, raw=True)
+    assert status == 200 and raw.startswith(b"%PDF")
+    assert headers["Content-Disposition"].startswith("inline")
+
+
+def test_product_spec_presets_and_units_round_trip(web):
+    from wms.services.spec_presets import format_value
+
+    srv, eng, *_ = web
+    with session_scope(eng) as s:
+        s.scalar(select(User).where(User.username == "admin")).web_access = True
+    admin = Client(srv)
+    assert admin.req("/api/login", {"username": "admin", "password": "admin12345"})[0] == 200
+    form = admin.req("/api/r/product_form")[1]
+    assert form["spec_presets"]["Servo motor"]["Gerilim"] == ["V"]
+    assert form["spec_presets"]["Sensör"]["Kablo uzunluğu"] == ["m", "cm"]
+    assert "PNP NO" in form["spec_choices"]["Çıkış tipi (PNP/NPN, NO/NC)"]
+    specs = {"Gerilim": format_value("320", "V"), "Akım": format_value("10", "mA"),
+             "Güç": format_value("0,75", "kW")}
+    with pytest.raises(ValueError):
+        format_value("320 V", "V")
+    status, saved, _ = admin.req("/api/w/product_save", {"brand": "TEST", "code": "SERVO-320", "specs": specs})
+    assert status == 200
+    assert admin.req(f"/api/r/product_form?id={saved['id']}")[1]["product"]["specs"] == specs
+
+
+def test_web_first_login_and_password_change(web):
+    srv, eng, *_ = web
+    with session_scope(eng) as s:
+        auth.create_user(s, "yeni", "Yeni kullanıcı", "OPERATOR", "Gecici1234",
+                         must_change=True, web_access=True)
+    client = Client(srv)
+    credentials = {"username": "yeni", "password": "Gecici1234"}
+    status, result, headers = client.req("/api/login", credentials)
+    assert status == 200 and result == {"must_change": True}
+    assert "Set-Cookie" not in headers
+    assert client.req("/api/me")[0] == 401
+    assert client.req("/api/login", {**credentials, "new_password": "Kalici1234"})[0] == 200
+    other = Client(srv)
+    assert other.req("/api/login", {**credentials, "password": "Kalici1234"})[0] == 200     # same device: no question
+    assert client.req("/api/password", {"password": "Kalici1234", "new_password": "SonParola1234"})[0] == 200
+    assert client.req("/api/me")[0] == 200
+    assert other.req("/api/me")[0] == 401
+
+
+def test_login_requires_web_access_and_csrf_header(web):
+    srv, eng, *_ = web
+    c = Client(srv)
+    assert c.req("/api/me")[0] == 401
+    st, body, _ = c.req("/api/login", {"username": "veli", "password": "parola1234"})
+    assert st == 403 and "web erişimi yok" in body["error"]
+    st, body, _ = c.req("/api/login", {"username": "ali", "password": "yanlis-parola"})
+    assert st == 400
+    st, body, hdr = c.req("/api/login", {"username": "ali", "password": "parola1234"})
+    assert st == 200 and body["username"] == "ali" and body["can"]["operate"]
+    cookie = hdr["Set-Cookie"]
+    assert "HttpOnly" in cookie and "Secure" in cookie and "SameSite=Strict" in cookie
+    assert c.req("/api/me")[1]["full_name"] == "Ali Operatör"
+    # a POST without the custom header (what a form on another site would send) is refused
+    st, _, _ = c.req("/api/logout", {}, headers={"X-WMS": ""})
+    assert st == 403
+    with session_scope(eng) as s:
+        assert {a.action for a in s.scalars(select(auth.AuditLog))} >= {"WEB_LOGIN", "WEB_LOGIN_DENIED"}
+
+
+def test_flow_rule_operations_and_undo(web):
+    srv, eng, pid, lot, changes = web
+    c = Client(srv)
+    c.req("/api/login", {"username": "ali", "password": "parola1234"})
+    # issue to area straight from the main warehouse: refused (flow), nothing written
+    st, body, _ = c.req("/api/scan", {"code": lot, "op": "area_out"})
+    assert st == 400 and "küçük depo" in body["error"]
+    st, body, _ = c.req("/api/op", {"op": "area_out", "product_id": pid, "qty": 1, "src": "ANA:A1-1", "batch": lot})
+    assert st == 400
+    # Move main → line-side: targets never contain the source
+    st, src, _ = c.req("/api/scan", {"code": lot, "op": "transfer"})
+    assert st == 200 and src["sources"][0]["location"] == "ANA:A1-1"
+    tg = c.req(f"/api/targets?id={pid}&op=transfer&src=ANA:A1-1")[1]
+    assert tg == ["KUCUK:K1-1"]
+    st, r, _ = c.req("/api/op", {"op": "transfer", "product_id": pid, "qty": 4, "src": "ANA:A1-1", "batch": lot,
+                                 "dst": "KUCUK:K1-1"})
+    assert st == 200 and "KUCUK:K1-1" in r["text"] and changes
+    # now issue to area from the line-side store works
+    srcs = c.req(f"/api/sources?id={pid}&op=area_out")[1]
+    assert [x["location"] for x in srcs] == ["KUCUK:K1-1"]
+    st, r, _ = c.req("/api/op", {"op": "area_out", "product_id": pid, "qty": 2, "src": "KUCUK:K1-1",
+                                 "batch": srcs[0]["batch"], "dst": stock.DEFAULT_AREA})
+    assert st == 200
+    # consume needs a machine from the list
+    st, body, _ = c.req("/api/op", {"op": "issue", "product_id": pid, "qty": 1, "src": stock.DEFAULT_AREA, "machine": "x"})
+    assert st == 400 and "Makine" in body["error"]
+    st, r, _ = c.req("/api/op", {"op": "issue", "product_id": pid, "qty": 1, "src": stock.DEFAULT_AREA,
+                                 "machine": "pres 3", "reason": "Arıza"})
+    assert st == 200 and "Pres 3" in r["text"]
+    # quick undo of the last one
+    st, u, _ = c.req("/api/undo", {"movement_id": r["movement_id"]})
+    assert st == 200
+    with session_scope(eng) as s:
+        area = stock.get_location(s, stock.DEFAULT_AREA).id
+        assert stock.balance(s, pid, area) == 2
+        assert stock.balance(s, pid, stock.get_location(s, "ANA:A1-1").id) == 6
+        assert stock.verify_balances(s) == []
+        users = {m.user for m in s.scalars(select(Movement).where(Movement.type.in_(("TRANSFER_OUT", "AREA_OUT"))))}
+        assert users == {"ali"}                                                    # the web user is in the ledger
+    # product info: no price, translated labels
+    d = c.req(f"/api/product?id={pid}")[1]
+    assert d["totals"]["KUCUK"] == 2 and d["totals"]["area"] == 2 and "price" not in d["product"]
+
+
+def test_same_operation_retried_concurrently_is_recorded_once(web):
+    from concurrent.futures import ThreadPoolExecutor
+    from uuid import uuid4
+
+    srv, eng, pid, lot, _ = web
+    clients = [Client(srv), Client(srv)]
+    for client in clients:                       # the second tab takes the session over (one place at a time)
+        assert client.req("/api/login", {"username": "ali", "password": "parola1234", "takeover": True})[0] == 200
+    data = {"request_id": uuid4().hex, "op": "transfer", "product_id": pid, "qty": 2,
+            "src": "ANA:A1-1", "dst": "KUCUK:K1-1", "batch": lot}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(lambda c: c.req("/api/op", data), clients))
+    assert [r[0] for r in responses] == [200, 200]
+    assert responses[0][1] == responses[1][1]
+    assert clients[0].req("/api/op", dict(data, qty=3))[0] == 400
+    with session_scope(eng) as s:
+        assert stock.balance(s, pid, stock.get_location(s, "ANA:A1-1").id) == 8
+        assert stock.verify_balances(s) == []
+
+
+def test_transfer_shelves_pick_exact_row_and_keep_fifo(web):
+    srv, eng, pid, oldest, _ = web
+    with session_scope(eng) as s:
+        stock.add_location(s, "ANA:A0-1")
+        stock.set_product_addresses(s, pid, ["ANA:A0-1", "ANA:A1-1", "KUCUK:K1-1"])
+        newer = stock.receive(s, pid, 3, user="admin").batch
+        stock.putaway(s, pid, 3, "ANA:GIRIS", "ANA:A0-1", batch=newer, user="admin")
+        stock.receive(s, pid, 2, user="admin")
+
+    c = Client(srv)
+    c.req("/api/login", {"username": "ali", "password": "parola1234"})
+    status, rows, _ = c.req("/api/r/transfer_shelves?wh=ANA")
+    assert status == 200
+    assert [(r["location"], r["batch"], r["qty"]) for r in rows] == [
+        ("ANA:A0-1", newer, 3), ("ANA:A1-1", oldest, 10),
+    ]
+    assert c.req("/api/r/transfer_shelves?wh=KUCUK")[:2] == (200, [])
+    pick = f"/api/r/transfer_pick?id={pid}&location=ANA:A0-1&batch="
+    status, selected, _ = c.req(pick + newer)
+    assert status == 200
+    assert (selected["product"]["id"], selected["location"], selected["lot"]) == (pid, "ANA:A0-1", newer)
+    assert c.req(pick + oldest)[0] == 400
+    assert c.req("/api/op", {"op": "transfer", "product_id": pid, "qty": 1, "src": "ANA:A0-1",
+                            "batch": newer, "dst": "KUCUK:K1-1"})[0] == 400
+    assert c.req("/api/op", {"op": "transfer", "product_id": pid, "qty": 1, "src": "ANA:A1-1",
+                            "batch": oldest, "dst": "KUCUK:K1-1"})[0] == 200
+    assert c.req("/api/r/transfer_shelves?wh=KUCUK")[1][0]["qty"] == 1
+
+
+def test_terminals_choose_the_oldest_lot_across_shelves(web):
+    from wms.models import Product
+    from wms.ui.pages.terminal import TerminalPage
+
+    srv, eng, pid, old_lot, _ = web
+    with session_scope(eng) as s:
+        stock.add_location(s, "ANA:A0-1")
+        stock.set_product_addresses(s, pid, ["ANA:A0-1", "ANA:A1-1", "KUCUK:K1-1"])
+        newer = stock.receive(s, pid, 3, user="admin").batch
+        stock.putaway(s, pid, 3, "ANA:GIRIS", "ANA:A0-1", batch=newer, user="admin")
+        p = s.get(Product, pid)
+        sku = p.sku
+        assert TerminalPage._fifo(None, s, p, "issue", None)["batch"] == old_lot
+    client = Client(srv)
+    client.req("/api/login", {"username": "ali", "password": "parola1234"})
+    status, result, _ = client.req("/api/scan", {"code": sku, "op": "issue"})
+    assert status == 200
+    assert [r["batch"] for r in result["sources"]] == [old_lot, newer]
+
+
+def test_revoking_web_access_ends_the_session_and_blind_count(web):
+    srv, eng, pid, lot, _ = web
+    c = Client(srv)
+    c.req("/api/login", {"username": "ali", "password": "parola1234"})
+    with session_scope(eng) as s:
+        cid = counting.open_counts(s, ["ANA:A1-1"], "admin")[0]
+    counts = c.req("/api/counts")[1]
+    assert [x["id"] for x in counts] == [cid]
+    rows = c.req(f"/api/count?id={cid}")[1]
+    assert rows and all("system" not in r for r in rows)                           # blind
+    st, body, _ = c.req("/api/count", {"id": cid, "lines": []})
+    assert st == 400
+    st, r, _ = c.req("/api/count", {"id": cid, "lines": [{"pid": x["pid"], "batch": x["batch"], "counted": 9} for x in rows]})
+    assert st == 200 and r["diff"] == 1
+    with session_scope(eng) as s:
+        u = s.scalar(select(User).where(User.username == "ali"))
+        auth.update_user(s, u.id, u.full_name, u.role, True, "admin", web_access=False)
+    assert c.req("/api/me")[0] == 401                                              # takes effect at once
+
+
+def test_blind_count_checks_coverage_and_accepts_newly_found_products(web):
+    srv, eng, pid, lot, _ = web
+    c = Client(srv)
+    c.req("/api/login", {"username": "ali", "password": "parola1234"})
+    with session_scope(eng) as s:
+        new = catalog.save_product(s, None, {"brand": "X", "code": "FOUND"}).id
+        stock.receive(s, pid, 1, to_addr="ANA:A1-1", user="admin")
+        cid = counting.open_counts(s, ["ANA:A1-1"], "admin")[0]
+    rows = c.req(f"/api/count?id={cid}")[1]
+    assert len(rows) == 2
+    lines = [{"pid": pid, "batch": row["batch"], "counted": 10 if row["batch"] == lot else 1} for row in rows]
+    assert c.req("/api/count", {"id": cid, "lines": [lines[0], lines[0]]})[0] == 400
+    choices = c.req(f"/api/r/count_products?id={cid}")[1]
+    assert any(row["pid"] == new for row in choices) and all("system" not in row for row in choices)
+    found = {"pid": new, "batch": None, "counted": 2}
+    assert c.req("/api/count", {"id": cid, "lines": [lines[0], found]})[0] == 400
+    assert c.req("/api/r/count_scan?code=" + urllib.parse.quote(rows[0]["sku"] + "&&" + lot + "&3"))[1] == {
+        "sku": rows[0]["sku"], "batch": lot, "qty": 3}
+    status, result, _ = c.req("/api/count", {"id": cid, "lines": lines + [found]})
+    assert status == 200 and result["diff"] == 1
+    with session_scope(eng) as s:
+        loc = stock.get_location(s, "ANA:A1-1")
+        assert stock.balance(s, new, loc.id) == 0
+        counting.approve(s, cid, "admin")
+        assert stock.balance(s, new, loc.id) == 2
+
+
+def test_field_scan_honors_package_quantity_and_numeric_supplier_code(web):
+    srv, eng, pid, lot, _ = web
+    client = Client(srv)
+    client.req("/api/login", {"username": "ali", "password": "parola1234"})
+    barcode = "86412345678901"
+    with session_scope(eng) as s:
+        sku = s.get(stock.Product, pid).sku
+        catalog.link_barcode(s, barcode, pid)
+    for code, expected_qty, expected_lot in [(f"{sku}&&{lot}&3", 3, lot), (barcode, None, "")]:
+        status, row, _ = client.req("/api/scan", {"op": "issue", "code": code})
+        assert status == 200 and row["product"]["id"] == pid
+        assert row["label_qty"] == expected_qty and row["lot"] == expected_lot
+
+
+def test_static_files_headers_and_no_path_traversal(web):
+    srv, *_ = web
+    c = Client(srv)
+    st, body, hdr = c.req("/", raw=True)
+    assert st == 200 and b"app.js" in body
+    assert "default-src 'self'" in hdr["Content-Security-Policy"] and hdr["X-Frame-Options"] == "DENY"
+    assert c.req("/app.js", raw=True)[0] == 200
+    for bad in ("/../server.py", "/%2e%2e/server.py", "/..%2fserver.py", "/static/../../db.py"):
+        assert c.req(bad, raw=True)[0] == 404
+    assert c.req("/api/nope")[0] == 404
+    tr = c.req("/api/i18n", {"texts": ["Kaydet"]})[1]
+    assert tr["map"]["Kaydet"]
+
+
+def test_certificate_is_valid_and_reused(tmp_path):
+    from wms.web import tls
+    c1, k1, fp1 = tls.ensure(tmp_path)
+    c2, k2, fp2 = tls.ensure(tmp_path)
+    assert fp1 == fp2                                                              # not regenerated needlessly
+    ctx = ssl.create_default_context(cafile=str(c1))                                # server certificate + local CA
+    srv = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    srv.load_cert_chain(c1, k1)
+    assert ctx.cert_store_stats()["x509"] == 2 and ctx.cert_store_stats()["x509_ca"] == 1
+
+
+def test_silent_client_does_not_block_the_server(web):
+    """A connection that never starts TLS must not stop others from being served (handshake per thread)."""
+    import socket
+    srv, *_ = web
+    idle = socket.create_connection(("127.0.0.1", srv.port))               # connects, says nothing
+    try:
+        st, body, _ = Client(srv).req("/", raw=True)
+        assert st == 200 and b"app.js" in body
+    finally:
+        idle.close()
+
+
+def test_access_log_and_session_management(web):
+    """Every sign-in (also failed / refused), operation and error goes to the access log with user, IP, device,
+    status and duration; page files do not. The manager can see open sessions and end them (device must sign in again)."""
+    from wms.services import web_log
+    srv, eng, pid, lot, _ = web
+    phone = Client(srv)
+    phone.op.addheaders = [("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit Chrome/131.0 Mobile Safari/537.36")]
+    phone.req("/api/login", {"username": "ali", "password": "yanlis"})                    # failed
+    phone.req("/api/login", {"username": "veli", "password": "parola1234"})                # refused: no web access
+    phone.req("/api/login", {"username": "ali", "password": "parola1234"})                 # ok
+    phone.req("/app.js", raw=True)                                                          # page file: not logged
+    phone.req("/api/op", {"op": "transfer", "product_id": pid, "qty": 2, "src": "ANA:A1-1", "batch": lot,
+                          "dst": "KUCUK:K1-1"})
+    phone.req("/api/op", {"op": "area_out", "product_id": pid, "qty": 1, "src": "ANA:A1-1", "batch": lot})  # refused
+    sess = srv.list_sessions()
+    assert len(sess) == 1 and sess[0]["username"] == "ali" and sess[0]["device"] == "Android · Chrome"
+    assert sess[0]["ip"] == "127.0.0.1" and "uid" not in sess[0] and len(sess[0]["sid"]) == 16
+    assert srv.kick(sess[0]["sid"], "admin") == 1 and srv.list_sessions() == []
+    assert phone.req("/api/me")[0] == 401                                                   # signed out remotely
+    srv.flush_log()
+    with session_scope(eng) as s:
+        rows = web_log.query(s)
+        acts = [r["action"] for r in reversed(rows)]
+        assert acts[:3] == ["LOGIN_FAILED", "LOGIN_DENIED", "LOGIN"]
+        assert "OP_TRANSFER" in acts and "SESSION_ENDED" in acts and not any("app.js" in r["path"] for r in rows)
+        op = next(r for r in rows if r["action"] == "OP_TRANSFER")
+        assert op["status"] == 200 and "KUCUK:K1-1" in op["detail"] and op["username"] == "ali"
+        bad = next(r for r in rows if r["action"] == "OP_AREA_OUT")
+        assert bad["status"] == 400 and "küçük depo" in bad["detail"]
+        assert {r["device"] for r in rows if r["username"] == "ali"} == {"Android · Chrome"}
+        assert [r["action"] for r in web_log.query(s, kind="logins")][::-1][:3] == ["LOGIN_FAILED", "LOGIN_DENIED", "LOGIN"]
+        assert all(r["status"] >= 400 for r in web_log.query(s, kind="errors"))
+        from datetime import datetime, timedelta
+        sm = web_log.summary(s, datetime.now() - timedelta(hours=1))
+        assert sm["operations"] == 1 and sm["failed_logins"] == 2 and sm["users"] >= 2
+
+
+def test_access_log_retention_and_device_names(tmp_path):
+    from datetime import datetime, timedelta
+    from wms.services import web_log
+    eng = make_engine(f"sqlite:///{tmp_path / 'r.db'}")
+    init_db(eng)
+    with session_scope(eng) as s:
+        web_log.write(s, [{"ts": datetime.now() - timedelta(days=web_log.RETENTION_DAYS + 1), "action": "LOGIN"},
+                          {"action": "LOGIN"}])
+    with session_scope(eng) as s:
+        assert web_log.prune(s) == 1 and len(web_log.query(s)) == 1
+    ua = {"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit Version/17.0 Mobile Safari/604.1": "iPhone · Safari",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36 Edg/131.0": "Windows · Edge",
+          "Python-urllib/3.13": "Python-urllib"}
+    assert {k: web_log.device_name(k) for k in ua} == ua
+
+
+def test_web_admin_page_shows_and_ends_sessions(tmp_path, monkeypatch):
+    """Web server page: status, a phone's session (IP / device), remote sign-out, the access log (no registry writes:
+    on / port are patched)."""
+    from PyQt6.QtWidgets import QApplication
+    from wms.ui import web_control
+    from wms.ui.base import Context
+    from wms.ui.pages.web_admin import WebAdminPage
+    app = QApplication.instance() or QApplication([])
+    eng = make_engine(f"sqlite:///{tmp_path / 'a.db'}")
+    init_db(eng)
+    with session_scope(eng) as s:
+        auth.create_user(s, "admin", "Yönetici", "ADMIN", "admin12345", web_access=True)
+        admin = auth.user_dict(s.scalar(select(User).where(User.username == "admin")))
+    monkeypatch.setattr(web_control.WebControl, "enabled", staticmethod(lambda: True))
+    monkeypatch.setattr(web_control.WebControl, "port", staticmethod(lambda: 0))
+    monkeypatch.setattr(web_control, "DATA_DIR", tmp_path)
+    ctl = web_control.WebControl(eng)
+    ctl.apply()
+    try:
+        assert ctl.running
+        page = WebAdminPage(Context(eng, admin))
+        page.show()
+        page.refresh()
+        assert page.k_state.value.text() == "Açık" and page.start_btn.text() == "Durdur"
+        phone = Client(ctl.server)
+        phone.req("/api/login", {"username": "admin", "password": "yanlis"})
+        phone.req("/api/login", {"username": "admin", "password": "admin12345"})
+        page.tick()
+        assert page.sess.rowCount() == 1 and page.k_sess.value.text() == "1"
+        assert page.k_fail.value.text() == "1"
+        page.sess.selectRow(0)
+        page.kick_selected()
+        assert phone.req("/api/me")[0] == 401 and page.sess.rowCount() == 0
+        page.kind.set_current("all")
+        acts = {page.log.item(r, 4).text() for r in range(page.log.rowCount())}
+        assert {"Giriş", "Hatalı giriş", "Oturum yönetici tarafından kapatıldı"} <= acts
+        with session_scope(eng) as s:
+            assert s.scalar(select(auth.AuditLog).where(auth.AuditLog.action == "WEB_SESSION_END")) is not None
+        page.close()
+        app.processEvents()
+    finally:
+        ctl.stop()
+        eng.dispose()
+
+
+def test_full_ui_pages_follow_roles_and_never_send_money(web):
+    """The full web UI (same menu as the desktop): dashboard, stock, movements, products, reports (+ Excel), all
+    without price / value; the menu and the operations follow the role."""
+    srv, eng, pid, lot, _ = web
+    with session_scope(eng) as s:
+        auth.create_user(s, "izleyici", "İzleyici", "VIEWER", "parola1234", web_access=True)
+        from wms.models import Product
+        s.get(Product, pid).price = 123.45
+    c = Client(srv)
+    me = c.req("/api/login", {"username": "ali", "password": "parola1234"})[1]
+    keys = [n["key"] for n in me["nav"]]
+    assert keys == ["dashboard", "stock", "operations", "stock_adjust", "terminal"]     # operator: the short menu
+    blobs = {}
+    for path in ("/api/dashboard", "/api/stock?q=rulman", "/api/movements?days=30", "/api/catalog",
+                 f"/api/product?id={pid}", "/api/reports"):
+        st, body, _ = c.req(path)
+        assert st == 200, path
+        blobs[path] = json.dumps(body, ensure_ascii=False)
+    for r in c.req("/api/reports")[1]:
+        st, body, _ = c.req(f"/api/report?key={r['key']}")
+        assert st == 200, r["key"]
+        assert all(col["kind"] != "money" for col in body["columns"])
+        blobs[r["key"]] = json.dumps(body, ensure_ascii=False)
+    leaks = {k: n for k, v in blobs.items() for n in ("123.45", "123,45", '"price"', "₺") if n in v}
+    assert leaks == {}
+    assert '"value"' not in blobs["/api/dashboard"].split('"critical"')[0]       # the stock value KPI is not sent
+    assert c.req("/api/report?key=stock_value")[0] == 400                    # cost reports are not offered
+    st, xl, hdr = c.req("/api/report_xlsx?key=usage_summary", raw=True)
+    assert st == 200 and xl[:2] == b"PK" and "attachment" in hdr["Content-Disposition"]
+    stock_rows = c.req("/api/stock")[1]
+    assert stock_rows["count"] >= 1 and stock_rows["rows"][0]["location"] == "ANA:A1-1"
+    v = Client(srv)
+    me = v.req("/api/login", {"username": "izleyici", "password": "parola1234"})[1]
+    assert [n["key"] for n in me["nav"]] == ["dashboard", "stock", "reservations", "movements", "reports", "equipment", "products",
+                                             "locations", "machines"]
+    st, body, _ = v.req("/api/op", {"op": "transfer", "product_id": pid, "qty": 1, "src": "ANA:A1-1", "batch": lot,
+                                    "dst": "KUCUK:K1-1"})
+    assert st == 400 and "Yetkiniz yok" in body["error"]                       # the service refuses, not only the menu
+
+
+def test_web_menu_matches_desktop_for_every_role():
+    from wms.config import ROLES, can
+    from wms.navigation import NAV, SECTION_OF, hosted_for
+    from wms.services import web_views
+    from wms.navigation import pages_for
+    for role in ROLES:
+        mine = set(pages_for({"role": role, "pages": None}))
+        assert web_views.nav(role) == [
+            {"key": key, "title": title, "group": SECTION_OF[key]} for key, title, _, perm, _, _ in NAV
+            if (perm is None or can(role, perm)) and key in mine
+            and key not in hosted_for({"role": role, "pages": None})]
+
+
+def test_web_admin_settings_sessions_and_backup(web):
+    from wms.db import get_setting, inspect_backup
+    srv, eng, *_ = web
+    operator, admin = Client(srv), Client(srv)
+    assert operator.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 200
+    with session_scope(eng) as s:
+        s.scalar(select(User).where(User.username == "admin")).web_access = True
+    assert admin.req("/api/login", {"username": "admin", "password": "admin12345"})[0] == 200
+    for path, body in [("/api/r/settings", None), ("/api/r/access_log", None), ("/api/web_admin", None),
+                       ("/api/stock_audit", None), ("/api/backup", {}), ("/api/end_sessions", {"all": True}),
+                       ("/api/w/setting_save", {"key": "company_name", "value": "B"})]:
+        assert operator.req(path, body)[0] in (400, 403)
+    assert admin.req("/api/w/setting_save", {"key": "company_name", "value": "  A   B "})[1]["value"] == "A B"
+    assert admin.req("/api/r/settings")[1]["company_name"] == "A B"
+    with session_scope(eng) as s:
+        assert get_setting(s, "company_name") == "A B"
+    for key, value in [("warning_factor", "nan"), ("expiry_warn_days", 366), ("session_idle_min", -1),
+                       ("report_weekday", 7), ("mail_pass", "invalid")]:
+        assert admin.req("/api/w/setting_save", {"key": key, "value": value})[0] == 400
+    assert "mail_pass" not in admin.req("/api/r/settings")[1]
+    assert "rows" in admin.req("/api/stock_audit")[1]
+    st, backup, _ = admin.req("/api/backup", {})
+    assert st == 200 and inspect_backup(srv.data_dir / "backups" / "manual" / backup["file"])["users"] == 3
+    sessions = admin.req("/api/web_admin")[1]["sessions"]
+    target = next(x for x in sessions if x["username"] == "ali")
+    assert admin.req("/api/end_sessions", {})[0] == 400
+    assert admin.req("/api/end_sessions", {"sid": target["sid"]})[1]["ended"] == 1
+    assert operator.req("/api/me")[0] == 401
+    srv.flush_log()
+    assert any(r["action"] == "SESSION_ENDED" for r in admin.req("/api/r/access_log?kind=logins")[1]["rows"])
+
+
+def test_full_web_ui_write_actions_follow_the_same_rules(web):
+    """Every page's writes through HTTPS: receive → labels PDF → putaway → address move → undo with a reason; counts,
+    reservations, locations, products (price untouched), categories, rules, machines, users, exports — each one
+    refused for a role that may not do it, and the ledger stays consistent."""
+    import io
+    import openpyxl
+    from PyQt6.QtWidgets import QApplication
+    from wms.models import Product
+    from wms.ui import web_control
+    QApplication.instance() or QApplication([])
+    srv, eng, pid, lot, _ = web
+    srv.label_pdf = web_control.render_labels
+    with session_scope(eng) as s:
+        auth.update_user(s, s.scalar(select(User).where(User.username == "admin")).id, "Yönetici", "ADMIN", True,
+                         "admin", must_change=False, web_access=True)
+        auth.create_user(s, "muh", "Mühendis", "ENGINEER", "parola1234", web_access=True)
+        s.get(Product, pid).price = 77.5
+    adm, op, muh = Client(srv), Client(srv), Client(srv)
+    adm.req("/api/login", {"username": "admin", "password": "admin12345"})
+    op.req("/api/login", {"username": "ali", "password": "parola1234"})
+    muh.req("/api/login", {"username": "muh", "password": "parola1234"})
+    w = lambda c, name, data: c.req("/api/w/" + name, data)
+    r = lambda c, name, q="": c.req(f"/api/r/{name}?{q}")
+    # receive 2 packages (operator) → labels PDF → putaway → address move → undo with a reason
+    st, res, _ = w(op, "receive", {"product_id": pid, "qty": 3, "packages": 2, "wh": "ANA"})
+    assert st == 200 and len(res["lots"]) == 2, res
+    st, pdf, hdr = op.req("/api/labels_pdf", {"lots": res["lots"]}, raw=True)
+    templates = op.req("/api/r/label_templates")[1]
+    design = {**templates[0]["design"], "name": "Saha etiketi"}
+    assert op.req("/api/w/label_template_save", {"design": design})[1]["name"] == "Saha etiketi"
+    assert next(t for t in op.req("/api/r/label_templates")[1] if t["current"])["name"] == "Saha etiketi"
+    job_id = op.req("/api/r/label_jobs")[1][0]["id"]
+    replay_status, replay_pdf, _ = op.req("/api/labels_pdf", {"job_id": job_id}, raw=True)
+    assert replay_status == 200 and replay_pdf.startswith(b"%PDF")
+    assert st == 200 and pdf[:4] == b"%PDF" and hdr["Content-Type"] == "application/pdf"
+    new_lot = res["lots"][0]["batch"]
+    look = r(op, "putaway_lookup", f"lot={new_lot}")[1]
+    assert look["qty"] == 3 and look["targets"] == ["ANA:A1-1"]
+    assert w(op, "putaway", {"lot": new_lot, "to": "ANA:A1-1"})[0] == 200
+    st, mv, _ = w(op, "addr_move", {"from": "ANA:A1-1", "to": "KUCUK:K1-1",
+                                    "items": [{"product_id": pid, "batch": lot, "qty": 2}]})
+    assert st == 200, mv
+    assert w(op, "cancel", {"movement_id": mv["movement_id"], "reason": "uydurma"})[0] == 400
+    assert w(op, "cancel", {"movement_id": mv["movement_id"], "reason": "Yanlış adres / raf", "note": "test"})[0] == 200
+    with session_scope(eng) as s:
+        assert stock.balance(s, pid, stock.get_location(s, "KUCUK:K1-1").id) == 0
+        assert stock.verify_balances(s) == []
+    # counts: engineer opens, operator counts blind, admin approves
+    assert w(op, "count_open", {"addrs": ["ANA:A1-1"]})[0] == 400                    # operator may not open
+    assert w(muh, "count_open", {"addrs": ["ANA:A1-1"]})[0] == 200
+    ov = r(op, "count_overview")[1]
+    assert "shelves" not in ov and "review" not in ov                               # operator: blind count only
+    cid = ov["open"][0]["id"]
+    rows = op.req(f"/api/count?id={cid}")[1]
+    op.req("/api/count", {"id": cid, "lines": [{"pid": x["pid"], "batch": x["batch"], "counted": 1} for x in rows]})
+    rev = r(adm, "count_overview")[1]["review"]
+    assert rev and w(adm, "count_approve", {"id": rev[0]["id"]})[0] == 200
+    # reservations (plan: engineer / admin)
+    assert w(op, "reservation_create", {"product_id": pid, "qty": 1, "work_order": "ie-1"})[0] == 400
+    st, rv, _ = w(muh, "reservation_create", {"product_id": pid, "qty": 1, "work_order": "ie-1", "machine": "Pres 3"})
+    assert st == 200 and w(muh, "reservation_status", {"id": rv["id"], "status": "IPTAL"})[0] == 200
+    # locations, products (price untouched), categories, rules, machines
+    assert w(op, "location_add", {"full": "ANA:B1-1"})[0] == 400
+    assert w(adm, "location_add", {"full": "ANA:B1-1"})[0] == 200
+    assert w(adm, "location_generate", {"wh": "KUCUK", "rows": "Z", "bays": 2, "levels": 1})[0] == 200
+    form = r(adm, "product_form", f"id={pid}")[1]
+    assert "price" not in form["product"] and form["can_edit"]
+    body = {**{k: form["product"][k] for k in ("brand", "code", "unit", "description", "supplier")}, "id": pid,
+            "name": "Rulman 6204", "addresses": ["ANA:A1-1", "KUCUK:K1-1"], "rules": {"ANA": {"min": 2, "max": 9}},
+            "barcodes": ["8690000000099"], "alternatives": []}
+    assert w(op, "product_save", body)[0] == 400
+    assert w(adm, "product_save", body)[0] == 200
+    with session_scope(eng) as s:
+        p = s.get(Product, pid)
+        assert p.price == 77.5 and p.name == "Rulman 6204" and catalog.barcodes_of(s, pid) == ["8690000000099"]
+        assert stock.get_rules(s)[(pid, "ANA")] == (2, 9)
+    st, cat, _ = w(adm, "category_save", {"name": "Kayış", "prefix": "KYS", "fields": "Uzunluk | sayı | mm"})
+    assert st == 200 and w(adm, "category_delete", {"id": cat["id"]})[0] == 200
+    assert w(adm, "rule_set", {"product_id": pid, "wh": "KUCUK", "min": 1, "max": 3})[0] == 200
+    st, mc, _ = w(adm, "machine_save", {"name": "Pres 4", "line": "Hat 1", "station": "S1"})
+    assert st == 200 and w(adm, "machine_parts_set", {"id": mc["id"], "product_ids": [pid]})[0] == 200
+    assert r(adm, "machine_parts", f"id={mc['id']}")[1][0]["product_id"] == pid
+    # users (admin only)
+    assert w(muh, "user_create", {"username": "yeni", "full_name": "Yeni", "role": "OPERATOR"})[0] == 400
+    st, nu, _ = w(adm, "user_create", {"username": "yeni", "full_name": "Yeni", "role": "OPERATOR", "web_access": True})
+    assert st == 200 and len(nu["password"]) >= 8
+    assert w(adm, "user_reset", {"id": nu["id"]})[0] == 200
+    assert w(adm, "user_update", {"id": nu["id"], "full_name": "Yeni K", "role": "VIEWER", "active": True})[0] == 200
+    assert w(adm, "user_delete", {"id": nu["id"]})[0] == 200
+    # exports (no price column), audit / users only with their permission, CSRF guard on page writes too
+    for name in ("stock", "movements", "products"):
+        st, x, _ = adm.req(f"/api/x/{name}", raw=True)
+        assert st == 200 and x[:2] == b"PK"
+    ws = openpyxl.load_workbook(io.BytesIO(adm.req("/api/x/products", raw=True)[1])).active
+    assert "Fiyat" not in [c.value for c in ws[1]]
+    assert r(adm, "audit")[0] == 200 and r(op, "audit")[0] == 400
+    assert r(op, "users")[0] == 400 and r(op, "nope")[0] == 404
+    assert adm.req("/api/w/receive", {"product_id": pid}, headers={"X-WMS": ""})[0] == 403
+    with session_scope(eng) as s:
+        assert stock.verify_balances(s) == []
+
+
+def test_web_look_is_generated_from_the_desktop():
+    """meta.js (icons, page titles / subtitles / help, movement colours, data words) and theme.css (light / dark
+    palettes) come from the desktop UI: run tools/web_meta.py after changing it (user, 2026-11-20: "tam olarak aynısı")."""
+    import importlib.util
+    from pathlib import Path
+    from PyQt6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("web_meta", root / "tools" / "web_meta.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    js, css = mod.build()
+    static = root / "wms" / "web" / "static"
+    assert (static / "meta.js").read_text(encoding="utf-8") == js, "run: python tools/web_meta.py"
+    assert (static / "theme.css").read_text(encoding="utf-8") == css, "run: python tools/web_meta.py"
+    html = (static / "index.html").read_text(encoding="utf-8")
+    assert all(f in html for f in ("theme.css", "meta.js", "app.js", "pages.js", "boot.js"))

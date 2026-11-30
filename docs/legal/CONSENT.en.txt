@@ -1,0 +1,55 @@
+﻿PROCESSING OF PERSONAL DATA — INFORMATION AND EXPLICIT CONSENT
+Warehouse Management (Depo Yönetimi)
+
+Prepared under the Turkish Personal Data Protection Law No. 6698 ("KVKK") to inform you about the personal data
+processed while using the Warehouse Management application and, where required, to obtain your explicit consent.
+
+1. Data controller
+The data controller is the organisation that installs this software and lets its staff use it (the company entered
+during setup). The software developer has no access to the data; the data is not sent to the developer automatically.
+
+2. Personal data processed
+  • Identity and account data: name, user name, role / permissions, an irreversible hash of the password (the
+    password itself is not stored), last sign-in time, number of failed sign-ins.
+  • Operation records: who performed stock movements, counts, approvals and setting changes and when (tamper-proof
+    audit log); the name of the person receiving material and the work order number.
+  • Web interface access log: user name, IP address, device / browser type, date and time, the operation and result.
+  • If the email summary is switched on: the recipients' email addresses.
+  • Product and shelf photos (only those added by users; they should not show people).
+
+3. Purposes
+  • Keeping the warehouse stock accurate, traceable and auditable,
+  • Signing in according to the users' permissions and keeping accounts secure (lock after failed sign-ins),
+  • Detecting, undoing and auditing wrong or unauthorised operations,
+  • Preparing maintenance and usage reports,
+  • Solving application problems (support).
+
+4. Legal grounds
+Under KVKK art. 5/2: performance of the contract and the employment relationship (c), the controller's legal
+obligation (ç), establishing, exercising or protecting a right (e) and legitimate interest (f). Explicit consent is
+obtained for processing not covered by these grounds.
+
+5. Where and how long
+The data is kept only on the organisation's computer or in the network folder chosen by the organisation. The web
+access log is deleted automatically after 90 days. Stock movements and the audit log are kept tamper-proof for stock
+accuracy and audit for the period set by the organisation; backups follow the organisation's backup routine.
+
+6. Transfer
+The data is not transferred to third parties. Only at the organisation's request:
+  • if the email summary is switched on, the summary is sent through the organisation's own mail server to the chosen
+    recipients;
+  • when support is needed, a "support pack" created and sent by the organisation itself (operation and error logs;
+    password hashes excluded) is passed to the software developer solely to solve the problem.
+
+7. Your rights (KVKK art. 11)
+You have the right to learn whether your personal data is processed, request information, learn the purpose, know
+to whom it is transferred, ask for correction if incomplete or wrong, ask for deletion or destruction where the
+conditions are met, object, and claim compensation for damage. Apply to the organisation, which is the data controller.
+
+8. Explicit consent
+By ticking "I have read and I consent" during setup, I declare that of my own free will I give explicit consent to the
+processing of the personal data described above for the stated purposes and scope, and to its transfer in the cases
+in section 6. I know that I can withdraw my consent at any time by applying to the organisation that is the data
+controller; withdrawal does not affect earlier processing.
+
+This text is a template; it should be adapted to the organisation's own data-protection procedures and legal advice.

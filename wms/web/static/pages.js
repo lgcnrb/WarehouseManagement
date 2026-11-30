@@ -1,0 +1,2022 @@
+// Copyright (c) 2026 Selim Birincioğlu. MIT License.
+// Depo Yönetimi web arayüzü — masaüstü uygulamasının depo işlemleri.
+"use strict";
+
+Object.assign(L, {
+  hello: "Merhaba,", dashSub: "depodaki güncel durum", receive: "Mal geldi", putaway: "Rafa koy", noProductHere: "Bu işlem için uygun ürün yok", noFreeShelf: "Boş raf yok",
+  noFreeShelfNote: "Bu ürünün rafı yok ve boş raf kalmadı: önce Adresler sayfasında raf oluşturun.", newProduct: "Yeni ürün", noExpiry: "— yok (kutuda son kullanma tarihi yoksa boş bırakın)",
+  pastExpiry: "Girilen son kullanma tarihi geçmiş.", exportIncludesAll: "Excel tüm eşleşmeleri içerir", resetFilters: "Süzgeçleri temizle",
+  emptyStockFilter: "Bu süzgeçlere uyan stok yok. Aramayı temizleyin veya başka bir depo seçin.",
+  emptyMovementFilter: "Bu süzgeçlere uyan hareket yok. Tarih aralığını genişletin veya süzgeçleri temizleyin.",
+  emptyProductFilter: "Eşleşen ürün yok. Aramayı temizleyin veya başka bir kategori seçin.",
+  nameRequired: "Ürün adını yazın (en az 3 harf)", catRequired: "Kategori seçin: stok kodu kategoriye göre verilir",
+  skuAuto: "Stok kodunu kaydedince sistem verir (ör. KNV-0001).", modelL: "Model / üretici kodu", ifsL: "IFS kodu",
+  ifsOptional: "İsteğe bağlı", ifsPending: "Yönetici onayı bekleniyor.", ifsNone: "Yazarsanız yönetici onayına gider.",
+  ifsHave: "IFS kodu kayıtlı. Yeni kod yazarsanız yönetici onayına gider.", ifsApproval: "IFS onayı",
+  ifsEmpty: "Onay bekleyen IFS kodu yok", ifsSub: "Onaylanan kod yalnız yöneticiye ve sipariş listesine görünür.",
+  ifsNow: "Kayıtlı IFS", ifsNew: "Yeni IFS", ifsBy: "Giren", ifsOk: "Onayla", ifsNo: "Reddet",
+  moreInfo: "Diğer bilgiler (raf, stok sınırı, fotoğraf, barkod…)", specPick: "Başka özellik seçin…",
+  specHint: "Bilmediklerinizi boş bırakın.", specNoCat: "Önce kategori seçin; özellikleri burada çıkar.",
+  specNew: "Kategoriye yeni özellik…", specName: "Özellik", specNumber: "Sayı (birimiyle)", specUnit: "Birim",
+  likeBtn: "Benzer üründen doldur…", saveNew: "Kaydet ve yeni", numberField: "alanı sayı olmalı",
+  editLoc: "Adresi düzenle", locCode: "Raf kodu", locRename: "Kodu değiştir", locDelete: "Adresi sil",
+  locProducts: "Bu rafa tanımlı ürünler", locNone: "Bu rafa tanımlı ürün yok", locAdd: "Ürün ekle…", locDrop: "Seçileni kaldır",
+  locQty: "Raftaki miktar", locOpen: "Düzenlemek veya silmek için rafa dokunun.", locAsk: "adresi silinsin mi?",
+  lcProduct: "Ürün etiketinde QR ile birlikte:", lcLot: "Parti etiketinde QR ile birlikte:",
+  lcLocation: "Adres etiketinde QR ile birlikte:", lcEquipment: "Ekipman etiketinde QR ile birlikte:", lcDefault: "Varsayılan",
+  lcText: "Ek yazı (isteğe bağlı): bu tür etiketlerin hepsine basılır",
+  qualityTab: "Veri kalitesi", brandsTab: "Markalar", suppliersTab: "Tedarikçiler", specsTab: "Teknik değerler",
+  similarTab: "Benzer adlar", listUsed: "Kullanan ürün", listBuiltin: "Hazır seçenek",
+  listAdd: "Yeni ekle", listRename: "Düzelt", listMerge: "Birleştir…", listKeep: "Korunacak ad", listSimilarWarning: "Benzer kayıtlar",
+  enterDate: "Tarih gir…", shelfDefNote: "Ürünün tanımlı rafı. Değiştirmek için: Ürünler → ürün kartı → Tanımlı adresler.", defined: "tanımlı",
+  entryArea: "giriş alanı", willEnter: "girecek", lotNow: "bu paket için parti kodu şimdi verilir, etiketini basıp pakete yapıştırın.", shelfW: "Raf", addrT: "Adres transferi",
+  usage: "Kullanım", count: "Sayım", refresh: "Yenile", kItems: "Kalem sayısı", kQty: "Toplam adet", kCrit: "Kritik stok",
+  kSmall: "Küçük depo", kArea: "Alanda", kToday: "Bugün işlem", kUse: "Kullanım", activeItems: "aktif kalem", available: "kullanılabilir",
+  inWarning: "uyarıda", transferNeeded: "transfer gerekli", levelsOk: "seviyeler yeterli", waitUse: "kullanım bekliyor",
+  noArea: "alanda ürün yok", todayOps: "bugünkü işlem", machinesN: "makine", todo: "Yapılacaklar", todoSub: "Bekleyen işler — tıklayınca ilgili ekran açılır",
+  noTodo: "✓ Bekleyen iş yok — giriş alanı boş, kritik / alan bekleyen ürün yok.", critCard: "Kritik stok uyarıları",
+  critSub: "Min seviyesine yaklaşan ürünler", all: "Tümü", allOk: "Tüm ürünler yeterli seviyede", trCard: "Transfer önerileri",
+  trSub: "Küçük depo hedefinin altındakiler", trOk: "Küçük depo hedef seviyelerinde", pull: "çek", notInMain: "Ana depoda yok",
+  inSmall: "Küçük depoda", inMain: "Ana depoda", recCard: "Son hareketler", recSub: "Depodaki canlı akış", noMoves: "Henüz hareket yok",
+  trend: "Giriş / çıkış trendi", trendSub: "Dışarıdan giren ve depodan çıkan adetler", d7: "7 gün", d30: "30 gün", d90: "90 gün",
+  inL: "Giriş", outL: "Çıkış", cats: "Kategori dağılımı", catsSub: "Kullanılabilir stok", top: "En çok kullanılan parçalar",
+  topSub: "Son 30 gün, miktar", whs: "Depolara göre stok", heat: "Raf doluluk haritası", heatSub: "Göz bazında toplam adet",
+  dead: "Atıl stok", deadSub: "60 gündür hareket görmeyenler", noDead: "Atıl stok bulunmuyor", idleDays: "gündür", neverMoved: "hiç hareket yok",
+  main: "Ana", small: "Küçük", excelOut: "Excel'e aktar", ekipman: "Ekipman alanı",
+  stockCode: "Stok kodu", product: "Ürün", brand: "Marka", maker: "Üretici kodu", category: "Kategori", unit: "Birim", where: "Nerede",
+  defShelf: "Tanımlı raf", inArea: "Alanda olanlar", waiting: "Adresleme bekleyenler", stockList: "Depodaki stok",
+  // operations
+  g1: "1 · Mal geldi", g2: "2 · Rafa koy", g3: "3 · Küçük depoya gönder", g4: "4 · Makine", areaOut: "Alana ver", issue: "Kullanıldı", areaClose: "Kullanılmayanı geri getir",
+  transfer: "Küçük depoya gönder", saveOp: "İşlemi kaydet", scanRecv: "Tedarikçi barkodunu veya ürün etiketini okutun, sonra Enter",
+  transferShelfStock: "Raflardaki stok", transferShelfSearch: "Ara: Stok kodu, ürün, parti, adres…",
+  transferShelfHelp: "Satıra tıklayın: ürün, kaynak raf ve parti seçilir; sonra nereye gideceğini seçin. Arama yazdıkça süzer.",
+  scanLot: "Paketin PARTİ etiketini okutun, sonra Enter", scanAny: "Parti barkodunu okutun (veya raf / ürün etiketi), sonra Enter",
+  fProduct: "Ürün", fPackQty: "Paketteki miktar", fPacks: "Paket sayısı", fShelf: "Raf (tanımlı adres)", fExpiry: "Son kullanma (SKT)",
+  fLot: "Parti (paket etiketi)", fEntry: "Giriş alanı", fToShelf: "Hangi rafa", fFrom: "Nereden", fTo: "Nereye", fArea: "Hangi alana",
+  fBatch: "Parti", fQtyMove: "Taşınan miktar", fQtyGive: "Verilen miktar", fQtyUse: "Tüketilen miktar", fQtyBack: "İade edilen miktar",
+  fEqArea: "Ekipman alanı", fRetWh: "Hangi depoya iade", fMachine: "Makine · ne için", autoLot: "Otomatik — en eski parti önce",
+  choose: "Seçin", chooseProduct: "Ürünü seçin veya etiketini okutun", newLots: "Yeni partiler", printLabels: "Etiketleri yazdır (PDF)",
+  giveLot: "Parti kodu ver", undo: "Geri al", saved: "Kaydedildi", shelfNew: "Ürünün bu depoda rafı yok: boş raf önerildi, değiştirilebilir",
+  firstShelf: "Ürünün tanımlı rafı yok: ilk adresleme rafı tanımlar", chooseMachine: "Makineyi seçin", noWaiting: "Giriş alanında adreslenecek ürün yok",
+  noAreaItems: "Alanda parça yok", noSmallStock: "Küçük depoda stoğu olan ürün yok",
+  whenReceive: "Tedarikçiden paket geldiğinde: ürünü ve paketteki adedi girin (her paket ayrı kayıt); kutuda son kullanma tarihi varsa SKT'yi yazın. Kaydedince paketin PARTİ KODU verilir: etiketini basıp pakete yapıştırın.",
+  whenPutaway: "Paketi rafa koyarken: önce paketin PARTİ ETİKETİNİ okutun (ya da yandaki listeden partiyi seçin), sonra rafı seçin / okutun. Miktar partinin tamamıdır, değiştirilemez. Parti kodu olmadan adresleme yapılmaz.",
+  whenTransfer: "Akışın 3. adımı: ana depodaki ürünü küçük depoya gönderin (alana yalnızca küçük depodan verilir). Küçük depodan ana depoya geri almak veya rafını değiştirmek için de kullanılır. Tek adımda tamamlanır.",
+  whenAreaOut: "1) Parçayı makineye / hatta verirken. Küçük depodan alınır, ekipman alanına geçer; henüz tüketilmiş sayılmaz. Ürün ana depodaysa önce 'Küçük depo' adımında Taşı ile gönderin.",
+  whenIssue: "2) Parça kullanıldığında: alandaki (veya doğrudan raftaki) miktar stoktan düşer. Alandakiler listenin başındadır.",
+  whenClose: "3) Alanda kullanılmayan parça depoya geri getirildiğinde: seçilen deponun giriş alanına döner.",
+  // labels
+  lProduct: "Ürün etiketi", lLots: "Stoktaki partiler", lLoc: "Adres etiketleri", lEquip: "Ekipman etiketleri", what: "1 · Ne basılacak?", whatSub: "Birden fazla öğe seçebilirsiniz (Ctrl / Shift ile) · Tümünü seç",
+  tpl: "2 · Etiket ve şablon", labelQty: "Etiketteki miktar", copies: "Kopya", skip: "Tabakada boş geç", selectAll: "Tümünü seç", clear: "Temizle",
+  items: "öğe", history: "Son baskılar", savePdf: "PDF kaydet", print: "Yazdır", sample: "Örnek önizleme — soldan öğe seçin", qrContent: "QR içeriği:",
+  template: "Şablon", output: "Çıktı", content: "İçerik",
+  // address transfer
+  srcCard: "1 · Kaynak adres ve taşınacaklar", srcSub: "Adresi seçin / okutun, taşınacak satırları işaretleyin, miktarı gerekirse değiştirin",
+  srcPick: "Kaynak adres (ör. ANA:GIRIS, ANA:A1-1)", srcScan: "Raf veya parti barkodunu okutun", dstCard: "2 · Hedef adres",
+  dstPick: "Hedef adres — kaynak adresi önce seçin", note: "Not (isteğe bağlı)", srcFirst: "Kaynak adresi seçin veya adres QR'ını okutun",
+  move: "Taşı", none: "Hiçbiri", have: "Mevcut", toMove: "Taşınacak", pickSrcFirst: "Kaynak adres seçin veya okutun",
+  // reservations
+  resForm: "Parça ayır", resFormSub: "Planlı bakım / iş emri için gereken parçayı ayırın", wo: "İş emri no", machineOpt: "Makine (isteğe bağlı)",
+  needDate: "Gerekli tarih", reserve: "Ayır", resList: "Ayrılan parçalar", open: "Açık", used: "Kullanıldı", unreserve: "Ayırmayı kaldır",
+  needed: "Gerekli", status: "Durum", inStoreRes: "Depoda / ayrılan", by: "Kaydeden", workOrder: "İş emri",
+  // counting
+  tOpen: "Sayım aç", tCount: "Say", tReview: "Onay", tHist: "Geçmiş", openCard: "Sayılacak rafları seçin",
+  openSub: "Ctrl / Shift ile birden çok raf seçin. Hiç sayılmamış ve en uzun süredir sayılmayan raflar üstte.", shelfSearch: "Raf ara (ör. ANA:A, KUCUK)",
+  shelf: "Raf", itemsN: "Kalem", lastCount: "Son sayım", neverCounted: "Hiç sayılmadı", notePh: "Not (isteğe bağlı): ör. ay sonu sayımı",
+  openSel: "Seçili rafları sayıma aç", toCount: "Sayılacak raflar", toCountSub: "Birini seçin veya rafın QR'ını okutun", no: "No", opener: "Açan",
+  countCard: "Rafta ne görüyorsanız yazın", countSub: "Sistem miktarı gösterilmez. Rafta yoksa 0 yazın.", countScan: "Raf veya parti barkodunu okutun (her okutma +1 kutu)",
+  counted: "Sayılan", notCounted: "— sayılmadı", submitCount: "Sayımı gönder", leftToCount: "satır sayılmadı. Her satırı sayın; rafta yoksa 0 yazın.",
+  revCard: "Onay bekleyen sayımlar", revSub: "Sayılmış, farkı olan raflar", counter: "Sayan", diff: "Fark", diffs: "Farklar",
+  diffsSub: "Onaylanana kadar stok değişmez. Onaylayan, sayan kişi olamaz.", system: "Sistem", recount: "Yeniden saydır", approve: "Onayla ve stoğa işle",
+  waitCard: "Sayılmayı bekleyenler", waitSub: "Gerekmiyorsa iptal edin", cancelSel: "Seçili sayımı iptal et", histRows: "Satır", noDiff: "Farksız",
+  applied: "İşlenen fark", accuracy: "Sayım doğruluğu", countFirst: "Soldan bir sayım seçin", noOpen: "Açık sayım yok. Yönetici sayım açtığında burada görünür.",
+  // terminal
+  tAreaOut: "Alana ver", tIssue: "Kullanıldı", tBack: "Geri getir", st1: "Parçayı okut", st2a: "Hangi alana", st2i: "Makine · ne için", st2r: "Hangi depoya",
+  st3: "Miktar", st4: "Kaydet", scanPart: "Parti barkodunu veya ürün etiketini okutun", scanFirst: "Parçanın etiketini okutun", saveBig: "KAYDET",
+  hintOut: "Parti / ürün etiketini okutun → miktar → KAYDET. Parça küçük depodan alana geçer; henüz tüketilmiş sayılmaz. Teslim alan olarak sizin adınız yazılır.",
+  hintIssue: "Kullanılan parçanın etiketini okutun → makineyi (ve isterseniz ne için) seçin → miktar → KAYDET. Önce alandaki stoktan düşer; alanda yoksa raftan.",
+  hintBack: "Alanda artan parçanın etiketini okutun → dönüş deposu (geldiği depo) → miktar → KAYDET.",
+  // movements
+  allOps: "Tüm işlemler", allUsers: "Tüm kullanıcılar", cancelSelOp: "Seçili işlemi iptal et / geri al", time: "Zaman", ref: "Referans",
+  undoReason: "Geri alma nedeni", why: "Neden", movSearch: "Stok kodu, parti, ürün, adres, referans ara…",
+  // reports
+  pickReport: "Rapor seç", mostUsed: "En sık kullanılan (işlem sayısı)", thisMonth: "Bu ay", lastMonth: "Geçen ay", last30: "Son 30 gün",
+  last90: "Son 90 gün", thisYear: "Bu yıl", allCats: "Tüm kategoriler", allLines: "Tüm hatlar", allMachines: "Tüm makineler", allParts: "Tüm parçalar",
+  line: "Hat", machine: "Makine", part: "Parça", exportX: "Dışa aktar", allWh: "Tüm depolar",
+  // audit
+  year: "1 yıl", auditSearch: "Kullanıcı, işlem veya ayrıntı ara…", detail: "Ayrıntı",
+  // locations
+  howCard: "Adres nasıl oluşturulur?", howText: "Raf kodu: sıra harfi + bölme + kat (ör. A3-2 → A sırası, 3. bölme, 2. kat). Önce Toplu adres üret ile rafların hepsini birden oluşturun; sonradan tek tük eklemek için Tek adres ekle. Giriş alanı, ekipman alanı, yolda ve karantina sistem adresleridir; elle oluşturulmaz.",
+  bulkCard: "Toplu adres üret", bulkSub: "Raf harfi + bölme + kat", rowsL: "Sıra harfleri", baysL: "Bölme sayısı", levelsL: "Kat sayısı",
+  genBtn: "Adresleri üret", oneCard: "Tek adres ekle", oneSub: "Depoyu seçin, raf kodunu yazın", shelfCode: "Raf kodu", add: "Ekle",
+  kinds: "Ürün çeşidi", pieces: "Adet", willCreate: "adres:",
+  // products
+  importX: "Excel'den aktar", categories: "Kategoriler", deactivate: "Pasife al", activate: "Aktifleştir", newProduct: "Yeni ürün",
+  prodSearch: "Stok kodu, marka, üretici kodu, ad veya açıklama ara…", showInactive: "Pasifleri göster", products2: "ürün",
+  specs: "Özellikler", inArea2: "Alanda", editProduct: "Ürünü düzenle", basic: "Temel bilgiler", tech: "Teknik özellikler", name: "Ad",
+  description: "Açıklama", supplier: "Tedarikçi", shelfLife: "Raf ömrü (ay)", rulesH: "Kritik stok kuralları", minAna: "Ana depo min",
+  maxAna: "Ana depo max", minK: "Küçük depo min", maxK: "Küçük depo max", addresses: "Tanımlı adresler", barcodes: "Tedarikçi barkodları (her satıra bir)",
+  alts: "Muadil parçalar (stok kodları, virgülle)", photo: "Fotoğraf", removePhoto: "Fotoğrafı kaldır", catName: "Kategori adı", prefix: "Stok kodu öneki",
+  fields: "Teknik alanlar (Etiket | tip | birim — her satıra bir)", newCat: "Yeni kategori", delete: "Sil", importDone: "Excel aktarıldı",
+  // rules
+  rulesTitle: "Kritik stok kuralları", suggest: "Kullanıma göre öneri", saveChanges: "Değişiklikleri kaydet", ruleSearch: "Ürün ara…",
+  sugTitle: "Kullanıma göre min / max önerisi", used2: "Kullanım", daily: "Günlük", curMinMax: "Şimdiki min / max", sugMinMax: "Önerilen min / max",
+  apply: "Seçilenleri uygula", unsaved: "kaydedilmemiş değişiklik",
+  // machines
+  machList: "Makine / hat listesi", machListSub: "Kullanım kayıtlarında makine yazı ile listeden seçilir", machSearch: "Makine, hat, üretici, model ara…",
+  station: "İstasyon", parts: "Parça", newMachine: "Yeni makine", fitParts: "Makineye uyan parçalar", fitSub: "Elle eklenen ve kullanımdan öğrenilen parçalar",
+  inStore: "Depoda", lastChange: "Son değişim", avgGap: "Ort. aralık", source: "Kaynak", addFit: "Makineye uyan parça ekle…",
+  remove: "Çıkar", toUse: "Tüketime ver", fitNote: "Değişim aralığı: parçanın kaç günde bir değişmesi gerektiği (ya da periyodik olmadığı). Son değişimden (hiç değişmediyse makineye bağlandığı günden) itibaren süre dolmak üzereyken ve geçince bildirim gelir. Ort. aralık: geçmiş değişimlerin ortalaması.",
+  pickMachine: "Soldan bir makine seçin", makerM: "Üretici", model: "Model", serial: "Seri no", active: "Aktif", passive: "Pasif", noteL: "Not",
+  // users
+  kUsers: "Kullanıcı", kActive: "Aktif", kLocked: "Kilitli", kPw: "Parola bekleyen", accounts: "hesap", passives: "pasif", noLocked: "kilitli hesap yok",
+  tUsers: "Kullanıcılar", tRoles: "Rol yetkileri", tAudit: "Denetim kaydı", userSearch: "Kullanıcı adı veya ad soyad ara…", allRoles: "Tüm roller",
+  fullName: "Ad soyad", role: "Rol", lastLogin: "Son giriş", d30b: "30 gün", detailCard: "Ayrıntı", recentAct: "Son etkinlik", noAct: "Henüz etkinlik yok",
+  resetPw: "Parola sıfırla", unlock: "Kilidi aç", newUser: "Yeni kullanıcı", webAccess: "Web arayüzüne girebilir", mustChange: "Bir sonraki girişte parolasını değiştirsin",
+  accActive: "Hesap aktif (giriş yapabilir)", tempPw: "Geçici parola — kullanıcıya güvenli bir yoldan iletin", perm: "Yetki", created: "oluşturma",
+  pickUser: "Soldan bir kullanıcı seçin",
+});
+const tone = s => s === "KRİTİK" ? "danger" : s === "UYARI" ? "warning" : s === "YETERLİ" ? "success" : s === "PASİF" ? "" : "muted";
+const pill = (text, tn) => h("span", { class: "pill " + (tn || ""), text: tr(text) });
+const clip = text => ({ t: text, tip: text, cls: "ell" });      // a long name must not push the other columns off the screen
+const selRow = (tb, fn) => { const k = tb.selected()[0]; if (k === undefined) return toast(t("choose"), "err"); return fn(k); };
+function lotsBox(lots) {
+  if (!lots || !lots.length) return null;
+  return msg("info", `${t("newLots")}: ${lots.map(l => l.batch).join(", ")}`,
+    can("labels") ? btn(t("savePdf"), "download", "", () => labelsPdf({ lots }).catch(fail)) : null);
+}
+async function labelsPdf(payload) {
+  return labelDownload("labels_pdf", payload, "etiketler.pdf");
+}
+const fileB64 = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
+function svgEl(tag, attrs) { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; }
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+// ================================================================ Gösterge paneli
+ROUTES.dashboard = async root => {
+  live(() => render());                   // read-only page: redrawn when data changes
+  let days = 30, heatWh = "ANA";
+  const first = (ME.full_name || "").split(/\s+/)[0];
+  const today = new Date().toLocaleDateString(loc(), { day: "numeric", month: "long", year: "numeric", weekday: "long" });
+  const quick = [["#/operations/receive", "receive", "inbox", "operate", "primary"], ["#/operations/putaway", "putaway", "pin", "operate"],
+    ["#/addr_transfer", "addrT", "truck", "operate"], ["#/operations/area_out", "areaOut", "upload", "operate"], ["#/stock_adjust", "count", "edit", "count"]];
+  header(root, "dashboard", [...quick.filter(q => can(q[3])).map(q => linkBtn(t(q[1]), q[2], q[0], q[4] || "")),
+    btn("", "refresh", "ghost", () => render(), t("refresh"))], `${t("hello")} ${first}`, `${today} · ${t("dashSub")}`);
+  const K = { products: kpi(t("kItems"), "box", "primary"), qty: kpi(t("kQty"), "layers", "primary"), crit: kpi(t("kCrit"), "alert", "danger"),
+    small: kpi(t("kSmall"), "truck", "warning"), area: kpi(t("kArea"), "archive", "warning"), today: kpi(t("kToday"), "activity", "success"),
+    use: kpi(t("kUse"), "activity", "primary") };
+  const todo = h("div", { class: "grid3" }), crit = h("div", { class: "list" }), trl = h("div", { class: "list" }), rec = h("div", { class: "list" });
+  const trendBox = h("div"), donut = h("div"), topBox = h("div"), whBox = h("div"), heatBox = h("div"), deadBox = h("div", { class: "list" });
+  if (ME.role === "OPERATOR") root.append(card(t("todayTitle"), t("todaySub"), [], todo),   // operators: the day's own work only
+    h("div", { class: "row" }, card(t("trCard"), t("trSub"), [], trl), card(t("recCard"), t("recSub"), [], rec)));
+  else root.append(h("div", { class: "kpis" }, Object.values(K)), card(t("todo"), t("todoSub"), [], todo),
+    h("div", { class: "row" }, card(t("critCard"), t("critSub"), [linkBtn(t("all"), null, can("rules") ? "#/rules" : "#/stock", "link")], crit),
+      card(t("trCard"), t("trSub"), [], trl), card(t("recCard"), t("recSub"), [], rec)),
+    h("div", { class: "row" }, h("div", { class: "w2" }, card(t("trend"), t("trendSub"), [seg([["7", t("d7")], ["30", t("d30")], ["90", t("d90")]], "30", v => { days = +v; load(); })],
+      trendBox, h("div", { class: "legend" }, h("span", {}, h("i", { class: "lg-in" }), t("inL")), h("span", {}, h("i", { class: "lg-out" }), t("outL"))))),
+      card(t("cats"), t("catsSub"), [], donut)),
+    h("div", { class: "row" }, card(t("top"), t("topSub"), [], topBox, h("b", { text: t("whs") }), whBox),
+      card(t("heat"), t("heatSub"), [seg([["ANA", t("main")], ["KUCUK", t("small")]], "ANA", v => { heatWh = v; load(); })], heatBox),
+      card(t("dead"), t("deadSub"), [], deadBox)));
+  async function load() {
+    const d = await rd("dashboard", { days, heat: heatWh });
+    const k = d.kpis;
+    K.products.set(fmt(k.products), t("activeItems")); K.qty.set(fmt(k.total_qty), t("available"));
+    K.crit.set(fmt(k.critical), `${k.warning} ${t("inWarning")}`, k.critical ? "danger" : "success");
+    K.small.set(fmt(d.small), d.small ? t("transferNeeded") : t("levelsOk"), d.small ? "warning" : "success");
+    K.area.set(fmt(k.area), k.area ? t("waitUse") : t("noArea")); K.today.set(fmt(k.moves_today), t("todayOps"));
+    K.use.set(fmt(k.used_30), `30 ${t("d30").replace(/\d+\s*/, "")} · ${k.machines_30} ${t("machinesN")}`);
+    todo.replaceChildren(...(d.todo.length ? d.todo.map(x => h("button", { class: "todo " + x.tone, type: "button", disabled: !x.allowed,
+      onclick: () => go(x.href), text: `${x.n}  ${tr(x.text)}  ›` })) : [h("div", { class: "muted", text: t("noTodo") })]));
+    crit.replaceChildren(...(d.critical.length ? d.critical.map(c => h("div", { class: "li" }, h("div", { class: "main" },
+      h("a", { href: "#/product/" + c.product_id }, h("b", { text: c.name })), h("div", { class: "muted small", text: `${c.code} · ${tr(c.wh_name)} · ${fmt(c.qty)} / min ${fmt(c.min)} ${tr(c.unit)}` }),
+      h("div", { class: "prog" }, h("i", { style: `width:${Math.max(2, Math.min(100, c.qty / Math.max(c.min * 2, 1) * 100))}%;background:var(--${tone(c.status)})` }))),
+      pill(c.status, tone(c.status)))) : [h("div", { class: "muted", text: t("allOk") })]));
+    trl.replaceChildren(...(d.transfers.length ? d.transfers.map(g => h("div", { class: "li" }, h("div", { class: "main" }, h("b", { text: g.name }),
+      h("div", { class: "muted small", text: `${t("inSmall")} ${fmt(g.current)} / ${t("target")} ${fmt(g.max)} · ${t("inMain")} ${fmt(g.main_qty)}` })),
+      can("operate") && g.qty > 0 ? linkBtn(`${fmt(g.qty)} ${tr(g.unit)} ${t("pull")}`, "truck", "#/operations/transfer/" + g.product_id) : g.qty === 0 ? pill(t("notInMain"), "danger") : null))
+      : [h("div", { class: "muted", text: t("trOk") })]));
+    rec.replaceChildren(...(d.recent.length ? d.recent.map(m => h("div", { class: "li" }, h("span", { class: "tone-" + (META.moveTone[m.type] || "muted"), text: "●" }),
+      h("div", { class: "main" }, h("div", {}, h("b", { text: tr(m.type_label) }), ` · ${fmt(m.qty)} ${tr(m.unit)} ${m.name}`),
+        h("div", { class: "muted small", text: `${m.user || "sistem"} · ${[m.from, m.to].filter(x => x && x !== "—").join(" → ")} · ${dts(m.ts)}` }))))
+      : [h("div", { class: "muted", text: t("noMoves") })]));
+    trendBox.replaceChildren(barChart(d.trend)); donut.replaceChildren(donutChart(d.cats));
+    topBox.replaceChildren(hbars(d.top)); whBox.replaceChildren(hbars(d.whs.map(([n, v]) => [tr(n), v])));
+    heatBox.replaceChildren(heatGrid(d.heat));
+    deadBox.replaceChildren(...(d.dead.length ? d.dead.map(x => h("div", { class: "li" }, h("div", { class: "main" }, h("b", { text: x.name }), h("div", { class: "muted small", text: x.code })),
+      pill(`${x.idle > 3000 ? t("neverMoved") : x.idle + " " + t("idleDays")} · ${fmt(x.qty)} ${tr(x.unit)}`, "warning"))) : [h("div", { class: "muted", text: t("noDead") })]));
+  }
+  await load();
+};
+function barChart(tr_) {
+  const W = 800, H = 200, pad = 24, n = tr_.labels.length, max = Math.max(1, ...tr_.in, ...tr_.out), c = META.chart || [];
+  const s = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", preserveAspectRatio: "none" });
+  const bw = Math.max(1, (W - pad) / n / 2.6);
+  tr_.labels.forEach((l, i) => {
+    const x = pad + i * (W - pad) / n;
+    [[tr_.in[i], "--chart1", 0], [tr_.out[i], "--chart0", 1]].forEach(([v, col, j]) => {
+      const hh = (H - pad) * v / max, r = svgEl("rect", { x: x + j * (bw + 1), y: H - pad - hh, width: bw, height: hh, rx: 2, fill: css(col) || css("--primary") });
+      const ti = svgEl("title", {}); ti.textContent = `${day(l)}: ${fmt(v)}`; r.append(ti); s.append(r);
+    });
+    if (i % Math.ceil(n / 12) === 0) { const tx = svgEl("text", { x, y: H - 6, "font-size": 11, fill: css("--muted") }); tx.textContent = l.slice(8, 10) + "." + l.slice(5, 7); s.append(tx); }
+  });
+  return s;
+}
+function donutChart(rows) {
+  const tot = rows.reduce((a, [, v]) => a + v, 0) || 1, cols = ["--chart0", "--chart1", "--chart2", "--chart3", "--chart4", "--chart5", "--chart6"];
+  const s = svgEl("svg", { viewBox: "0 0 120 120", width: 150, height: 150 });
+  let a0 = -Math.PI / 2;
+  const top = rows.slice(0, 6), rest = rows.slice(6).reduce((a, [, v]) => a + v, 0);
+  const parts = rest ? [...top, ["…", rest]] : top;
+  parts.forEach(([, v], i) => {
+    const a1 = a0 + 2 * Math.PI * v / tot, large = a1 - a0 > Math.PI ? 1 : 0;
+    const p = (r, a) => `${60 + r * Math.cos(a)} ${60 + r * Math.sin(a)}`;
+    s.append(svgEl("path", { d: `M ${p(56, a0)} A 56 56 0 ${large} 1 ${p(56, a1)} L ${p(36, a1)} A 36 36 0 ${large} 0 ${p(36, a0)} Z`, fill: css(cols[i % 7]) }));
+    a0 = a1;
+  });
+  return h("div", { class: "donut" }, s, h("div", { class: "list" }, parts.map(([n, v], i) => h("div", { class: "li small" },
+    h("i", { class: "sw", style: `background:${css(cols[i % 7])}` }), h("span", { class: "main", text: tr(n) }), h("b", { text: fmt(v) })))));
+}
+function hbars(rows) {
+  const max = Math.max(1, ...rows.map(r => r[1]));
+  return h("div", { class: "list" }, rows.map(([n, v]) => h("div", { class: "hbar" }, h("span", { class: "nm", text: n, title: n }),
+    h("div", {}, h("div", { class: "b", style: `width:${Math.max(2, v / max * 100)}%` })), h("span", { class: "n", text: fmt(v) }))));
+}
+function heatGrid(d) {
+  if (!d.rows.length) return h("div", { class: "muted", text: "—" });
+  const max = Math.max(1, ...d.cells.map(c => c.qty)), cell = {}; d.cells.forEach(c => (cell[c.row + "|" + c.bay] = c));
+  const g = h("div", { class: "heat", style: `grid-template-columns: 24px repeat(${d.bays.length}, minmax(14px, 1fr))` });
+  g.append(h("div"), ...d.bays.map(b => h("div", { text: b })));
+  d.rows.forEach(r => { g.append(h("div", { text: r }), ...d.bays.map(b => { const c = cell[r + "|" + b];
+    return h("div", { title: c ? `${r}${b}: ${fmt(c.qty)} · ${c.items}` : "", style: c ? `background: color-mix(in srgb, var(--primary) ${Math.round(10 + 80 * c.qty / max)}%, var(--surface2))` : "" }); })); });
+  return g;
+}
+
+// ================================================================ Stok
+ROUTES.stock = (root, query = "") => {
+  let wh = "", q = query;
+  let sequence = 0;
+  const xl = linkBtn(t("excelOut"), "download", "/api/x/stock");
+  const info = h("span", { class: "muted" });
+  const feedback = h("div", { hidden: true });
+  const tb = table([{ t: t("place"), b: 1 }, { t: t("typeCol") }, { t: t("stockCode"), b: 1 }, { t: t("lot") }, { t: t("brand") }, { t: t("maker") },
+    { t: t("product"), wrap: 1 }, { t: t("category") }, { t: t("qty"), n: 1, b: 1 }, { t: t("unit") }], [],
+    { select: "single", empty: t("emptyStockFilter"), onOpen: k => productInfo(k.split("|")[0]) });
+  live(() => load());                  // data saved elsewhere: reload
+  const load = async () => {
+    const revision = ++sequence, filters = { q, wh };
+    xl.removeAttribute("href");
+    feedback.hidden = true;
+    let d;
+    try { d = await rd("stock_rows", filters); }
+    catch (error) {
+      if (revision !== sequence) return;
+      feedback.replaceChildren(retryState(t("pageUnavailable"), error.message, load));
+      feedback.hidden = false; tb.el.hidden = true; info.textContent = "";
+      return;
+    }
+    if (revision !== sequence) return;
+    tb.el.hidden = false;
+    xl.href = "/api/x/stock?" + new URLSearchParams(filters);
+    const totals = new Map();
+    if (d.rows.length === d.count) for (const r of d.rows) totals.set(r.unit, (totals.get(r.unit) || 0) + r.qty);
+    const detail = [...totals].map(([unit, quantity]) => `${fmt(quantity)} ${tr(unit)}`);
+    info.textContent = d.rows.length < d.count ? `${fmt(d.rows.length)} / ${fmt(d.count)} ${t("records")} · ${t("exportIncludesAll")}`
+      : [`${fmt(d.count)} ${t("records")}`, ...detail.slice(0, 3)].join(" · ") + (detail.length > 3 ? " …" : "");
+    info.title = detail.join("\n");
+    tb.setRows(d.rows.map(r => ({ key: `${r.product_id}|${r.location}|${r.batch || ""}`, cells: [r.location, tr(r.kind_name), r.sku, r.batch || "—",
+      clip(r.brand), clip(modelOf(r)), r.name, tr(r.category) || "—", { t: fmt(r.qty), v: r.qty }, tr(r.unit)] })), true);
+  };
+  const search = srch(t("stockSearch"), v => { q = v; load(); });
+  search.input.value = q;
+  header(root, "stock", [xl]);
+  const warehouses = seg([["", t("all")], ["ANA", t("ana")], ["KUCUK", t("kucuk")], ["EKIPMAN", t("ekipman")]], "", v => { wh = v; load(); });
+  const reset = btn(t("resetFilters"), "x", "ghost", () => {
+    q = wh = warehouses.value = search.input.value = ""; warehouses.redraw(); load();
+  });
+  root.append(h("div", { class: "bar" }, warehouses, search, reset, info), card(null, null, null, feedback, tb.el));
+  root.lastChild.classList.add("fill");
+  return load();
+};
+
+// ================================================================ İşlemler (4 adım, masaüstündeki form + sağ liste + ürün bilgisi)
+const OPS = { receive: ["g1", "receive", "whenReceive"], putaway: ["g2", "putaway", "whenPutaway"], transfer: ["g3", "transfer", "whenTransfer"],
+  area_out: ["g4", "areaOut", "whenAreaOut"], issue: ["g4", "issue", "whenIssue"], area_close: ["g4", "areaClose", "whenClose"] };
+const GROUP_OPS = { g1: ["receive"], g2: ["putaway"], g3: ["transfer"], g4: ["area_out", "issue", "area_close"] };
+ROUTES.operations = async (root, op = "receive", preset) => {
+  const addrOn = !!(ME.hosted || {}).addr_transfer;     // Address transfer: a tab here, not a menu page
+  if (op === "addr" && !addrOn) op = "receive";
+  if (op !== "addr" && !OPS[op]) op = "receive";
+  const grp = op === "addr" ? "addr" : OPS[op][0];
+  const badge = SHELL ? SHELL.badges.operations : 0;
+  header(root, "operations");
+  const steps = n => [...Object.keys(GROUP_OPS).map(g => [g, t(g) + (g === "g2" && n ? ` · ${n}` : "")]),
+    ...(addrOn ? [["addr", tr("Adres transferi")]] : [])];
+  const grpSeg = seg(steps(badge), grp, g => go("#/operations/" + (g === "addr" ? "addr" : GROUP_OPS[g][0])), true);
+  STEP_BADGE = n => grpSeg.redraw(steps(n));            // "2 · Adresleme · n" follows the shell's count
+  if (op === "addr") { root.append(h("div", { class: "bar" }, grpSeg)); return addrTransfer(root, false); }
+  root.append(h("div", { class: "bar" }, grpSeg,
+    GROUP_OPS[grp].length > 1 ? seg(GROUP_OPS[grp].map(o => [o, t(OPS[o][1])]), op, o => go("#/operations/" + o)) : null));
+  const left = h("div", { class: "card" }), side = h("div", { class: "col" }), infoCard = card(t("productInfo"), null, []);
+  const infoHint = op === "transfer" ? tr("QR okutun veya ürün seçin; ürünün stok, parti ve kural bilgileri burada görünür.") : t("chooseProduct");
+  const infoBody = h("div", { class: "muted", text: infoHint }); infoCard.append(infoBody);
+  root.append(h("div", { class: op === "transfer" ? "row ops-transfer" : "row" },
+    h("div", { class: "w3 col" }, left), h("div", { class: "w2 col" }, side, infoCard)));
+  const out = h("div");
+  left.append(h("div", { class: "hd" }, h("div", { class: "tt" }, h("b", { text: t(OPS[op][1]) }), h("div", { class: "sub", text: t(OPS[op][2]) }))));
+  let infoVersion = 0;
+  const showInfo = async pid => {
+    const version = ++infoVersion;
+    if (!pid) { infoBody.className = "muted"; return infoBody.replaceChildren(infoHint); }
+    const d = await api("product?id=" + pid).catch(() => null); if (!d || version !== infoVersion) return;
+    const p = d.product;
+    infoBody.className = "";
+    put(infoBody, h("div", { class: "prod" }, d.photo ? h("img", { src: `/api/photo?id=${p.id}`, alt: "" }) : null, h("div", {},
+      h("h3", { text: p.sku }), h("b", { text: p.name }), h("div", { class: "muted small", text: `${p.brand} ${modelOf(p)} · ${tr(p.category || "Kategorisiz")} · ${t("unitW")} ${tr(p.unit)}` }))),
+      d.tech.length ? h("div", { class: "small" }, h("b", { text: t("techInfo") + ": " }), d.tech.map(([a, b]) => `${a}: ${b}`).join(" · ")) : null,
+      h("div", { class: "small" }, h("b", { text: `${t("available")}: ${fmt(d.totals.ANA + d.totals.KUCUK)} ${tr(p.unit)}` }), ` · ${t("area").toLowerCase()} ${fmt(d.totals.area)}`),
+      h("b", { class: "small", text: `${t("place")} · ${t("lot")}` }),
+      h("table", { class: "kv small" }, h("tbody", {}, d.stock.slice(0, 8).map(r => h("tr", {}, h("td", { text: r.location }), h("td", { text: r.batch_label || t("noLot") }), h("td", { class: "n", text: `${fmt(r.qty)} ${tr(p.unit)}` }))))),
+      d.machines.length ? h("div", { class: "small" }, h("b", { text: t("machines") + ": " }), d.machines.slice(0, 6).join(", ")) : null,
+      h("div", { class: "small" }, h("b", { text: t("definedShelves") + ": " }), [...(d.addresses.ANA || []), ...(d.addresses.KUCUK || [])].join(", ") || "—"),
+      d.last_move ? h("div", { class: "muted small", text: `${t("lastMove")}: ${dt(d.last_move)}` }) : null);
+  };
+  const done = (r, extra, onUndo) => out.replaceChildren(msg("ok", "✓ " + t("saved") + ": " + r.text, r.movement_id ? btn(t("undo"), "undo", "", async e => {
+    e.currentTarget.disabled = true; try { const x = await api("undo", { movement_id: r.movement_id }); out.replaceChildren(msg("info", x.text)); refreshShell(); onUndo?.(); } catch (er) { fail(er); }
+  }) : null), extra || "");
+  if (op === "receive") return opReceive(left, side, out, showInfo, done, preset);
+  if (op === "putaway") return opPutaway(left, side, out, showInfo, done, preset);
+  return opField(op, left, side, out, showInfo, done, preset);
+};
+function numRows(rows) {                             // the desktop's numbered form rows: "1 · Ürün"
+  let n = 0;
+  return form(rows.filter(Boolean).map(([l, f]) => [l === null ? null : `${++n} · ${l}`, f]));
+}
+// Product field: a pick-only list (no typing — products are defined on the Products page), only the products valid for
+// the operation, with where / how much. scope: receive | transfer | area_out | issue | area_close
+const SCOPE = {
+  receive: [p => true, p => ""],
+  transfer: [p => p.ana + p.kucuk > 0, p => `rafta ${fmt(p.ana + p.kucuk)} ${tr(p.unit)}`],
+  area_out: [p => p.kucuk > 0, p => `küçük depoda ${fmt(p.kucuk)} ${tr(p.unit)}`],
+  issue: [p => p.area + p.ana + p.kucuk > 0, p => p.area ? `alanda ${fmt(p.area)} · depoda ${fmt(p.ana + p.kucuk)} ${tr(p.unit)}` : `depoda ${fmt(p.ana + p.kucuk)} ${tr(p.unit)}`],
+  area_close: [p => p.area > 0, p => `alanda ${fmt(p.area)} ${tr(p.unit)}`],
+};
+function productCombo(scope, onPick) {
+  const [ok, where] = SCOPE[scope] || SCOPE.receive;
+  const box = sel([]);
+  let items = [];
+  const label = p => `${[p.sku, modelOf(p)].filter(Boolean).join(" · ")} — ${p.name}` + (where(p) ? `   · ${where(p)}` : "");
+  box.reload = async () => {
+    const cur = box.value;
+    items = (await api("products?limit=5000").catch(() => [])).filter(ok);
+    box.replaceChildren(h("option", { value: "", text: items.length ? t("chooseProduct") : t("noProductHere"), disabled: true }),
+      ...items.map(p => h("option", { value: String(p.id), text: label(p) })));
+    box.value = items.some(p => String(p.id) === cur) ? cur : "";
+  };
+  box.addEventListener("change", () => { const p = items.find(x => String(x.id) === box.value); if (p) onPick(p); });
+  box.setId = id => { box.value = items.some(p => p.id === id) ? String(id) : ""; };
+  box.reload();
+  return box;
+}
+const ST = {
+ "sNeedProd": "Ürünü seçin: QR etiketini okutun veya listeden seçin.",
+ "sNeedQty": "Miktar 0'dan büyük olmalı.",
+ "sShelfDef": "Raf: {s} (tanımlı).",
+ "sShelfNew": "Raf: {s} — kaydedince ürünün tanımlı rafı olur.",
+ "sNeedShelf": "Ürünün rafı yok: Raf listesinden boş bir raf seçin (zorunlu).",
+ "sExp": "Üretici SKT: {d} (partiye geçer).",
+ "sRecvN": "{n} paket × {q} = {tot} {p} → ANA:GIRIS (giriş alanı) girecek · her paket ayrı parti kodu alır: {n} etiket basıp paketlere yapıştırın.",
+ "sRecv1": "{q} {p} → ANA:GIRIS (giriş alanı) girecek · bu paket için parti kodu şimdi verilir; etiketini basıp pakete yapıştırın.",
+ "sNeedLot": "Önce paketin parti etiketini okutun veya yandaki listeden partiyi seçin. Parti kodu olmadan adresleme yapılmaz.",
+ "sNeedTo": "Nereye konacağını seçin.",
+ "sPut": "{frm} → {to}: {what} (parti {lot}) — paketin tamamı rafa yerleştirilecek; giriş alanından düşer.",
+ "sNeedFrom": "Nereden alınacağını seçin.",
+ "sSame": "{sku} zaten {to} adresinde; aynı adrese ikinci kez adreslenemez. Başka bir hedef adres seçin.",
+ "sNeedMach": "Hangi makine / hat için kullanılacağını seçin — kullanım raporları bu bilgiyle hazırlanır.",
+ "sBadMach": "'{m}' makine listesinde yok. Listeden seçin.",
+ "sAreaMax": "Alanda yalnızca {have} var; daha fazlası girilemez.",
+ "sAreaRest": "Alanda {rest} kalır.",
+ "sAreaBack": "{frm} alanından {what} {wh} giriş alanına iade edilir.",
+ "sAreaUse": "{frm} alanından {what} tüketildi sayılır, stoktan düşer.",
+ "sTooMuch": "{frm} adresinde yalnızca {have} var{b}; {q} istendi.",
+ "sLeft": "Kalan: {rest}.",
+ "sBatch": "(parti {lot})",
+ "sWhX": "depolar arası transfer ({dir})",
+ "sAnaKucuk": "ana → küçük",
+ "sKucukAna": "küçük → ana",
+ "sAddr": "adres değişimi",
+ "sTransfer": "{frm} → {to}: {what} taşınacak · {kind}, tek adımda.",
+ "sIssue": "{frm} adresinden {what} depodan çıkacak (tüketim).",
+ "sAreaOut": "{frm} adresinden {what} → {to} alanına verilecek; kullanılabilir stoktan düşer.",
+ "sSplit": "Parti bölünür: {lot} partisinden {take} alınır (yeni alt parti kodu verilir, etiketini basın); {rest} {lot} partisiyle yerinde kalır."
+};
+Object.assign(L, ST);
+const tf = (k, v = {}) => t(k).replace(/\{(\w+)\}/g, (_, n) => (v[n] ?? ""));
+// The desktop's live summary under the form: blue = information missing, green = ready, red = not possible.
+// The save button is enabled only when the operation can be saved (same as the desktop).
+// check: the operation's parameters → the server adds the desktop's warnings (same rules: services/op_warnings.py);
+// with warnings the box turns yellow and the button says "Uyarılara rağmen kaydet", like the desktop.
+function summaryBox(saveBtn) {
+  const el = h("div", { class: "msg info" });
+  const label = saveBtn ? [...saveBtn.childNodes].find(n => n.nodeType === 3) : null;
+  const plain = label ? label.textContent : "";
+  let token = 0;
+  const show = (text, tone, extra) => {
+    el.className = "msg " + { ok: "ok", need: "info", bad: "err", warn: "warn" }[tone];
+    el.replaceChildren(h("b", { text: { ok: "✓", need: "•", bad: "✕", warn: "⚠" }[tone] + "  " }), text,
+      ...(extra || []).map(x => h("div", { class: "warn-line" }, h("b", { text: "⚠  " }), x)));
+    if (saveBtn) saveBtn.disabled = !(tone === "ok" || tone === "warn");
+    if (label) label.textContent = tone === "warn" ? t("saveAnyway") : plain;
+  };
+  el.set = (text, tone, check) => {
+    const mine = ++token;
+    show(text, tone);
+    if (!check || !(tone === "ok" || tone === "warn")) return;
+    rd("op_warnings", check).then(r => {
+      if (mine === token && r.warnings && r.warnings.length) show(text, "warn", r.warnings);
+    }).catch(() => {});
+  };
+  return el;
+}
+L.saveAnyway = "Uyarılara rağmen kaydet";
+L.eqAll = "Tümü"; L.eqPerson = "Kimde ne var"; L.eqPlace = "Nerede ne var"; L.eqCal = "Kalibrasyon";
+L.eqSearch = "Kod, ad, seri no, model ara…"; L.eqList = "Ekipman listesi"; L.eqListSub = "Etiketi okutun ya da arayın";
+L.eqCode = "Kod"; L.eqName = "Ekipman"; L.eqType = "Tür"; L.eqQty = "Adet"; L.eqWho = "Kimde"; L.eqWhere = "Nerede";
+L.eqCalCol = "Kalibrasyon"; L.eqStatus = "Durum"; L.eqAllPeople = "Tüm kişiler"; L.eqAllPlaces = "Tüm yerler";
+L.eqAllTypes = "Tüm türler"; L.eqScrap = "Hurdalar"; L.eqPick = "Soldan bir ekipman seçin"; L.eqDetail = "Ayrıntı";
+L.eqDetailSub = "Bilgiler, fotoğraflar ve geçmiş"; L.eqHistory = "Geçmiş"; L.eqAcquired = "Alış / teslim";
+L.eqCalLast = "Son kalibrasyon"; L.eqCalNext = "Sonraki kalibrasyon"; L.eqCert = "Sertifika no"; L.eqNote = "Not";
+L.eqNone = "Ekipman yok — masaüstünde Ekipman sayfasından eklenir"; L.eqNoMatch = "Bu süzgece uyan ekipman yok";
+L.eqSum = "{n} kayıt · {p} adet · {w} tanesi kişilerde"; L.eqBroken = "{n} arızalı / bakımda";
+L.eqCalLate = "kalibrasyonu geçen {n}"; L.eqCalSoon = "kalibrasyonu yaklaşan {n}"; L.eqDaysPast = "{n} gün geçti";
+L.eqDays = "{n} gün"; L.eqUser = "Kullanıcı"; L.eqWhen = "Tarih"; L.eqChange = "Değişiklik";
+L.eqEditDesk = "Kayıtlar masaüstünde düzenlenir";
+L.platePhoto = "Etiket fotoğrafı"; L.todayTitle = "Bugün yapılacaklar"; L.todaySub = "Size düşen işler — tıklayın, ilgili ekran açılır"; L.sarf = "Sarf"; L.catPreview = "Ürün formunda: {x}"; L.catDelQ = "'{x}' silinsin mi?"; L.suggTitle = "Küçük depoya transfer önerileri";
+L.suggSub = "Küçük depo hedefinin altındakiler · Çek'e basınca form dolar, raf kendiliğinden seçilir";
+L.suggLine = "Küçük depoda {cur} / hedef {max} · Ana depoda {main} {unit}"; L.pull = "çek"; L.noMain = "Ana depoda yok";
+L.shelfSearch = "Raf ara (ör. A4, Z1-2)"; L.plate = "Etiket bilgileri (makinenin üzerindeki plakadan)";
+L.pickProp = "özellik seçin"; L.asOnPlate = "Etiketteki gibi"; L.addProp = "Ekle";
+function plateEditor(props, init) {             // nameplate rows: property from the list + value (list / number + unit / code)
+  const rows = new Map(), meta = n => props.find(p => p.name === n) || { name: n, unit: null, values: [] };
+  const pick = sel([["", "— " + t("pickProp") + " —"], ...props.map(p => [p.name, p.name])]);
+  const adder = h("div", { class: "bar" }, pick, btn(t("addProp"), "plus", "", () => { add(pick.value); pick.value = ""; }));
+  const box = h("div", { class: "col" }, adder);
+  function add(name, val = "") {
+    if (!name || rows.has(name)) return;
+    const p = meta(name);
+    const input = p.unit === null ? sel([["", "—"], ...[...new Set([...p.values, ...(val ? [val] : [])])].map(v => [v, v])], val)
+      : p.unit === "#" ? inp("text", val, { placeholder: t("asOnPlate") })
+      : inp("number", val ? String(parseFloat(String(val).replace(",", "."))) : "", { step: "any", min: 0 });
+    const row = h("div", { class: "bar" }, h("span", { text: name, style: "min-width:150px" }), input,
+      p.unit && p.unit !== "#" ? h("span", { class: "muted", text: p.unit }) : null, btn("", "trash", "", () => { rows.delete(name); row.remove(); }));
+    rows.set(name, { input, p });
+    box.insertBefore(row, adder);
+  }
+  Object.entries(init || {}).forEach(([k, v]) => add(k, v));
+  return { el: box, value: () => Object.fromEntries([...rows].map(([k, { input, p }]) => [k, input.value && p.unit && p.unit !== "#" ? input.value + " " + p.unit : input.value]).filter(([, v]) => v)) };
+} L.deactQ = "Neden pasife alınıyor? Hareketi varsa pasife alınır (geçmiş korunur), hiç hareketi yoksa silinir.";
+L.deactNote = "Diğer seçildiyse açıklama"; L.deactNeed = "Nedeni seçin (Diğer için açıklama yazın)";
+const DEACT = ["Tedarikçi değişti", "Ürün değişti / yeni model geldi", "Üretimden kalktı, tedarik edilemiyor", "Muadil ürüne geçildi",
+  "Makine kaldırıldı / artık kullanılmıyor", "Hatalı veya mükerrer kayıt", "Diğer"];
+L.replaceGap = "Değişim aralığı"; L.nextReplace = "Sonraki değişim"; L.notPeriodic = "periyodik değil"; L.notSet = "Belirtilmedi";
+L.everyDays = "her {n} gün"; L.daysLate = "{n} gün gecikti"; L.daysLeft = "{n} gün kaldı"; L.todayW = "bugün";
+L.otherDays = "ya da gün sayısı yazın"; L.replaceQ = "Bu parça kaç günde bir değişmeli?";
+L.reasonOpt = "Neden (isteğe bağlı)"; L.typeCol = "Tür"; L.stockSearch = "Stok kodu, parti, ürün veya adres ara…"; L.labelSearch = "Stok kodu, ürün, parti, adres veya ekipman ara…";
+L.waitSearch = "Ara: Stok kodu, ürün, parti, adres…";
+L.waitingSub = "Her satır bir paket (parti). Satıra tıklayın: parti seçilir, sonra rafı seçin. Partisiz satıra önce parti kodu verilir.";
+L.definedShelf = "Tanımlı raf"; L.firstPutaway = "— ilk adresleme"; L.inReceiving = "girişte"; L.lots = "parti";
+function withUnit(input, unit) {          // "2 adet" like the desktop spin box suffix
+  const u_ = h("span", { class: "suffix", text: unit || "" });
+  const box = h("div", { class: "unitbox" }, input, u_);
+  box.setUnit = x => (u_.textContent = x);
+  return box;
+}
+async function opReceive(left, side, out, showInfo, done) {
+  let P = null, D = null;
+  const combo = productCombo("receive", p => look({ id: p.id }));
+  const newB = can("catalog") ? btn(t("newProduct"), "plus", "", () => productEdit(null)) : null;
+  const qty = inp("number", 1, { min: 0, step: "any" }), packs = inp("number", 1, { min: 1, max: 200 });
+  const qtyBox = withUnit(qty, tr("adet")), packBox = withUnit(packs, tr("paket"));
+  const expSel = sel([["", t("noExpiry")], ["d", t("enterDate")]]), exp = inp("date", "", { hidden: true });
+  const noExpiry = h("span", { class: "muted", text: t("expiryFree"), hidden: true });
+  let lookupVersion = 0, previousId, saving = false;
+  function resetExpiry() { expSel.value = ""; exp.value = ""; exp.hidden = true; }
+  expSel.addEventListener("change", () => { exp.hidden = expSel.value !== "d"; if (!exp.hidden) exp.focus(); sum(); });
+  const shelf = sel([]), dl = h("span"), shelfSel = sel([]), shelfNote = h("div", { class: "muted small" });
+  shelfSel.disabled = true; shelf.hidden = true;
+  let summary;
+  const sum = () => {
+    if (!P) return summary.set(tf("sNeedProd"), "need");
+    const n = Number(packs.value) || 1, q = Number(qty.value) || 0, unit = tr(P.unit);
+    if (q <= 0) return summary.set(tf("sNeedQty"), "need");
+    const raf = D.defined.length ? " " + tf("sShelfDef", { s: D.defined.join(", ") }) : shelf.value.trim()
+      ? " " + tf("sShelfNew", { s: shelf.value.trim().toUpperCase() }) : null;
+    if (raf === null) return summary.set(tf("sNeedShelf"), "need");
+    const skt = expSel.value === "d" && exp.value ? " " + tf("sExp", { d: day(exp.value) }) : "";
+    const pr = `${P.sku} · ${P.name}`;
+    const text = (n > 1 ? tf("sRecvN", { n, q: `${fmt(q)} ${unit}`, tot: `${fmt(n * q)} ${unit}`, p: pr })
+      : tf("sRecv1", { q: `${fmt(q)} ${unit}`, p: pr })) + skt + raf;
+    const past = skt && exp.value < iso(new Date());
+    summary.set(text + (past ? " · " + t("pastExpiry") : ""), past ? "warn" : "ok",
+      { op: "receive", id: P.id, qty: q, expiry: expSel.value === "d" ? exp.value : "" });
+    if (saving) save.disabled = true;
+  };
+  [qty, packs, exp].forEach(x => x.addEventListener("input", sum)); shelf.addEventListener("change", sum);
+  const save = btn(t("saveOp"), "check", "primary big", async () => {
+    if (saving || !P) return;
+    saving = true;
+    save.disabled = true;
+    try { const r = await act("receive", { product_id: P.id, wh: "ANA", qty: qty.value, packages: packs.value,
+        expiry: expSel.value === "d" ? exp.value : "", shelf: D.defined.length ? "" : shelf.value });
+      done(r, lotsBox(r.lots)); packs.value = 1; resetExpiry(); await look({ id: P.id }, false); } catch (e) { out.replaceChildren(msg("err", e.message)); }
+    saving = false; sum();
+  });
+  summary = summaryBox(save);
+  const look = async (q, clear = true) => {
+    if (saving && clear) return;
+    const revision = ++lookupVersion;
+    if (clear) out.replaceChildren();
+    P = null; sum();
+    let result;
+    try { result = await rd("receive_lookup", { ...q, wh: "ANA" }); }
+    catch (e) { if (revision === lookupVersion) out.replaceChildren(msg("err", e.message)); return; }
+    if (revision !== lookupVersion) return;
+    D = result;
+    P = D.product;
+    if (P.id !== previousId || P.has_expiry === false) resetExpiry();
+    previousId = P.id;
+    noExpiry.hidden = P.has_expiry !== false;
+    expSel.hidden = !noExpiry.hidden;
+    combo.setId(P.id);
+    qtyBox.setUnit(tr(P.unit)); qty.step = P.whole ? 1 : "any";
+    if (D.defined.length) {
+      shelfSel.replaceChildren(...D.defined.map(a => h("option", { value: a, text: a }))); shelfSel.hidden = false; shelf.hidden = true;
+      shelfNote.textContent = t("shelfDefNote");
+    } else {
+      shelfSel.hidden = true; shelf.hidden = false;
+      shelf.replaceChildren(h("option", { value: "", text: D.free.length ? "— " + t("choose") + " —" : t("noFreeShelf"), disabled: true }),
+        ...D.free.map(f => h("option", { value: f, text: f })));
+      shelf.value = D.free.includes(D.suggest) ? D.suggest : "";
+      shelfNote.textContent = D.free.length ? t("shelfNew") : t("noFreeShelfNote");
+    }
+    showInfo(P.id); sum();
+  };
+  sum();
+  left.append(scanInput(t("scanRecv"), code => look({ code })), numRows([[t("fProduct"), h("div", { class: "bar nowrap" }, h("div", { class: "grow" }, combo), newB)],
+    [t("fPackQty"), qtyBox], [t("fPacks"), packBox], [t("fShelf"), h("div", {}, shelfSel, shelf, dl, shelfNote)], [t("fExpiry"), h("div", {}, expSel, exp, noExpiry)]]),
+    summary, out, save);
+  side.remove();                                     // the desktop shows only the product info on the right here
+}
+async function opPutaway(left, side, out, showInfo, done, preset) {
+  let D = null;
+  const lotSel = sel([["", "— " + t("choose") + " —"]]), prodI = sel([]), fromI = sel([]), qtyI = inp("text", "", { readonly: true });
+  prodI.disabled = true; fromI.disabled = true;
+  const to = sel([["", "— " + t("choose") + " —"]]), note = h("div", { class: "muted small" });
+  const save = btn(t("saveOp"), "check", "primary big", async () => {
+    if (!D || !to.value) return;
+    save.disabled = true;
+    try { const r = await act("putaway", { lot: D.lot, to: to.value }); done(r); D = null; to.replaceChildren(h("option", { value: "", text: "— " + t("choose") + " —" }));
+      prodI.replaceChildren(); fromI.replaceChildren(); qtyI.value = ""; await loadSide(); } catch (e) { out.replaceChildren(msg("err", e.message)); }
+    sum();
+  });
+  const summary = summaryBox(save);
+  const sum = () => {
+    if (!D) return summary.set(tf("sNeedLot"), "need");
+    if (!to.value) return summary.set(tf("sNeedTo"), "need");
+    summary.set(tf("sPut", { frm: D.from, to: to.value, what: `${fmt(D.qty)} ${tr(D.product.unit)} ${D.product.sku} · ${D.product.name}`, lot: D.lot }), "ok",
+      { op: "putaway", id: D.product.id, qty: D.qty, src: D.from, dst: to.value, batch: D.lot });
+  };
+  to.addEventListener("change", sum);
+  lotSel.addEventListener("change", () => lotSel.value && look(lotSel.value));
+  const look = async lot => {
+    out.replaceChildren();
+    try { D = await rd("putaway_lookup", { lot }); } catch (e) { D = null; sum(); return out.replaceChildren(msg("err", e.message)); }
+    if (![...lotSel.options].some(o => o.value === D.lot)) lotSel.append(h("option", { value: D.lot, text: D.lot }));
+    lotSel.value = D.lot;
+    const same = rows.filter(r => r.product_id === D.product.id && r.location === D.from);
+    const inRecv = same.reduce((a, r) => a + r.qty, 0) || D.qty, u_ = tr(D.product.unit);
+    prodI.replaceChildren(h("option", { text: `${[D.product.sku, modelOf(D.product)].filter(Boolean).join(" · ")} — ${D.product.name}   · ${t("inReceiving")} ${fmt(inRecv)} ${u_}` }));
+    fromI.replaceChildren(h("option", { text: `${D.from}   (${fmt(inRecv)} ${u_}` + (same.length > 1 ? ` · ${same.length} ${t("lots")})` : ")") }));
+    qtyI.value = `${fmt(D.qty)} ${tr(D.product.unit)}`;
+    to.replaceChildren(h("option", { value: "", text: "— " + t("choose") + " —" }), ...D.targets.map(a => h("option", { value: a, text: a })));
+    if (D.targets.length === 1) to.value = D.targets[0];
+    note.textContent = D.first ? t("firstShelf") : ""; showInfo(D.product.id); sum();
+  };
+  const lookOrSwitch = async code => {          // scan first: a lot not in receiving opens the step that fits
+    const w = await api(`lot_step?code=${encodeURIComponent(code)}&op=putaway`).catch(() => null);
+    if (w && w.op && !w.fits) return go("#/operations/" + w.op + "/lot:" + encodeURIComponent(code));
+    return look(code);
+  };
+  left.append(scanInput(t("scanLot"), lookOrSwitch), numRows([[t("fLot"), lotSel], [t("fProduct"), prodI], [t("fEntry"), fromI], [t("fToShelf"), h("div", {}, to, note)]]), summary, out, save);
+  sum();
+  const s = srch(t("waitSearch"));
+  let rows = [];
+  const tb = table([{ t: t("stockCode"), b: 1 }, { t: t("product"), wrap: 1 }, { t: t("where") }, { t: t("lot") }, { t: t("qty"), n: 1 },
+    { t: t("definedShelf") }], [],
+    { select: "single", cap: 1, empty: t("noWaiting"), onSelect: ks => { const r = rows[ks[0]]; if (r && r.batch) look(r.batch); else if (r) showInfo(r.product_id); } });
+  const give = btn(t("giveLot"), "tag", "", () => selRow(tb, async k => { const r = rows[k]; if (r.batch) return;
+    try { const x = await act("assign_lot", { product_id: r.product_id, location: r.location }); await loadSide(); look(x.lot);
+      if (can("labels")) labelsPdf({ lots: [{ product_id: r.product_id, batch: x.lot }] }).catch(fail); } catch (e) { fail(e); } }));
+  const c = card(t("waiting"), t("waitingSub"), [], s, tb.el, h("div", { class: "bar" }, give));
+  side.append(c);
+  live(() => loadSide());              // side list follows changes made elsewhere
+  const loadSide = async () => {
+    rows = await rd("receiving").catch(() => []);
+    const cur = lotSel.value;
+    lotSel.replaceChildren(h("option", { value: "", text: "— " + t("choose") + " —" }),
+      ...rows.filter(r => r.batch).map(r => h("option", { value: r.batch, text: `${r.batch}   (${fmt(r.qty)} ${tr(r.unit)})` })));
+    lotSel.value = rows.some(r => r.batch === cur) ? cur : "";
+    const q = s.input.value.toLocaleLowerCase(loc());
+    c.querySelector(".hd b").textContent = `${t("waiting")} · ${rows.length}`;
+    tb.setRows(rows.map((r, i) => ({ i, r })).filter(({ r }) => !q || `${r.sku} ${r.name} ${r.batch} ${r.location}`.toLocaleLowerCase(loc()).includes(q))
+      .map(({ r, i }) => ({ key: i, cells: [r.sku, r.name, r.location, r.batch || t("noLot"), { t: `${fmt(r.qty)} ${tr(r.unit)}`, v: r.qty },
+        r.shelves || t("firstPutaway")] })));
+  };
+  s.input.addEventListener("input", debounce(loadSide));
+  await loadSide();
+  if (preset) look(preset);
+}
+// A timeout may occur after a successful commit. Keep the ID for the same
+// form values until the server confirms success or rejects the request.
+const pendingFieldRequests = new Map();
+async function submitField(values) {
+  const key = "wms.pendingField:" + JSON.stringify([ME.username, values]);
+  let id = pendingFieldRequests.get(key);
+  try { id = id || sessionStorage.getItem(key); } catch (_) { /* Storage may be disabled. */ }
+  if (!id) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");
+    pendingFieldRequests.set(key, id);
+    try { sessionStorage.setItem(key, id); } catch (_) { /* In-memory retries still work. */ }
+  }
+  const clear = () => {
+    pendingFieldRequests.delete(key);
+    try { sessionStorage.removeItem(key); } catch (_) { /* Storage may be disabled. */ }
+  };
+  try {
+    const result = await api("op", { ...values, request_id: id });
+    clear();
+    return result;
+  } catch (error) {
+    if (error.status >= 400 && error.status < 500) clear();
+    throw error;
+  }
+}
+
+function mountTransferShelves(side, onPick) {
+  let wh = "ANA", version = 0, rows = [];
+  const titleText = t("transferShelfStock");
+  const content = h("div", { class: "transfer-shelf-results" });
+  const search = srch(t("transferShelfSearch"), draw);
+  search.input.setAttribute("aria-label", t("transferShelfSearch"));
+  const cols = [{ t: tr("Adres") }, { t: t("stockCode"), b: 1 }, { t: t("product"), wrap: 1 },
+    { t: t("lot") }, { t: t("qty"), n: 1 }];
+  const tb = table(cols, [], { select: "single", cap: 1, empty: t("noStock"),
+    onSelect: keys => { if (keys.length) onPick(rows[keys[0]]); } });
+  const tabs = seg([["ANA", tr("Ana depo")], ["KUCUK", tr("Küçük depo")]], wh, value => { wh = value; reload(); });
+  const panel = card(titleText, t("transferShelfHelp"), [], tabs, search, content);
+  panel.classList.add("transfer-shelf-card");
+  side.append(panel);
+  const title = panel.querySelector(".tt b");
+
+  function draw() {
+    const normalize = value => value.toLocaleLowerCase("tr").replace(/ı/g, "i")
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const words = normalize(search.input.value).trim().split(/\s+/);
+    tb.setRows(rows.map((r, key) => ({ key, cells: [r.location, r.sku, r.name, r.batch_label || t("noLot"),
+      { t: `${fmt(r.qty)} ${tr(r.unit)}`, v: r.qty }] }))
+      .filter(row => {
+        const hay = normalize(row.cells.slice(0, 4).join(" "));
+        return words.every(word => hay.includes(word));
+      }));
+  }
+
+  async function reload() {
+    const request = ++version;
+    title.textContent = titleText;
+    content.replaceChildren(h("div", { class: "muted", text: t("loading") }));
+    try {
+      const result = await rd("transfer_shelves", { wh });
+      if (request !== version) return;
+      rows = result;
+      title.textContent = rows.length ? `${titleText} · ${rows.length}` : titleText;
+      draw();
+      content.replaceChildren(tb.el);
+    } catch (e) {
+      if (request !== version) return;
+      content.replaceChildren(msg("err", e.message, btn(t("retry"), null, "", reload)));
+    }
+  }
+  return reload;
+}
+
+async function opField(op, left, side, out, showInfo, done, preset) {
+  let P = null, SRC = [], opts = null;
+  const prodBtn = productCombo(op, p => byCode(p.sku));
+  const from = sel([]), to = sel(op === "transfer" ? [["", t("choose")]] : []), batch = sel([["", t("autoLot")]]), qty = inp("number", 1, { min: 0, step: "any" });
+  const qtyWithUnit = withUnit(qty, tr("adet"));
+  const mach = sel([]), why = sel([]), ml = h("span");
+  let summary, busy = false, reservationAck = "", scannedKey = "", scannedQty = 0;
+  let lookupQueue = Promise.resolve(), pendingLookups = 0, targetVersion = 0;
+  const locs = () => [...new Set(SRC.map(s => s.location))];
+  const fillLots = () => { const l = SRC.filter(s => s.location === from.value);
+    batch.replaceChildren(h("option", { value: "", text: t("autoLot") }), ...l.map(s => h("option", { value: s.batch, text: `${s.batch || t("noLot")} · ${fmt(s.qty)}` })));
+    if (op === "transfer") qty.value = l.reduce((a, s) => a + s.qty, 0); };
+  const fillTo = async () => {
+    if (op === "issue" || !P) return;
+    const version = ++targetVersion;
+    to.replaceChildren();
+    const list = await api(`targets?id=${P.id}&op=${op}&src=${encodeURIComponent(from.value)}`).catch(() => []);
+    if (version !== targetVersion) return;
+    to.replaceChildren(...(op === "transfer" ? [h("option", { value: "", text: "— " + t("choose") + " —" })] : []), ...list.map(x => h("option", { value: x, text: x })));
+    if (op === "transfer" && list.length) to.value = list[0];   // the product's shelf in the other store / the suggested free shelf
+  };
+  from.addEventListener("change", async () => { fillLots(); const ready = fillTo(); sum(); await ready; sum(); });
+  [to, batch, qty, mach].forEach(e => e.addEventListener("input", () => sum()));
+  const sum = () => {
+    if (busy || pendingLookups) return;
+    if (!P) return summary.set(tf("sNeedProd"), "need");
+    if (!from.value) return summary.set(tf("sNeedFrom"), "need");
+    if (op !== "issue" && !to.value) return summary.set(tf("sNeedTo"), "need");
+    if (op === "transfer" && to.value === from.value) return summary.set(tf("sSame", { sku: P.sku, to: to.value }), "bad");
+    if (op === "issue" && !mach.value.trim()) return summary.set(tf("sNeedMach"), "need");
+    if (op === "issue" && opts && !opts.machines.some(m => m.toLocaleLowerCase(loc()) === mach.value.trim().toLocaleLowerCase(loc())))
+      return summary.set(tf("sBadMach", { m: mach.value.trim() }), "bad");
+    const unit = tr(P.unit), q = Number(qty.value) || 0;
+    if (q <= 0) return summary.set(tf("sNeedQty"), "need");
+    const here = SRC.filter(s_ => s_.location === from.value && (!batch.value || s_.batch === batch.value));
+    const have = here.reduce((a, s_) => a + s_.qty, 0), btxt = batch.value ? " " + tf("sBatch", { lot: batch.value }) : "";
+    const area = here.length && here[0].kind === "ALAN";
+    if (area) {
+      if (q > have) return summary.set(tf("sAreaMax", { have: `${fmt(have)} ${unit}` }), "bad");
+      const rest = q < have ? " " + tf("sAreaRest", { rest: `${fmt(have - q)} ${unit}` }) : "";
+      const aw = `${fmt(q)} ${unit} ${P.sku}${btxt}`;
+      return summary.set((op === "area_close" ? tf("sAreaBack", { frm: from.value, what: aw, wh: tr(to.value === "ANA" ? "Ana depo" : "Küçük depo") })
+        : tf("sAreaUse", { frm: from.value, what: aw })) + rest, "ok",
+        { op, id: P.id, qty: q, src: from.value, dst: to.value, batch: batch.value });
+    }
+    if (q > have) return summary.set(tf("sTooMuch", { frm: from.value, have: `${fmt(have)} ${unit}`, b: btxt, q: fmt(q) }), "bad");
+    const left_ = " " + tf("sLeft", { rest: `${fmt(have - q)} ${unit}` }), what = `${fmt(q)} ${unit} ${P.sku} · ${P.name}${btxt}`;
+    const kind = from.value.split(":")[0] !== to.value.split(":")[0] ? tf("sWhX", { dir: t(from.value.startsWith("ANA") ? "sAnaKucuk" : "sKucukAna") }) : t("sAddr");
+    const v = { frm: from.value, to: to.value, what, kind };
+    let split = "";
+    if (op !== "issue") {                     // FIFO (or only the chosen lot): the lot taken partly is split
+      let need = q;
+      for (const s_ of here) { const take = Math.min(need, s_.qty); if (take <= 0) break;
+        if (s_.batch && take < s_.qty) { split = " " + tf("sSplit", { lot: s_.batch, take: `${fmt(take)} ${unit}`, rest: `${fmt(s_.qty - take)} ${unit}` }); break; }
+        need -= take; }
+    }
+    summary.set(tf({ transfer: "sTransfer", issue: "sIssue", area_out: "sAreaOut" }[op], v) + left_ + split, "ok",
+      { op, id: P.id, qty: q, src: from.value, dst: to.value, batch: batch.value });
+  };
+  const applyPick = async r => {
+    P = r.product; SRC = r.sources; prodBtn.setId(P.id);
+    from.replaceChildren(...locs().map(l => h("option", { value: l, text: `${l}   (${fmt(SRC.filter(s => s.location === l).reduce((a, s) => a + s.qty, 0))} ${tr(P.unit)})` })));
+    if (r.location) from.value = r.location;
+    fillLots();
+    if (r.lot) batch.value = r.lot;
+    const key = JSON.stringify([P.id, r.lot]);
+    if (r.label_qty) {
+      scannedQty = (scannedKey === key ? scannedQty : 0) + r.label_qty;
+      scannedKey = key; qty.value = Number(scannedQty.toFixed(3));
+    } else {
+      scannedKey = "";
+      if (r.lot) qty.value = SRC.find(s => s.location === from.value && s.batch === r.lot).qty;
+    }
+    qtyWithUnit.setUnit(tr(P.unit));
+    await fillTo(); qty.step = P.whole ? 1 : "any"; showInfo(P.id);
+  };
+  const enqueuePick = load => {
+    pendingLookups++; save.disabled = true;
+    lookupQueue = lookupQueue.then(async () => {
+      out.replaceChildren();
+      try { await applyPick(await load()); }
+      catch (e) {
+        P = null; scannedKey = ""; prodBtn.setId(""); showInfo(null);
+        if (op === "transfer") {
+          targetVersion++;
+          SRC = [];
+          from.replaceChildren();
+          to.replaceChildren(h("option", { value: "", text: t("choose") }));
+          batch.replaceChildren(h("option", { value: "", text: t("autoLot") }));
+          qty.value = 1;
+          qtyWithUnit.setUnit(tr("adet"));
+        }
+        out.replaceChildren(msg("err", e.message));
+      }
+    }).finally(() => { pendingLookups--; sum(); });
+    return lookupQueue;
+  };
+  const byCode = async code => {                 // scan first: a lot the step cannot use opens the step that fits
+    const w = await api(`lot_step?code=${encodeURIComponent(code)}&op=${op}`).catch(() => null);
+    if (w && w.op && !w.fits && w.op !== op)
+      return go("#/operations/" + w.op + "/" + (w.op === "putaway" ? encodeURIComponent(w.lot) : "lot:" + encodeURIComponent(code)));
+    return enqueuePick(() => api("scan", { code, op }));
+  };
+  const save = btn(t("saveOp"), "check", "primary big", async () => {
+    if (!P || busy || pendingLookups) return;
+    busy = true;
+    save.disabled = true;
+    try {
+      const values = { op, product_id: P.id, qty: Number(qty.value), src: from.value, batch: batch.value, dst: to.value, machine: mach.value, reason: why.value };
+      if (["area_out", "issue"].includes(op) && SRC.find(x => x.location === values.src)?.kind !== "ALAN") {
+        const warning = await rd("issue_warning", { product_id: values.product_id, qty: values.qty });
+        const key = JSON.stringify([values, warning]);
+        if (warning && reservationAck !== key) {
+          reservationAck = key;
+          return out.replaceChildren(msg("warn", warning + " " + tr("Yine de vermek için düğmeye tekrar basın.")));
+        }
+      }
+      reservationAck = "";
+      const r = await submitField(values);
+      toast(r.text, "ok"); refreshShell(); const code = P.sku; P = null; await prodBtn.reload();
+      await byCode(code); done(r, lotsBox(r.new_lots), transferShelves); loadSide(); }
+    catch (e) { out.replaceChildren(msg("err", e.message)); }
+    finally { busy = false; sum(); }
+  });
+  summary = summaryBox(save);
+  [to, batch, qty, mach, why].forEach(e_ => e_.addEventListener("change", sum));
+  const qtyLabel = { transfer: "fQtyMove", area_out: "fQtyGive", issue: "fQtyUse", area_close: "fQtyBack" }[op];
+  const rows = [[t("fProduct"), prodBtn], [t(op === "area_close" ? "fEqArea" : "fFrom"), from],
+    op !== "issue" ? [t({ transfer: "fTo", area_out: "fArea", area_close: "fRetWh" }[op]), to] : null, [t("fBatch"), batch], [t(qtyLabel), op === "transfer" ? qtyWithUnit : qty]];
+  if (op === "issue") { opts = await api("options"); mach.replaceChildren(h("option", { value: "", text: t("chooseMachine"), disabled: true }), ...opts.machines.map(m => h("option", { value: m, text: m }))); mach.value = "";
+    why.replaceChildren(...opts.reasons.map(r => h("option", { value: r.value, text: r.label }))); rows.push([t("fMachine"), h("div", { class: "row" }, h("div", {}, mach, ml), why)]); }
+  left.append(scanInput(t("scanAny"), byCode), numRows(rows), summary, out, save);
+  sum();
+  const transferShelves = op === "transfer" ? mountTransferShelves(side, async row => {
+    await enqueuePick(() => rd("transfer_pick", { id: row.product_id, location: row.location, batch: row.batch }));
+    if (P && !pendingLookups) to.focus();
+  }) : null;
+  live(() => loadSide());              // side list follows changes made elsewhere
+  const suggBox = h("div");                       // transfer step: line-side store suggestions (only if any)
+  if (op === "transfer") left.after(suggBox);
+  const loadSugg = async () => {
+    if (op !== "transfer") return;
+    const list = await rd("transfer_suggestions").catch(() => []);
+    if (!list.length) return suggBox.replaceChildren();
+    const pull = async g => {                       // fill the form: product, a main-store shelf, the suggested quantity
+      await enqueuePick(async () => { const r = await api("scan", { code: g.sku, op });
+        const ana = (r.sources || []).find(x => x.location.startsWith("ANA:")); if (ana) r.location = ana.location; return r; });
+      qty.value = g.qty; sum(); window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    suggBox.replaceChildren(card(`${t("suggTitle")} · ${list.length}`, t("suggSub"), [], h("div", { class: "list" },
+      list.slice(0, 8).map(g => h("div", { class: "bar nowrap" },
+        h("div", { class: "grow" }, h("b", { text: g.name }), h("div", { class: "muted small",
+          text: tf("suggLine", { cur: fmt(g.current), max: fmt(g.max), main: fmt(g.main_qty), unit: tr(g.unit) }) })),
+        g.status === "KRİTİK" ? h("span", { class: "bub tone-danger", text: tr("Kritik") }) : null,
+        g.qty > 0 && can("operate") ? btn(`${fmt(g.qty)} ${tr(g.unit)} ${t("pull")}`, "truck", "", () => pull(g))
+          : g.qty <= 0 ? h("span", { class: "tone-danger small", text: t("noMain") }) : null)))));
+  };
+  live(() => loadSugg()); loadSugg();
+  const loadSide = async () => {
+    if (transferShelves) return transferShelves();
+    side.replaceChildren();
+    if (op === "area_out") {
+      const list = (await api("products?limit=5000").catch(() => [])).filter(p => p.kucuk > 0);
+      const tb = table([{ t: t("stockCode"), b: 1 }, { t: t("product"), wrap: 1 }, { t: t("main"), n: 1 }, { t: t("small"), n: 1 }],
+        list.map(p => ({ key: p.sku, cells: [p.sku, p.name, { t: fmt(p.ana), v: p.ana }, { t: fmt(p.kucuk), v: p.kucuk }] })), { select: "single", cap: 1, onSelect: k => byCode(k[0]), empty: t("noSmallStock") });
+      side.append(card(`${t("stockList")} · ${list.length}`, null, [], tb.el));
+    } else if (op === "issue" || op === "area_close") {
+      const list = await rd("area_items").catch(() => []);
+      const tb = table([{ t: t("stockCode"), b: 1 }, { t: t("product"), wrap: 1 }, { t: t("where") }, { t: t("qty"), n: 1 }],
+        list.map(r => ({ key: r.sku, cells: [r.sku, r.name, r.location, { t: `${fmt(r.qty)} ${tr(r.unit)}`, v: r.qty }] })), { select: "single", cap: 1, onSelect: k => byCode(k[0]), empty: t("noAreaItems") });
+      side.append(card(`${t("inArea")} · ${list.length}`, null, [], tb.el));
+    }
+  };
+  await loadSide();
+  if (preset && String(preset).startsWith("lot:")) byCode(decodeURIComponent(String(preset).slice(4)));   // from another step
+  else if (preset) { const d = await api("product?id=" + preset).catch(() => null); if (d) byCode(d.product.sku); }
+}
+
+// ================================================================ Etiketler
+ROUTES.labels = async root => {
+  let mode = "product", items = [];
+  const tpls = await rd("label_templates");
+  header(root, "labels");
+  root.append(h("div", { class: "bar" }, seg([["product", t("lProduct")], ["lots", t("lLots")], ["loc", t("lLoc")], ["equipment", t("lEquip")]], mode, v => { mode = v; load(); })));
+  const s = srch(t("labelSearch")), cnt = h("span", { class: "muted" });
+  const tb = table([{ t: "", wrap: 1 }], [], { select: "multi", onSelect: () => { cnt.textContent = `${tb.selected().length} / ${items.length} ${t("items")}`; preview(); } });
+  tb.el.querySelector("thead").hidden = true;
+  const tpl = sel(tpls.map(x => [x.name, `${x.name}`]), (tpls.find(x => x.current) || tpls[0] || {}).name);
+  const qty = inp("number", "", { min: 0, step: "any" }), copies = inp("number", 1, { min: 1, max: 50 }), skip = inp("number", 0, { min: 0 });
+  const pic = h("div", { class: "lprev" }), payload = h("div", { class: "muted small" }), tinfo = h("b", { class: "small" });
+  const label = it => it.kind === "location" ? it.full : it.kind === "equipment" ? `${it.title}  ·  ${it.name}` : it.kind === "lot" ? `${it.sku}  ·  ${it.batch}  ·  ${it.location}  ·  ${fmt(it.qty)} ${tr(it.unit)}  —  ${it.name}` : [it.sku, it.maker, it.name].filter(Boolean).join("  ·  ");
+  const chosen = () => tb.selected().map(i => items[i]);
+  const contentBox = h("div", { class: "col label-content" }), lists = await rd("label_designer");
+  const drawContent = () => {                              // per kind, kept with the template (as on the desktop)
+    const kind = { lots: "lot", loc: "location" }[mode] || mode, tp = tpls.find(x => x.name === tpl.value);
+    if (!tp) return contentBox.replaceChildren();
+    const cur = tp.content[kind], checks = Object.entries(lists.content[kind]).map(([k, name]) => [k, chk(cur.fields.includes(k), tr(name))]);
+    const text = inp("text", cur.text, { maxlength: lists.max_text, placeholder: t("lcText") });
+    const store = async fields => {
+      try { tp.content[kind] = await act("label_content", { name: tp.name, kind, fields, text: fields ? text.value : "" }); }
+      catch (e) { fail(e); }
+      if (!fields) drawContent();
+      preview();
+    };
+    const changed = () => store(checks.filter(([, c]) => c.input.checked).map(([k]) => k));
+    checks.forEach(([, c]) => c.input.addEventListener("change", changed));
+    text.addEventListener("change", changed);
+    contentBox.replaceChildren(h("div", { class: "muted", text: t({ product: "lcProduct", lot: "lcLot", location: "lcLocation", equipment: "lcEquipment" }[kind]) }),
+      h("div", { class: "bar" }, checks.map(([, c]) => c)), h("div", { class: "bar nowrap" }, text, btn(t("lcDefault"), "undo", "", () => store(null))));
+  };
+  async function load() {
+    drawContent();
+    items = await rd("label_items", { mode, q: s.input.value }).catch(e => { fail(e); return []; });
+    tb.setRows(items.map((it, i) => ({ key: i, cells: [label(it)] }))); cnt.textContent = `0 / ${items.length} ${t("items")}`; preview();
+  }
+  const preview = debounce(async () => {
+    const tp = tpls.find(x => x.name === tpl.value) || {};
+    tinfo.textContent = `${t("template")}: ${tp.sheet === "A4" ? `A4 · ${tp.per_page} etiket/sayfa` : `${tp.w}×${tp.h} mm`}`;
+    const it = chosen()[0];
+    payload.textContent = it ? "" : t("sample");
+    try {
+      const r = await fetch("/api/label_preview", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-WMS": "1" },
+        body: JSON.stringify({ template: tpl.value, item: it || null, mode, qty: qty.value }) });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+      const url = URL.createObjectURL(await r.blob()); pic.replaceChildren(h("img", { src: url, alt: "" }));
+    } catch (e) { pic.replaceChildren(h("span", { class: "muted small", text: e.message })); }
+  }, 200);
+  [tpl, qty].forEach(e => e.addEventListener("input", preview));
+  tpl.addEventListener("input", drawContent);
+  s.input.addEventListener("input", debounce(load));
+  const output = handler => {
+    if (!tb.selected().length) return fail(t("selectAll"));
+    return handler({ template: tpl.value, items: chosen(), copies: copies.value, qty: qty.value, skip: skip.value }).catch(fail);
+  };
+  const hist = async () => {
+    const rows = await rd("label_jobs").catch(() => []);
+    const jobs = table([{ t: t("date") }, { t: t("userH") }, { t: t("template") }, { t: t("output") }, { t: t("pieces"), n: 1 }, { t: t("content"), wrap: 1 }],
+      rows.map(j => ({ key: j.id, cells: [{ t: dt(j.ts), v: j.ts }, j.user, j.template, tr(j.output_text), { t: j.count, v: j.count }, j.summary] })), { cap: 1, select: "single" });
+    const run = handler => async () => {
+      const [id] = jobs.selected();
+      if (id) await handler({ job_id: id });
+      return false;
+    };
+    dialog(t("history"), jobs.el, [{ text: t("savePdf"), cls: "", onclick: run(labelsPdf) },
+      { text: tr("Tekrar bas"), icon: "printer", onclick: run(printLabels) }], true);
+  };
+  root.append(h("div", { class: "row fill" }, h("div", { class: "w3" }, card(t("what"), t("whatSub"), [], s, tb.el, h("div", { class: "bar" },
+    btn(t("selectAll"), null, "", () => tb.selectAll(true)), btn(t("clear"), null, "", () => tb.selectAll(false)), h("span", { class: "grow" }), cnt))),
+    h("div", { class: "w2" }, card(t("tpl"), null, [], form([[t("template"), tpl], [t("labelQty"), qty], [t("copies"), copies], [t("skip"), skip]]),
+      contentBox, pic, payload, tinfo, h("div", { class: "bar" },
+        btn(tr("Tasarla…"), "edit", "", () => labelDesign(tpls.find(x => x.name === tpl.value), render).catch(fail)),
+        btn(t("history"), "clock", "", hist), h("span", { class: "grow" }),
+        btn(t("savePdf"), "download", "", () => output(labelsPdf)), btn(t("print"), "printer", "primary", () => output(printLabels)))))));
+  load();
+};
+
+// ================================================================ Adres transferi
+ROUTES.addr_transfer = root => addrTransfer(root, true);
+async function addrTransfer(root, own) {               // own page, or the Address transfer tab of Operations
+  let SRC = null, rows = [];
+  if (own) header(root, "addr_transfer");
+  const srcs = await rd("addr_sources").catch(() => []);
+  const srcSel = sel([["", t("srcPick")], ...srcs]);
+  const body = h("div", { class: "tbl" }), to = sel([["", t("dstPick")]]), note = sel([["", t("reasonOpt")]]);   // fixed reasons, not typed
+  api("options").then(o => note.append(...(o.move_reasons || []).map(r => h("option", { value: r.value, text: r.label })))).catch(() => {});
+  const status = msg("info", t("srcFirst")), out = h("div");
+  const moveB = btn(t("move"), "truck", "primary big", async () => {
+    const items = rows.filter(r => r.c.checked && Number(r.q.value) > 0).map(r => ({ product_id: r.product_id, batch: r.batch, qty: r.q.value }));
+    if (!SRC) return fail(t("pickSrcFirst")); if (!to.value) return fail(t("dstPick"));
+    moveB.disabled = true;
+    try { const r = await act("addr_move", { from: SRC, to: to.value, items, note: note.value }); out.replaceChildren(msg("ok", "✓ " + r.text), lotsBox(r.lots) || ""); await loadSrc(SRC); }
+    catch (e) { out.replaceChildren(msg("err", e.message)); }
+    moveB.disabled = false;
+  });
+  const refreshTo = async () => {
+    const pids = [...new Set(rows.filter(r => r.c.checked).map(r => r.product_id))];
+    const list = SRC && pids.length ? await rd("addr_targets", { from: SRC, pids: pids.join(",") }).catch(() => []) : [];
+    to.replaceChildren(h("option", { value: "", text: t("dstPick") }), ...list.map(a => h("option", { value: a, text: a })));
+    const n = rows.filter(r => r.c.checked).length; status.textContent = SRC ? `${SRC}: ${n} / ${rows.length}` : t("srcFirst");
+  };
+  async function loadSrc(addr) {
+    SRC = addr.replace(/^L\|/, "").trim().toUpperCase(); srcSel.value = SRC;
+    const d = await rd("addr_contents", { addr: SRC }).catch(e => { fail(e); return null; }); if (!d) return;
+    rows = d.rows.map(r => ({ ...r, c: chk(false), q: inp("number", r.qty, { min: 0, max: r.qty, step: "any" }) }));
+    rows.forEach(r => r.c.addEventListener("change", refreshTo));
+    body.replaceChildren(h("table", {}, h("thead", {}, h("tr", {}, ["", t("stockCode"), t("product"), t("lot"), t("have"), t("toMove")].map(x => h("th", { text: x })))),
+      h("tbody", {}, rows.length ? rows.map(r => h("tr", {}, h("td", { class: "c" }, r.c), h("td", { class: "b", text: r.sku }), h("td", { class: "wrap", text: r.name }),
+        h("td", { text: r.batch_label || t("noLot") }), h("td", { class: "n", text: `${fmt(r.qty)} ${tr(r.unit)}` }), h("td", {}, r.q)))
+        : h("tr", {}, h("td", { colspan: 6, class: "empty", text: t("noStock") })))));
+    refreshTo();
+  }
+  srcSel.addEventListener("change", () => srcSel.value && loadSrc(srcSel.value));
+  body.append(h("div", { class: "empty", text: t("srcFirst") }));
+  root.append(h("div", { class: "row fill" }, h("div", { class: "w3" }, card(t("srcCard"), t("srcSub"), [], h("div", { class: "row" }, srcSel, scanInput(t("srcScan"), loadSrc)), body,
+    h("div", { class: "bar" }, btn(t("selectAll"), null, "", () => { rows.forEach(r => (r.c.checked = true)); refreshTo(); }), btn(t("none"), null, "", () => { rows.forEach(r => (r.c.checked = false)); refreshTo(); })))),
+    h("div", { class: "w2" }, card(t("dstCard"), null, [], to, note, status, moveB, out))));
+}
+
+// ================================================================ Rezervasyonlar
+ROUTES.reservations = async root => {
+  let open = "1", PID = null, data = null;
+  header(root, "reservations");
+  const wo = inp("text", "", { placeholder: t("wo") }), mach = sel([]), ml = h("span");
+  const needOn = chk(false, t("needDate")), need = inp("date", iso(new Date())), prodB = btn(t("chooseProduct"), "search", "", () => pickProduct(p => { PID = p.id; prodB.replaceChildren(ic("box"), `${p.sku} · ${p.name}`); }));
+  const qty = inp("number", 1, { min: 0, step: "any" }), note = inp("text", "", { placeholder: t("noteL") });
+  const tb = table([{ t: t("stockCode"), b: 1 }, { t: t("product"), wrap: 1 }, { t: t("qty"), n: 1 }, { t: t("workOrder") }, { t: t("machine") }, { t: t("needed") },
+    { t: t("status") }, { t: t("inStoreRes"), n: 1 }, { t: t("by") }], [], { select: "single" });
+  live(() => load());                  // data saved elsewhere: reload
+  const load = async () => {
+    data = await rd("reservations", { open }); const mc = mach.value;
+    mach.replaceChildren(h("option", { value: "", text: t("machineOpt") }), ...data.machines.map(m => h("option", { value: m, text: m }))); mach.value = data.machines.includes(mc) ? mc : "";
+    tb.setRows(data.rows.map(r => ({ key: r.id, cells: [r.sku, r.name, { t: `${fmt(r.qty)} ${tr(r.unit)}`, v: r.qty }, r.work_order, r.machine || "—", day(r.needed),
+      { node: h("span", {}, pill(r.status_text, r.status === "ACIK" ? (r.short ? "danger" : r.late ? "warning" : "primary") : "")), v: r.status }, `${fmt(r.on_hand)} / ${fmt(r.reserved)}`, r.user] })), true);
+  };
+  const setSt = s => selRow(tb, async id => { try { await act("reservation_status", { id, status: s }); load(); } catch (e) { fail(e); } });
+  if (can("plan")) root.append(card(t("resForm"), t("resFormSub"), [], h("div", { class: "bar" }, wo, h("div", { class: "grow", style: "min-width:160px" }, mach, ml), needOn, need),
+    h("div", { class: "bar" }, prodB, qty, h("div", { class: "grow" }, note), btn(t("reserve"), "check", "primary", async () => {
+      try { await act("reservation_create", { product_id: PID, qty: qty.value, work_order: wo.value, machine: mach.value,
+        needed: needOn.input.checked ? need.value + "T00:00" : "", note: note.value }); wo.value = ""; note.value = ""; load(); } catch (e) { fail(e); } }))));
+  const c = card(t("resList"), null, [seg([["1", t("open")], ["0", t("all")]], open, v => { open = v; load(); })], tb.el,
+    can("plan") ? h("div", { class: "bar" }, h("span", { class: "grow" }), btn(t("used"), "check", "", () => setSt("KULLANILDI")), btn(t("unreserve"), "x", "danger", () => setSt("IPTAL"))) : null);
+  c.classList.add("fill"); root.append(c);
+  load();
+};
+
+// ================================================================ Sayım (Sayım aç · Say · Onay · Geçmiş)
+ROUTES.stock_adjust = async (root, tab) => {
+  const d = await rd("count_overview");
+  const tabs = [["open", t("tOpen"), can("adjust")], ["count", `${t("tCount")} (${d.open.length})`, true],
+    ["review", `${t("tReview")} (${(d.review || []).length})`, can("approve")], ["hist", t("tHist"), can("approve")]].filter(x => x[2]);
+  if (!tabs.some(x => x[0] === tab)) tab = can("adjust") ? "open" : "count";
+  header(root, "stock_adjust");
+  root.append(h("div", { class: "bar" }, seg(tabs.map(x => [x[0], x[1]]), tab, v => go("#/stock_adjust/" + v))));
+  if (tab === "open") {
+    const s = srch(t("shelfSearch")), note = inp("text", "", { placeholder: t("notePh") });
+    const tb = table([{ t: t("shelf"), b: 0 }, { t: t("itemsN"), n: 1 }, { t: t("lastCount"), c: 1 }, { t: t("status") }], [], { select: "multi", sort: 2 });
+    const fill = () => { const q = s.input.value.toUpperCase();
+      tb.setRows(d.shelves.filter(r => !q || r.location.includes(q)).map(r => ({ key: r.location, cls: r.state ? "dim" : "", cells: [r.location, { t: r.items, v: r.items },
+        r.last ? { t: day(r.last), v: r.last } : { node: h("b", { class: "tone-warning", text: tr("Hiç sayılmadı") }), v: "" }, r.state ? tr(r.state === "OPEN" ? "Sayılıyor" : "Onay bekliyor") : ""] }))); };
+    s.input.addEventListener("input", debounce(fill)); fill();
+    const c = card(t("openCard"), t("openSub"), [s], tb.el, h("div", { class: "bar" }, h("div", { class: "grow" }, note),
+      btn(t("openSel"), "edit", "primary", async () => { const addrs = tb.selected().filter(a => !d.shelves.find(x => x.location === a).state);
+        if (!addrs.length) return fail(t("openCard")); try { await act("count_open", { addrs, note: note.value }); go("#/stock_adjust/count"); } catch (e) { fail(e); } })));
+    c.classList.add("fill"); root.append(c);
+  } else if (tab === "count") {
+    const right = h("div", { class: "card" }, h("div", { class: "muted", text: d.open.length ? t("countFirst") : t("noOpen") }));
+    const tb = table([{ t: t("no") }, { t: t("shelf"), b: 1 }, { t: t("itemsN"), n: 1 }, { t: t("opener") }],
+      d.open.map(c => ({ key: c.id, cells: [`#${c.id}`, c.location, { t: c.items, v: c.items }, c.opened_by] })), { select: "single", onSelect: k => openCount(k[0]) });
+    const left = card(t("toCount"), t("toCountSub"), [], scanInput(t("srcScan"), code => { const c = d.open.find(x => x.location === code.replace(/^L\|/, "").toUpperCase()); if (c) tb.select(c.id, true); else fail(code); }), tb.el);
+    root.append(h("div", { class: "row fill" }, h("div", { class: "w2" }, left), h("div", { class: "w3" }, right)));
+    let loadId = 0;
+    async function openCount(id) {
+      const load = ++loadId, c = d.open.find(x => x.id === id);
+      right.replaceChildren();
+      let rows, products;
+      try { [rows, products] = await Promise.all([api("count?id=" + id), rd("count_products", { id })]); }
+      catch (error) { if (load === loadId) right.replaceChildren(msg("err", error.message)); return; }
+      if (load !== loadId) return;
+      const inputs = [], body = h("tbody"), left_ = h("div", { class: "msg info" });
+      const found = sel([["", t("chooseProduct")], ...products.map(p => [p.pid, `${p.sku} · ${p.name}`])]);
+      let saving = false;
+      const upd = () => {
+        const left = inputs.filter(input => input.value === "" || !input.validity.valid).length;
+        send.disabled = saving || left > 0 || !inputs.length;
+        left_.textContent = left ? `${left} / ${rows.length} ${t("leftToCount")}` :
+          (inputs.length ? `${t("counted")} · ${rows.length}` : tr("Rafta sistemde stok yok — bulduğunuz ürünü aşağıdan ekleyin"));
+      };
+      const addInput = row => {
+        const input = inp("number", "", { min: 0, step: row.whole ? 1 : "any", placeholder: t("notCounted") });
+        input.addEventListener("input", upd);
+        inputs.push(input);
+        body.append(h("tr", {}, h("td", { class: "b", text: row.sku }), h("td", { class: "wrap", text: row.name }),
+          h("td", { text: row.batch === null ? tr("yeni (bulunan)") : row.batch || "—" }), h("td", {}, input)));
+        return input;
+      };
+      const add = btn(tr("Bulunan ürünü ekle"), "plus", "", () => {
+        const p = products.find(x => String(x.pid) === found.value);
+        if (!p) return fail(t("chooseProduct"));
+        const row = { ...p, batch: null };
+        rows.push(row); addInput(row).focus();
+        found.selectedOptions[0].remove(); found.value = ""; upd();
+      });
+      const scan = scanInput(t("countScan"), async code => {
+        try {
+          const label = await rd("count_scan", { code });
+          if (load !== loadId) return;
+          if (label.location) {
+            const next = d.open.find(x => x.location === label.location);
+            if (!next) return fail(t("noOpen"));
+            if (next.id !== id) tb.select(next.id, true);
+            return;
+          }
+          const hits = rows.map((r, i) => ({ r, i })).filter(({ r }) =>
+            (!label.sku || r.sku === label.sku) && (!label.batch || r.batch === label.batch));
+          if (hits.length !== 1) return fail(hits.length ? tr("Birden çok parti var; parti etiketini okutun") : tr("Bu ürün veya parti rafta kayıtlı değil"));
+          const input = inputs[hits[0].i]; input.value = String(Number((Number(input.value || 0) + label.qty).toFixed(3))); upd();
+        } catch (error) { fail(error); }
+      });
+      const send = btn(t("submitCount"), "check", "primary big", async () => {
+        if (saving || send.disabled) return;
+        saving = true; upd();
+        try { const r = await api("count", { id, lines: rows.map((x, i) => ({ pid: x.pid, batch: x.batch, counted: Number(inputs[i].value) })) });
+          toast(`✓ ${r.ok} OK · ${r.diff} ${t("diff")}`, "ok"); refreshShell(); go("#/stock_adjust/count"); } catch (e) { fail(e); }
+        finally { saving = false; upd(); }
+      });
+      rows.forEach(addInput); upd();
+      right.replaceChildren(h("div", { class: "hd" }, h("div", { class: "tt" }, h("b", { text: t("countCard") }), h("div", { class: "sub", text: t("countSub") }))),
+        h("b", { text: `#${c.id} · ${c.location}` }), scan,
+        h("div", { class: "tbl" }, h("table", {}, h("thead", {}, h("tr", {}, [t("stockCode"), t("product"), t("lot"), t("counted")].map(x => h("th", { text: x })))),
+          body)),
+        h("div", { class: "bar" }, found, add),
+        left_, send);
+    }
+    if (d.open.length) tb.select(d.open[0].id, true);
+  } else if (tab === "review") {
+    const diffs = table([{ t: t("stockCode"), b: 1 }, { t: t("product"), wrap: 1 }, { t: t("lot") }, { t: t("system"), n: 1 }, { t: t("counted"), n: 1 }, { t: t("diff"), n: 1, b: 1 }], [], { empty: t("countFirst") });
+    const note = inp("text", "", { placeholder: t("notePh") });
+    const rev = table([{ t: t("no") }, { t: t("shelf"), b: 1 }, { t: t("counter") }, { t: t("diff"), n: 1 }],
+      d.review.map(c => ({ key: c.id, cells: [`#${c.id}`, c.location, c.user || "—", { t: c.lines.length, v: c.lines.length }] })),
+      { select: "single", onSelect: k => { const c = d.review.find(x => x.id === k[0]);
+        diffs.setRows(c.lines.map(l => ({ key: l.id, cells: [l.sku, l.name, l.batch || "—", { t: fmt(l.system), v: l.system }, { t: fmt(l.counted), v: l.counted },
+          { t: (l.diff > 0 ? "+" : "") + fmt(l.diff), v: l.diff, cls: l.diff < 0 ? "tone-danger" : "tone-success" }] }))); } });
+    const wait = table([{ t: t("no") }, { t: t("shelf"), b: 1 }, { t: t("opener") }, { t: t("date") }],
+      d.open.map(c => ({ key: c.id, cells: [`#${c.id}`, c.location, c.opened_by, { t: day(c.ts), v: c.ts }] })), { select: "single", cap: 1 });
+    root.append(h("div", { class: "row fill" }, h("div", { class: "w2" }, card(t("revCard"), t("revSub"), [], rev.el)),
+      h("div", { class: "w3 col" }, card(t("diffs"), t("diffsSub"), [], diffs.el, h("div", { class: "bar" }, h("div", { class: "grow" }, note),
+        btn(t("recount"), "refresh", "", () => selRow(rev, async id => { try { await act("count_recount", { id, note: note.value }); render(); } catch (e) { fail(e); } })),
+        btn(t("approve"), "check", "primary", () => selRow(rev, async id => { if (!(await ask(t("approve")))) return; try { await act("count_approve", { id, note: note.value }); render(); } catch (e) { fail(e); } })))),
+        card(t("waitCard"), t("waitSub"), [], wait.el, h("div", { class: "bar" }, h("span", { class: "grow" }),
+          btn(t("cancelSel"), "x", "", () => selRow(wait, async id => { try { await act("count_cancel", { id }); render(); } catch (e) { fail(e); } })))))));
+  } else {
+    const a = d.accuracy || {};
+    const k = kpi(t("accuracy"), "check", "success"); k.set(a.pct == null ? "—" : `%${fmt(a.pct)}`, `${a.ok || 0} / ${a.lines || 0}`);
+    const tb = table([{ t: t("no") }, { t: t("date") }, { t: t("shelf"), b: 1 }, { t: t("opener") }, { t: t("counter") }, { t: t("histRows"), n: 1 }, { t: t("noDiff"), n: 1 },
+      { t: t("applied"), n: 1 }, { t: t("status") }], (d.history || []).map(r => ({ key: r.id, cells: [`#${r.id}`, { t: dt(r.ts), v: r.ts }, r.location, r.opened_by, r.user || "—",
+      { t: r.lines, v: r.lines }, { t: r.ok, v: r.ok }, { t: r.applied, v: r.applied }, r.status] })), { sort: 0, desc: 1 });
+    root.append(h("div", { class: "kpis" }, k, h("div"), h("div"), h("div")), card(null, null, null, tb.el));
+    root.lastChild.classList.add("fill");
+  }
+};
+ROUTES.count = (root, id) => go("#/stock_adjust/count");
+
+// ================================================================ Saha terminali (masaüstündeki gibi tek ekran)
+ROUTES.terminal = async root => {
+  let mode = "area_out", item = null, scanVersion = 0, saving = false;
+  header(root, "terminal");
+  const modes = h("div", { class: "mode" }), steps = h("div", { class: "steps" }), hint = h("div", { class: "muted small" }), box = h("div", { class: "card tcard" });
+  const target = sel([]), qty = inp("number", 1, { min: 0, step: "any" }), mach = sel([]), why = sel([]), ml = h("span");
+  const extra = h("div"), out = h("div"), areaBox = h("div");
+  const opts = await api("options").catch(() => ({ machines: [], reasons: [] }));
+  mach.replaceChildren(h("option", { value: "", text: t("chooseMachine"), disabled: true }), ...opts.machines.map(m => h("option", { value: m, text: m }))); mach.value = "";
+  why.replaceChildren(...opts.reasons.map(r => h("option", { value: r.value, text: r.label })));
+  const scan = scanInput(t("scanPart"), code => look(code));
+  const save = btn(t("saveBig"), "check", "primary big", async () => {
+    if (!item) return fail(t("scanFirst"));
+    if (save.disabled || saving || !qty.reportValidity()) return;
+    saving = true; save.disabled = true;
+    try { const r = await submitField({ op: mode, product_id: item.product.id, qty: Number(qty.value), src: item.sources[0].location, batch: item.sources[0].batch,
+      dst: target.value, machine: mach.value, reason: why.value });
+      refreshShell(); out.replaceChildren(msg("ok", "✓ " + r.text, btn(t("undo"), "undo", "", async e => { e.currentTarget.disabled = true; try { const x = await api("undo", { movement_id: r.movement_id }); out.replaceChildren(msg("info", x.text)); } catch (er) { fail(er); } })));
+      item = null; draw(); loadArea(); } catch (e) { out.replaceChildren(msg("err", e.message)); }
+    finally { saving = false; draw(); }
+  });
+  const setMode = m => { if (saving) return; scanVersion++; mode = m; item = null; out.replaceChildren(); draw(); loadArea(); };
+  const draw = () => {
+    save.disabled = !item || saving;
+    modes.replaceChildren(...[["area_out", "upload", "tAreaOut"], ["issue", "check", "tIssue"], ["area_close", "undo", "tBack"]].map(([k, i, l]) =>
+      h("button", { type: "button", class: k === mode ? "on" : "", onclick: () => setMode(k) }, ic(i), h("span", { text: t(l) }))));
+    const st2 = { area_out: "st2a", issue: "st2i", area_close: "st2r" }[mode];
+    const cur = item ? 3 : 1;
+    steps.replaceChildren(...[["1", "st1"], ["2", st2], ["3", "st3"], ["4", "st4"]].map(([n, k], i) => h("div", { class: i + 1 <= cur ? "on" : "", text: `${n}  ${t(k)}` })));
+    hint.textContent = t({ area_out: "hintOut", issue: "hintIssue", area_close: "hintBack" }[mode]);
+    box.replaceChildren(item ? h("div", { class: "prod" }, item.product.photo ? h("img", { src: `/api/photo?id=${item.product.id}`, alt: "" }) : h("span", { class: "bub muted big" }, ic("box")),
+      h("div", {}, h("h3", { text: item.product.sku }), h("b", { text: item.product.name }), h("div", { class: "muted", text: `${item.sources[0].location} · ${t("lot")} ${item.sources[0].batch || "—"} · ${fmt(item.sources[0].qty)} ${tr(item.product.unit)}` })))
+      : h("div", { class: "prod" }, h("span", { class: "bub muted big" }, ic("box")), h("div", { class: "muted", text: t("scanFirst") })));
+    extra.replaceChildren(mode === "issue" ? h("div", { class: "row" }, h("div", {}, mach, ml), why) : target);
+  };
+  const look = async code => {
+    if (saving) return;
+    const version = ++scanVersion;
+    out.replaceChildren(); item = null; draw();
+    try {
+      const result = await api("scan", { code, op: mode });
+      if (version !== scanVersion) return;
+      const src = result.sources[0];
+      if (mode !== "issue") {
+        const list = await api(`targets?id=${result.product.id}&op=${mode}&src=${encodeURIComponent(src.location)}`);
+        if (version !== scanVersion) return;
+        target.replaceChildren(...list.map(x => h("option", { value: x, text: x })));
+      }
+      item = result;
+      qty.max = src.batch ? src.qty : result.sources.filter(x => x.location === src.location).reduce((q, x) => q + x.qty, 0);
+      qty.min = result.product.whole ? 1 : 0.001;
+      qty.step = result.product.whole ? 1 : 0.001;
+      qty.value = Math.min(Number(qty.max), result.label_qty || (result.lot ? src.qty : 1));
+      draw();
+    } catch (e) { if (version === scanVersion) out.replaceChildren(msg("err", e.message)); }
+  };
+  const loadArea = async () => {
+    if (mode === "area_out") return areaBox.replaceChildren();
+    const rows = await rd("area_items").catch(() => []);
+    areaBox.replaceChildren(card(`${t("inArea")} · ${rows.length}`, null, [], h("div", { class: "grid3" }, rows.map(r =>
+      h("button", { class: "todo primary", type: "button", onclick: () => look(r.sku), text: `${r.sku} · ${r.name} — ${fmt(r.qty)} ${tr(r.unit)}` })))));
+  };
+  root.append(h("div", { class: "term" }, modes, steps, hint, scan, box, extra,
+    h("div", { class: "qtyrow" }, btn("−", null, "", () => (qty.value = Math.max(0, Number(qty.value) - 1))), qty, btn("+", null, "", () => (qty.value = Number(qty.value) + 1))),
+    save, out, areaBox));
+  draw(); loadArea(); setTimeout(() => scan.input.focus(), 50);
+};
+
+// ================================================================ Hareketler
+ROUTES.movements = async root => {
+  let data = null;
+  let sequence = 0;
+  const end = new Date(), start = new Date(Date.now() - 29 * 864e5);
+  const s = srch(t("movSearch")), type = sel([["", t("allOps")]]), user = sel([["", t("allUsers")]]), d1 = inp("date", iso(start)), d2 = inp("date", iso(end)), cnt = h("span", { class: "muted" });
+  const tb = table([{ t: t("time") }, { t: t("op") }, { t: t("stockCode"), b: 1 }, { t: t("lot") }, { t: t("product"), wrap: 1 }, { t: t("qty"), n: 1, b: 1 },
+    { t: t("unit") }, { t: t("from") }, { t: t("to") }, { t: t("ref") }, { t: t("userH") }, { t: t("noteL") }], [], { select: "single",
+      empty: t("emptyMovementFilter"), onOpen: k => productInfo(data.rows.find(r => r.id === k).product_id),
+      onSelect: k => { const m = data.rows.find(r => r.id === k[0]); undoB.disabled = !m || m.reversed || m.type === "REVERSE" || !can("operate"); } });
+  const xl = linkBtn(t("excelOut"), "download", "/api/x/movements");
+  const undoB = btn(t("cancelSelOp"), "undo", "", () => selRow(tb, async id => {
+    const m = data.rows.find(r => r.id === id), reasons = await rd("cancel_reasons");
+    const why = sel(reasons.map(r => [r, tr(r)])), note = inp("text", "");
+    dialog(`${t("cancelSelOp")}`, h("div", {}, h("p", { text: `${tr(m.type_label)} · ${m.sku} · ${fmt(m.qty)} ${tr(m.unit)} · ${m.from} → ${m.to}` }), form([[t("undoReason"), why], [t("noteL"), note]])),
+      [{ text: t("undo"), icon: "undo", onclick: async () => { try { await act("cancel", { movement_id: id, reason: why.value, note: note.value }); load(); } catch (e) { fail(e); return false; } } }]);
+  }));
+  undoB.disabled = true;
+  header(root, "movements", [xl, undoB]);
+  live(() => load());                  // data saved elsewhere: reload
+  const load = async () => {
+    const revision = ++sequence, filters = { q: s.input.value, types: type.value, user: user.value, start: d1.value, end: d2.value };
+    xl.removeAttribute("href");
+    const result = await rd("movements", filters).catch(e => { fail(e); return null; });
+    if (!result || revision !== sequence) return;
+    data = result;
+    if (type.options.length === 1) { Object.entries(data.types).forEach(([k, v]) => type.append(h("option", { value: k, text: tr(v) }))); data.users.forEach(x => user.append(h("option", { value: x, text: x }))); }
+    xl.href = "/api/x/movements?" + new URLSearchParams(filters);
+    cnt.textContent = `${fmt(data.rows.length)} ${t("records")}` + (data.truncated ? " · " + t("exportIncludesAll") : "");
+    tb.setRows(data.rows.map(m => ({ key: m.id, cls: m.reversed ? "undone" : "", cells: [{ t: dts(m.ts), v: m.ts },
+      { node: h("b", { class: "tone-" + (META.moveTone[m.type] || "muted"), text: tr(m.type_label) }), v: m.type_label }, m.sku, m.batch || "—", m.name,
+      { t: fmt(m.qty), v: m.qty }, tr(m.unit), m.from, m.to, m.ref || "—", m.user || "—", m.note || ""] })), true);
+    tb.sync();
+  };
+  s.input.addEventListener("input", debounce(load)); [type, user, d1, d2].forEach(e => e.addEventListener("change", load));
+  const reset = btn(t("resetFilters"), "x", "", () => {
+    s.input.value = ""; type.value = ""; user.value = ""; d1.value = iso(start); d2.value = iso(end); load();
+  });
+  root.append(h("div", { class: "bar" }, s, type, user, h("span", { class: "muted", text: t("date") }), d1, "–", d2, reset, cnt), card(null, null, null, tb.el));
+  root.lastChild.classList.add("fill");
+  load();
+};
+
+// ================================================================ Raporlar
+ROUTES.reports = async (root, key) => {
+  const list = await api("reports"), o = await rd("report_options");
+  key = list.some(r => r.key === key) ? key : list[0].key;
+  const meta = () => list.find(r => r.key === key);
+  const today = new Date(), first = new Date(today.getFullYear(), today.getMonth(), 1);
+  const d1 = inp("date", iso(new Date(Date.now() - 29 * 864e5))), d2 = inp("date", iso(today));
+  const ranges = { month: [first, today], last: [new Date(today.getFullYear(), today.getMonth() - 1, 1), new Date(today.getFullYear(), today.getMonth(), 0)],
+    d30: [new Date(Date.now() - 29 * 864e5), today], d90: [new Date(Date.now() - 89 * 864e5), today], year: [new Date(today.getFullYear(), 0, 1), today] };
+  const rseg = seg([["month", t("thisMonth")], ["last", t("lastMonth")], ["d30", t("last30")], ["d90", t("last90")], ["year", t("thisYear")]], "d30",
+    v => { d1.value = iso(ranges[v][0]); d2.value = iso(ranges[v][1]); load(); });
+  const cat = sel([["", t("allCats")], ...o.categories.map(c => [c.id, c.name])]), wh = sel([["", t("allWh")], ["ANA", t("ana")], ["KUCUK", t("kucuk")]]);
+  const line = sel([["", t("allLines")], ...o.lines]), mach = sel([["", t("allMachines")], ...o.machines]);
+  let part = ""; const partB = btn(t("allParts"), "box", "", () => pickProduct(p => { part = p.id; partB.replaceChildren(ic("box"), p.sku); load(); }));
+  const clr = btn("", "x", "ghost", () => { line.value = ""; mach.value = ""; part = ""; partB.replaceChildren(ic("box"), t("allParts")); load(); });
+  const usageBar = h("div", { class: "bar" }, h("span", { class: "muted", text: t("line") }), line, h("span", { class: "muted", text: t("machine") }), mach, h("span", { class: "muted", text: t("part") }), partB, clr);
+  const title = h("b"), sub = h("div", { class: "muted small" }), kp = h("div", { class: "kpis" }), body = h("div", { class: "col fill" }), notes = h("div", { class: "muted small" });
+  const qs = () => new URLSearchParams({ key, start: d1.value, end: d2.value, wh: wh.value, category: cat.value, line: line.value, machine: mach.value, product: part }).toString();
+  const xl = linkBtn(t("exportX"), "download", "#", "primary");
+  const pdf = linkBtn("PDF", "download", "#");
+  const preview = linkBtn(tr("Önizleme"), "search", "#");
+  preview.target = "_blank"; preview.rel = "noopener";
+  header(root, "reports", [preview, pdf, xl]);
+  const chart = h("div", { class: "col" });
+  const search = srch(tr("Tabloda ara (yazdıkça süzer)…"), filter);
+  const count = h("span", { class: "muted small", role: "status" });
+  let revision = 0, visibleTable, rows = [];
+  function filter() {
+    if (!visibleTable) return;
+    const fold = text => text.toLocaleLowerCase("tr").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i");
+    const terms = fold(search.input.value).trim().split(/\s+/).filter(Boolean);
+    const matches = rows.filter(row => terms.every(term => fold(row.cells.map(c => c.t).join(" ")).includes(term)));
+    visibleTable.setRows(matches);
+    count.textContent = `${fmt(matches.length)} / ${fmt(rows.length)} ${t("rows")}`;
+  }
+  const repList = table([{ t: "" }], list.map(r => ({ key: r.key, cells: [{ t: r.title, tip: r.desc }] })), { select: "single", onSelect: k => {
+    key = k[0]; history.replaceState(null, "", "#/reports/" + key); load();
+  } });
+  repList.el.querySelector("thead").hidden = true;
+  const repSel = sel(list.map(r => [r.key, r.title]), key);          // phone: a drop-down instead of the long list
+  repSel.addEventListener("change", () => repList.select(repSel.value, true));
+  const narrow = matchMedia("(max-width: 900px)").matches;
+  async function load() {
+    const id = ++revision;
+    const m = meta();
+    usageBar.hidden = !o.usage.includes(key); [d1, d2, rseg].forEach(e => (e.hidden = !m.dates)); wh.hidden = !m.wh;
+    const query = qs();
+    for (const link of [xl, pdf, preview]) link.removeAttribute("href");
+    visibleTable = null;
+    body.replaceChildren(h("div", { class: "muted", text: t("loading") }));
+    let r; try { r = await api("report?" + query); } catch (e) { if (id === revision) body.replaceChildren(msg("err", e.message)); return; }
+    if (id !== revision || !root.isConnected) return;
+    xl.href = "/api/report_xlsx?" + query;
+    preview.href = "/api/report_pdf?" + query;
+    pdf.href = preview.href + "&download=1";
+    title.textContent = r.title; sub.textContent = `${m.desc}  ·  ${r.subtitle}  ·  ${fmt(r.rows.length)} ${t("rows")}`;
+    kp.replaceChildren(...r.kpis.map(k => { const x = kpi(k.title, "trend", k.tone); x.set(String(k.value)); return x; }));
+    rows = r.rows.map((row, i) => ({ key: i, cells: row.map((c, j) => ({ t: c.t, v: c.v ?? c.t, cls: r.columns[j].kind === "status" ? "tone-" + tone(c.t) : "" })) }));
+    visibleTable = table(r.columns.map(c => ({ t: c.title, n: ["qty", "int", "pct", "days"].includes(c.kind) })), [],
+      { foot: r.totals, select: "single" });
+    body.replaceChildren(visibleTable.el); filter();
+    chart.replaceChildren(...(r.chart?.[1].length ? [card(r.chart[0], null, [], hbars(r.chart[1].slice(0, 10)))] : []));
+    notes.replaceChildren(...r.notes.map(n => h("div", { text: n })));
+  }
+  repList.select(key);
+  root.append(h("div", { class: "row fill" }, h("div", { class: "fix side220 col" }, card(t("pickReport"), null, [], narrow ? repSel : repList.el), narrow ? null : chart),
+    h("div", { class: "col fill" }, h("div", { class: "bar" }, rseg), h("div", { class: "bar" }, d1, "–", d2, h("span", { class: "muted", text: t("category") }), cat, wh), usageBar,
+      h("div", {}, title, sub), kp, card(null, null, null, h("div", { class: "bar" }, search, count), body, notes))));
+  [d1, d2, cat, wh, line, mach].forEach(e => e.addEventListener("change", load));
+  load();
+};
+ROUTES.report = (root, key) => go("#/reports/" + key);
+
+// ================================================================ Denetim kaydı
+ROUTES.audit_log = root => auditLog(root, true);
+function auditLog(root, own) {                         // own page, or the Audit log tab of Users
+  let days = "30";
+  const s = srch(t("auditSearch"));
+  const tb = table([{ t: t("time") }, { t: t("userH") }, { t: t("op") }, { t: t("detail"), wrap: 1 }], [], { sort: 0, desc: 1 });
+  live(() => load());
+  const load = async () => { const rows = await rd("audit", { days, q: s.input.value }).catch(e => { fail(e); return []; });
+    tb.setRows(rows.map((r, i) => ({ key: i, cells: [{ t: dt(r.ts), v: r.ts }, { node: h("span", { class: "tone-warning", text: r.username || "sistem" }), v: r.username }, tr(r.action_label), r.detail] }))); };
+  s.input.addEventListener("input", debounce(load));
+  if (own) header(root, "audit_log");
+  root.append(h("div", { class: "bar" }, seg([["7", t("d7")], ["30", t("d30")], ["365", t("year")], ["0", t("all")]], days, v => { days = v; load(); })), s, card(null, null, null, tb.el));
+  root.lastChild.classList.add("fill");
+  load();
+}
+
+// ================================================================ Adresler
+ROUTES.locations = root => {
+  let wh = "";
+  const tb = table([{ t: t("place"), b: 1 }, { t: t("wh") }, { t: t("typeCol") }, { t: t("kinds"), n: 1 }, { t: t("pieces"), n: 1 }], [],
+    can("catalog") ? { onOpen: k => kinds[k] === "NORMAL" && locationEdit(k, () => load()) } : {});
+  let kinds = {};
+  live(() => load());
+  const load = async () => { const rows = await rd("locations", { wh }).catch(e => { fail(e); return []; });
+    kinds = Object.fromEntries(rows.map(r => [r.full, r.kind]));
+    tb.setRows(rows.map(r => ({ key: r.full, cells: [r.full, r.wh, { node: h("span", { class: "tone-primary", text: tr(r.kind_name) }), v: r.kind_name }, { t: fmt(r.items), v: r.items }, { t: fmt(r.qty), v: r.qty }] }))); };
+  header(root, "locations");
+  const right = [card(t("howCard"), null, [], h("div", { class: "muted", text: t("howText") }))];
+  if (can("catalog")) {
+    const gwh = sel([["ANA", t("ana")], ["KUCUK", t("kucuk")]]), rows_ = inp("text", "A B C"), bays = inp("number", 4, { min: 1, max: 99 }), lv = inp("number", 3, { min: 1, max: 20 });
+    const prev = h("div", { class: "muted small" });
+    const upd = () => { const r = rows_.value.toUpperCase().split(/[\s,]+/).filter(Boolean), n = r.length * bays.value * lv.value;
+      prev.textContent = n ? `${n} ${t("willCreate")} ${r[0]}1-1 … ${r[r.length - 1]}${bays.value}-${lv.value}` : ""; };
+    [rows_, bays, lv].forEach(e => e.addEventListener("input", upd)); upd();
+    const one = inp("text", "", { placeholder: "A1-1" }), owh = sel([["ANA", t("ana")], ["KUCUK", t("kucuk")], ["EKIPMAN", t("ekipman")]]);
+    right.push(card(t("bulkCard"), t("bulkSub"), [], form([[t("wh"), gwh], [t("rowsL"), rows_], [t("baysL"), bays], [t("levelsL"), lv]]), prev,
+      btn(t("genBtn"), "pin", "primary", async () => { try { await act("location_generate", { wh: gwh.value, rows: rows_.value, bays: bays.value, levels: lv.value }); load(); } catch (e) { fail(e); } })),
+      card(t("oneCard"), t("oneSub"), [], form([[t("wh"), owh], [t("shelfCode"), one]]),
+        btn(t("add"), "plus", "primary", async () => { try { await act("location_add", { full: `${owh.value}:${one.value.trim().toUpperCase()}` }); one.value = ""; load(); } catch (e) { fail(e); } })));
+  }
+  root.append(h("div", { class: "row fill" }, h("div", { class: "w3" }, card(null, null, [seg([["", t("all")], ["ANA", t("ana")], ["KUCUK", t("kucuk")], ["EKIPMAN", t("ekipman")]], "", v => { wh = v; load(); })], can("catalog") ? h("div", { class: "muted small", text: t("locOpen") }) : null, tb.el)),
+    h("div", { class: "w2 col" }, right)));
+  load();
+};
+
+async function locationEdit(full, onDone) {               // one shelf: its code, its products, delete
+  const code = inp("text", full.split(":")[1], { maxlength: 30 }), out = h("div"), title = h("b");
+  let use = { products: [] };
+  const run = async fn => { out.replaceChildren(); try { await fn(); await reload(); } catch (e) { out.replaceChildren(msg("err", e.message)); } onDone(); };
+  const drop = btn(t("locDrop"), "x", "", () => run(() => act("location_product", { full, id: tb.selected()[0], on: false })));
+  const tb = table([{ t: t("stockCode"), b: 1 }, { t: t("product"), wrap: 1 }, { t: t("locQty"), n: 1 }], [], { select: "single", cap: 1, empty: t("locNone"),
+    onSelect: k => { const p = use.products.find(x => x.id === k[0]); drop.disabled = !p || !!p.qty; } });
+  const reload = async () => { use = await rd("location_usage", { full }); title.textContent = full; drop.disabled = true;
+    tb.setRows(use.products.map(p => ({ key: p.id, cells: [p.sku, p.name, p.qty ? { t: `${fmt(p.qty)} ${tr(p.unit)}`, v: p.qty } : "—"] }))); };
+  try { await reload(); } catch (e) { return fail(e); }
+  const close = dialog(t("editLoc"), h("div", { class: "col" }, title, form([[t("locCode"), h("div", { class: "bar nowrap" }, code,
+    btn(t("locRename"), "check", "", () => run(async () => { full = (await act("location_rename", { full, code: code.value })).full; code.value = full.split(":")[1]; })))]]),
+    h("b", { text: t("locProducts") }), tb.el, h("div", { class: "bar" }, btn(t("locAdd"), "plus", "", () => chooseProduct(id => run(() => act("location_product", { full, id, on: true })))), drop), out),
+  [{ text: t("locDelete"), icon: "trash", cls: "danger", onclick: async () => {
+    if (!await ask(`${full} ${t("locAsk")}`)) return false;
+    await act("location_delete", { full }); onDone();
+  } }], true);
+  return close;
+}
+
+async function chooseProduct(onPick) {                     // searchable list → the chosen product's id
+  const s = srch(t("prodSearch")), tb = table([{ t: t("stockCode"), b: 1 }, { t: t("brand") }, { t: t("modelL") }, { t: t("product"), wrap: 1 }], [], { select: "single", cap: 1 });
+  const load = async () => { const rows = await api("products?limit=300&q=" + encodeURIComponent(s.input.value)).catch(e => { fail(e); return []; });
+    tb.setRows(rows.slice(0, 300).map(p => ({ key: p.id, cells: [p.sku, p.brand, p.model, p.name] }))); };
+  s.input.addEventListener("input", debounce(load));
+  dialog(t("product"), h("div", { class: "col" }, s, tb.el), [{ text: t("choose"), icon: "check", onclick: () => {
+    const [id] = tb.selected(); if (!id) return false; onPick(id); } }], true);
+  await load();
+}
+
+async function ifsApproval(onDone) {                       // administrator: codes waiting for approval
+  let rows = [];
+  const out = h("div"), tb = table([{ t: t("stockCode"), b: 1 }, { t: t("product"), wrap: 1 }, { t: t("ifsNow") }, { t: t("ifsNew"), b: 1 }, { t: t("ifsBy") }], [],
+    { select: "single", cap: 1, empty: t("ifsEmpty") });
+  const load = async () => { rows = await rd("ifs_pending"); tb.setRows(rows.map(r => ({ key: r.id, cells: [r.sku, r.name, r.current || "—", r.request, r.by || "—"] }))); };
+  const decide = approve => async () => {
+    const r = rows.find(x => x.id === tb.selected()[0]);
+    if (!r) return false;
+    out.replaceChildren();
+    try { await act("ifs_decide", { id: r.id, code: r.request, approve }); } catch (e) { out.replaceChildren(msg("err", e.message)); }
+    await load(); onDone();
+    return false;
+  };
+  try { await load(); } catch (e) { return fail(e); }
+  dialog(t("ifsApproval"), h("div", { class: "col" }, h("p", { class: "muted", text: t("ifsSub") }), tb.el, out),
+    [{ text: t("ifsNo"), icon: "x", cls: "", onclick: decide(false) }, { text: t("ifsOk"), icon: "check", onclick: decide(true) }], true);
+}
+
+// ================================================================ Ürünler (+ ürün kartı, kategoriler)
+ROUTES.products = async (root, openId) => {
+  let q = "", catId = "", inactive = false, rows = [];
+  let sequence = 0;
+  const xl = linkBtn(t("excelOut"), "download", "/api/x/products");
+  const cat = sel([["", t("allCats")]]), ina = chk(false, t("showInactive")), cnt = h("span", { class: "muted" });
+  const tb = table([{ t: t("stockCode"), b: 1 }, { t: t("brand") }, { t: t("maker") }, { t: t("product"), wrap: 1 }, { t: t("category") }, { t: t("specs") },
+    { t: t("main"), n: 1 }, { t: t("small"), n: 1 }, { t: t("inArea2"), n: 1 }, { t: t("status") }, { t: t("expiry") }, { t: t("sarf") }], [],
+    { select: "single", empty: t("emptyProductFilter"), onOpen: k => productInfo(k),
+      onSelect: k => { const p = rows.find(r => r.id === k[0]); infoB.disabled = !p; if (actB) { actB.disabled = !p; actB.replaceChildren(ic("archive"), p && !p.active ? t("activate") : t("deactivate")); } } });
+  const infoB = btn(t("productInfo"), "info", "", () => selRow(tb, productInfo)); infoB.disabled = true;
+  const actB = can("catalog") ? btn(t("deactivate"), "archive", "", () => selRow(tb, async id => { const p = rows.find(r => r.id === id);
+    if (!p.active) { try { await act("product_active", { id, active: true }); load(); } catch (e) { fail(e); } return; }
+    const why = sel([["", "— " + t("choose") + " —"], ...DEACT.map(r => [r, tr(r)])]), note = inp("text", "", { placeholder: t("deactNote") });
+    dialog(t("deactivate") + " · " + p.sku, h("div", {}, h("p", { text: t("deactQ") }), why, note), [{ text: t("deactivate"), icon: "archive",
+      onclick: async () => { const r = why.value === "Diğer" ? (note.value.trim() ? "Diğer: " + note.value.trim() : "") : why.value;
+        if (!r) { fail(t("deactNeed")); return false; } try { await act("product_active", { id, active: false, reason: r }); load(); } catch (e) { fail(e); return false; } } }]);
+  })) : null;
+  if (actB) actB.disabled = true;
+  header(root, "products", can("catalog") ? [can("ifs") ? btn(t("ifsApproval"), "check", "", () => ifsApproval(() => load())) : null, excelImportButton("products", t("importX"), () => load()), btn(t("categories"), "tag", "", () => go("#/picklists/categories")),
+    xl, actB, btn(t("newProduct"), "plus", "primary", () => productEdit(null))] : [xl]);
+  live(() => load());                  // data saved elsewhere: reload
+  const load = async () => {
+    const revision = ++sequence, filters = { q, cat: catId, inactive: inactive ? "1" : "0" };
+    xl.removeAttribute("href");
+    const d = await rd("catalog", filters).catch(e => { fail(e); return null; });
+    if (!d || revision !== sequence) return;
+    xl.href = "/api/x/products?" + new URLSearchParams(filters);
+    if (cat.options.length === 1) d.categories.forEach(c => cat.append(h("option", { value: c.id, text: c.name })));
+    rows = d.rows; cnt.textContent = `${fmt(rows.length)} ${t("products2")}`;
+    tb.setRows(rows.map(p => ({ key: p.id, cls: p.active ? "" : "dim", cells: [p.sku, clip(p.brand), clip(modelOf(p)), p.name, tr(p.category) || "—", { t: p.specs, tip: p.specs, cls: "ell" },
+      { t: fmt(p.ana), v: p.ana }, { t: fmt(p.kucuk), v: p.kucuk }, { t: fmt(p.area), v: p.area }, { node: p.status ? pill(p.status, tone(p.status)) : "", v: p.status },
+      p.has_expiry || p.shelf_life_months ? t("expiryTracked") : p.has_expiry === false ? t("expiryFree") : "—", p.consumable || "—"] })), true);
+    tb.sync();
+  };
+  cat.addEventListener("change", () => { catId = cat.value; load(); }); ina.input.addEventListener("change", () => { inactive = ina.input.checked; load(); });
+  root.append(h("div", { class: "bar" }, srch(t("prodSearch"), v => { q = v; load(); }), cat, ina, cnt, infoB), card(null, null, null, tb.el));
+  root.lastChild.classList.add("fill");
+  await load();
+  if (root.isConnected && openId === "new" && can("catalog")) productEdit(null);
+  else if (root.isConnected && openId === "ifs") { if (can("ifs")) ifsApproval(() => load()); }
+  else if (root.isConnected && openId && openId !== "new") productInfo(openId);
+};
+ROUTES.product = (root, id) => ROUTES.products(root, id);
+async function productEdit(id, keep = {}) {
+  const d = await rd("product_form", id ? { id } : {}).catch(e => { fail(e); return null; }); if (!d) return;
+  const p = d.product || { brand: "", model: "", name: "", unit: "adet", specs: {}, barcodes: [], addresses: [], alternatives: [], rules: {}, ...keep };
+  const chooseValue = (values, current) => sel(["", ...new Set([...values, current].filter(Boolean))], current || "");
+  const name = inp("text", p.raw_name ?? p.name), brand = chooseValue(d.brands, p.brand), code = inp("text", p.model);
+  const cat = sel([["", "— " + t("choose") + " —"], ...d.categories.map(c => [c.id, c.name])], p.category_id ?? ""), unit = sel(d.units.map(x => [x, tr(x)]), p.unit);
+  const ifsStart = d.can_ifs ? d.ifs.code : d.ifs.request, ifs = inp("text", ifsStart, { placeholder: t("ifsOptional"), maxlength: 40 });
+  const ifsNote = d.can_ifs ? (d.ifs.request ? `${t("ifsApproval")}: ${d.ifs.request}` : "")
+    : t({ pending: "ifsPending", approved: "ifsHave", none: "ifsNone" }[d.ifs.state]);
+  const sup = chooseValue(d.suppliers, p.supplier), desc = h("textarea", { rows: 2 }); desc.value = p.description || "";
+  const life = inp("number", p.shelf_life_months || 0, { min: 0 }), bars = h("textarea", { rows: 3 }); bars.value = (p.barcodes || []).join("\n");
+  const expiryTracking = sel([["no", t("expiryFree")], ["yes", t("expiryTracked")]], p.has_expiry ? "yes" : "no");
+  const updateExpiry = () => { life.disabled = expiryTracking.value !== "yes"; };
+  expiryTracking.addEventListener("change", updateExpiry);
+  updateExpiry();
+  const alts = inp("text", (p.alternatives || []).join(", "));
+  const photoFields = [1, 2, 3].map(slot => {
+    const field = slot === 1 ? "photo" : "photo" + slot;
+    const file = h("input", { type: "file", accept: "image/*" });
+    const remove = chk(false, t("removePhoto"));
+    return { slot, file, remove: remove.input, row: [t(["firstPhoto", "secondPhoto", "thirdPhoto"][slot - 1]),
+      h("div", { class: "col" }, file, p[field] ? remove : null)] };
+  });
+  const specs = specEditor(d, () => cat.value);
+  specs.load(p.specs);
+  cat.addEventListener("change", specs.draw);
+  const addr = {}; for (const wh of ["ANA", "KUCUK"]) { const s_ = h("select", { multiple: true, size: 6 }, d.shelves[wh].map(a => { const o = h("option", { value: a, text: a }); o.selected = (p.addresses || []).includes(a); return o; })); addr[wh] = s_; }
+  const addrSearch = inp("search", "", { placeholder: t("shelfSearch") });   // a4, z12: case, dashes and spaces ignored
+  addrSearch.addEventListener("input", () => { const q = addrSearch.value.toLowerCase().replace(/[^0-9a-zçğıöşü]/g, "");
+    for (const s_ of Object.values(addr)) for (const o of s_.options)
+      o.hidden = !!q && !o.selected && !o.value.split(":")[1].toLowerCase().replace(/[^0-9a-zçğıöşü]/g, "").includes(q); });
+  const R = {}; for (const wh of ["ANA", "KUCUK"]) { const r = (p.rules || {})[wh] || {}; R[wh] = [inp("number", r.min ?? "", { min: 0, step: "any" }), inp("number", r.max ?? "", { min: 0, step: "any" })]; }
+  const out = h("div");
+  const more = h("details", { class: "more", open: !!id }, h("summary", { text: t("moreInfo") }),
+    h("div", { class: "row" }, h("div", { class: "col" }, card(t("basic"), null, [], form([[t("supplier"), picklistControl("supplier", sup)], [t("description"), desc],
+      [t("expiryTracking"), expiryTracking], [t("shelfLife"), life]])),
+      d.can_rules ? card(t("rulesH"), null, [], form([[t("minAna"), R.ANA[0]], [t("maxAna"), R.ANA[1]], [t("minK"), R.KUCUK[0]], [t("maxK"), R.KUCUK[1]]])) : null,
+      card(t("barcodes"), null, [], bars, form([[t("alts"), alts]]))),
+    h("div", { class: "col" }, card(t("addresses"), null, [], addrSearch, form([[t("ana"), addr.ANA], [t("kucuk"), addr.KUCUK]])),
+      card(t("photo"), null, [], form(photoFields.map(field => field.row))))));
+  const like = id ? null : btn(t("likeBtn"), "copy", "", () => chooseProduct(async pid => {
+    try {
+      const q = (await rd("product_form", { id: pid })).product;       // never its name, model or codes
+      cat.value = q.category_id ?? ""; brand.value = q.brand || ""; unit.value = q.unit; sup.value = q.supplier || "";
+      expiryTracking.value = q.has_expiry ? "yes" : "no"; life.value = q.shelf_life_months || 0; updateExpiry();
+      specs.load(q.specs); name.focus();
+    } catch (e) { fail(e); }
+  }));
+  const body = h("div", { class: "col" }, h("div", { class: "bar" }, h("span", { class: "muted", text: p.sku ? `${t("stockCode")}: ${p.sku}` : t("skuAuto") }), h("span", { class: "grow" }), like),
+    h("div", { class: "row" }, h("div", { class: "col" }, card(t("basic"), null, [], form([[t("name") + " *", name], [t("category") + " *", cat],
+      [t("brand"), picklistControl("brand", brand)], [t("modelL"), code], [t("unit"), unit], [t("ifsL"), ifs]]),
+      ifsNote ? h("div", { class: "muted small", text: ifsNote }) : null)),
+      h("div", { class: "col" }, card(t("tech"), null, [], specs.el))), more, out);
+  const submit = again => async () => {
+    const bad = (text, el) => { out.replaceChildren(msg("err", text)); el?.focus(); return false; };
+    if (name.value.trim().length < 3) return bad(t("nameRequired"), name);
+    if (!cat.value) return bad(t("catRequired"), cat);
+    let sp;
+    try { sp = specs.value(); } catch (e) { return bad(e.message); }
+    const b = { id: p.id, brand: brand.value, code: code.value, name: name.value, category_id: cat.value, unit: unit.value, supplier: sup.value, description: desc.value,
+      has_expiry: expiryTracking.value === "yes", shelf_life_months: life.disabled ? 0 : life.value,
+      specs: sp, barcodes: bars.value.split(/\n|,/).map(x => x.trim()).filter(Boolean), alternatives: alts.value.split(",").map(x => x.trim()).filter(Boolean),
+      addresses: [...addr.ANA.selectedOptions, ...addr.KUCUK.selectedOptions].map(o => o.value) };
+    if (ifs.value.trim() !== ifsStart) b.ifs = ifs.value.trim();      // untouched: neither the code nor a request changes
+    if (d.can_rules) b.rules = { ANA: { min: R.ANA[0].value, max: R.ANA[1].value }, KUCUK: { min: R.KUCUK[0].value, max: R.KUCUK[1].value } };
+    try {
+      const r = await act("product_save", b); p.id = r.id;
+      for (const { slot, file, remove } of photoFields) {
+        if (file.files[0] || remove.checked) {
+          await act("product_photo", { id: r.id, slot, data: file.files[0] ? await fileB64(file.files[0]) : "" });
+          file.value = ""; remove.checked = false;
+        }
+      }
+      if (CUR === "products") render();
+    } catch (e) { return bad(e.message); }
+    if (again) setTimeout(() => productEdit(null, { brand: b.brand, category_id: b.category_id, unit: b.unit }), 0);
+  };
+  dialog(id ? t("editProduct") : t("newProduct"), body, [...(id ? [] : [{ text: t("saveNew"), icon: "plus", cls: "", onclick: submit(true) }]),
+    { text: t("save"), icon: "check", onclick: submit(false) }], true);
+}
+
+function specEditor(data, category) {                      // all technical properties in one list (as on the desktop)
+  const plain = x => String(x).toLocaleLowerCase("tr").replace(/[^0-9a-zçğıöşü]/g, "");
+  const known = () => {                                    // property → units ([] = from a list, [""] = number)
+    const all = new Map();
+    const put = (name, units) => {
+      const first = [...all.keys()].find(k => plain(k) === plain(name));
+      if (!first) all.set(name, units);
+      else if (all.get(first).length && units.length) all.set(first, [...new Set([...all.get(first), ...units])]);
+    };
+    for (const group of Object.values(data.spec_presets)) for (const [name, units] of Object.entries(group)) put(name, units);
+    for (const c of data.categories) for (const f of c.fields) put(f.label, f.type === "number" ? [f.unit || ""] : []);
+    return all;
+  };
+  let values = {}, extra = new Map(), rows = [];
+  const el = h("div", { class: "col" });
+  const fields = () => data.categories.find(c => String(c.id) === String(category()))?.fields || [];
+  const remember = () => { for (const r of rows) {
+    const raw = r.input.value.trim();
+    delete values[r.key];
+    if (!raw) continue;
+    const num = raw.replace(",", ".");
+    values[r.key] = r.unit?.value ? `${raw} ${r.unit.value}` : r.number && /^[+-]?\d+(\.\d+)?$/.test(num) ? Number(num) : raw;
+  } };
+  const draw = () => {
+    remember(); rows = [];
+    const own = fields(), keys = new Set(own.map(f => f.key)), all = known();
+    for (const k of Object.keys(values)) if (!keys.has(k) && !extra.has(k)) {
+      const f = data.categories.flatMap(c => c.fields).find(x => x.key === k);
+      extra.set(k, f ? (f.type === "number" ? [""] : []) : all.get(k) || []);
+    }
+    const line = (key, title, number, units, removable) => {
+      let text = String(values[key] ?? ""), unit = null;
+      const parts = /^([+-]?\d+(?:[.,]\d+)?)\s*(\S*)$/.exec(text);
+      if (units.length && text && !parts) { number = false; units = []; }
+      if (units.length) { unit = sel([...new Set([...units, parts?.[2]].filter(Boolean))], parts?.[2] || units[0]); if (parts) text = parts[1]; }
+      const choices = [...new Set(["", ...(data.spec_values[key] || data.spec_choices[key] || []), text])];
+      const input = number ? inp("text", text, { inputmode: "decimal" }) : sel(choices, text);
+      rows.push({ key, title, input, unit, number });
+      return [title, h("div", { class: "bar nowrap" }, number ? input : picklistControl("spec:" + key, input), unit,
+        removable ? btn("", "trash", "", () => { remember(); rows = rows.filter(r => r.key !== key); delete values[key]; extra.delete(key); draw(); }) : null)];
+    };
+    const lines = own.map(f => line(f.key, f.label + (f.unit ? ` (${f.unit})` : ""), f.type === "number", [], false));
+    for (const [k, units] of extra) if (!keys.has(k)) {
+      const f = data.categories.flatMap(c => c.fields).find(x => x.key === k);
+      lines.push(line(k, f ? f.label + (f.unit ? ` (${f.unit})` : "") : k, units.length > 0, units.filter(Boolean), true));
+    }
+    const taken = new Set([...own.map(f => plain(f.label)), ...[...extra.keys()].map(plain)]);
+    const pick = sel([["", t("specPick")], ...[...all.keys()].filter(k => !taken.has(plain(k))).sort((a, b) => a.localeCompare(b, "tr")).map(k => [k, k])]);
+    el.replaceChildren(h("div", { class: "muted small", text: t(category() || lines.length ? "specHint" : "specNoCat") }), form(lines),
+      h("div", { class: "bar" }, pick, btn(t("add"), "plus", "", () => { if (!pick.value) return; remember(); extra.set(pick.value, all.get(pick.value)); draw(); }),
+        category() ? btn(t("specNew"), "tag", "", newField) : null));
+  };
+  const newField = () => {
+    const name = inp("text", "", { maxlength: 40 }), number = chk(false, t("specNumber")), unit = inp("text", "", { maxlength: 12, placeholder: "mm", disabled: true });
+    number.input.addEventListener("change", () => { unit.disabled = !number.input.checked; });
+    dialog(t("specNew"), form([[t("specName"), name], ["", number], [t("specUnit"), unit]]), [{ text: t("add"), icon: "check", onclick: async () => {
+      const id = Number(category());
+      const r = await act("category_field_add", { id, name: name.value, number: number.input.checked, unit: unit.value });
+      remember(); data.categories.find(c => c.id === id).fields = r.fields; draw();
+    } }]);
+  };
+  return { el, draw,
+    load: specs => { rows = []; extra = new Map(); values = Object.fromEntries(Object.entries(specs || {}).filter(([, v]) => v !== null && v !== "")); draw(); },
+    value: () => {
+      remember();
+      for (const r of rows) if (r.number && r.input.value.trim() && !/^[+-]?\d+([.,]\d+)?$/.test(r.input.value.trim()))
+        throw new Error(`'${r.title}' ${t("numberField")}`);
+      return { ...values };
+    } };
+}
+async function categoryEditor(root) {           // Lists → Kategoriler: properties row by row (name, type, unit)
+  const list = await rd("categories");
+  const names = [...new Set(list.flatMap(c => c.fields.map(f => f.label)))].sort((a, b) => a.localeCompare(b, LANG));
+  const UNITS = ["mm", "cm", "m", "inç", "kg", "g", "l", "ml", "V", "A", "W", "kW", "Hz", "bar", "°C", "Nm", "rpm", "dk", "saat", "adet"];
+  const n = inp("text", "", { placeholder: tr("ör. Rulman, Pnömatik, Sensör") }), pre = inp("text", "", { maxlength: 6, placeholder: tr("ör. RLM (boşsa addan üretilir)") });
+  const rowsBox = h("div", { class: "col" }), preview = h("div", { class: "muted" }), out = h("div");
+  let cur = null, rows = [], clean = "";
+  const dl = h("datalist", { id: "cat-props" }, names.map(x => h("option", { value: x }))), du = h("datalist", { id: "cat-units" }, UNITS.map(x => h("option", { value: x })));
+  const value = r => ({ label: r.name.value.trim(), type: r.type.value, unit: r.type.value === "number" ? r.unit.value.trim() : "" });
+  const show = () => { const parts = rows.map(value).filter(v => v.label).map(v => v.type === "number" ? `${v.label} (${v.unit || tr("sayı")})` : `${v.label} ▾`);
+    preview.textContent = tf("catPreview", { x: parts.length ? parts.join(" · ") : tr("teknik özellik sorulmaz") }); };
+  const addRow = f => {
+    const r = { name: inp("text", f ? f.label : "", { list: "cat-props", placeholder: tr("Özellik adı (ör. İç çap, Malzeme)") }),
+      type: sel([["text", tr("Metin (listeden)")], ["number", tr("Sayı (birimli)")]], f && f.type === "number" ? "number" : "text"),
+      unit: inp("text", f ? f.unit || "" : "", { list: "cat-units", placeholder: tr("birim"), style: "max-width:110px" }) };
+    const sync = () => { r.unit.disabled = r.type.value !== "number"; show(); };
+    r.el = h("div", { class: "bar nowrap" }, r.name, r.type, r.unit, btn("", "trash", "", () => { rows = rows.filter(x => x !== r); r.el.remove(); show(); }));
+    [r.name, r.unit].forEach(x => x.addEventListener("input", show)); r.type.addEventListener("change", sync);
+    rows.push(r); rowsBox.append(r.el); sync();
+  };
+  const load = c => { cur = c; n.value = c ? c.name : ""; pre.value = c ? c.prefix || "" : ""; rows = []; rowsBox.replaceChildren();
+    (c ? c.fields : [null]).forEach(addRow); if (c && !c.fields.length) show(); out.replaceChildren(); clean = state(); };
+  const state = () => JSON.stringify([n.value, pre.value, rows.map(value)]);
+  const listRows = () => list.map(c => ({ key: c.id, cells: [c.prefix || "—", c.name, { t: c.products ?? 0, v: c.products ?? 0 }] }));
+  const tb = table([{ t: t("prefix") }, { t: t("catName"), b: 1 }, { t: t("products"), n: 1 }], listRows(),
+    { select: "single", onSelect: k => load(list.find(c => c.id === k[0])), detail: () => editor });
+  live(async () => {                      // a save elsewhere: the list follows, edits in progress are never lost
+    const now = await rd("categories");
+    if (!root.isConnected) return;
+    list.splice(0, list.length, ...now);
+    tb.setRows(listRows(), true);
+    const same = cur && list.find(c => c.id === cur.id);
+    if (same && state() === clean) load(same);
+  });
+  const fieldsText = () => rows.map(value).filter(v => v.label).map(v => `${v.label}|${v.type === "number" ? "sayı" : "metin"}|${v.unit}`).join("\n");
+  const save = btn(t("save"), "check", "primary", async () => { try { const r = await act("category_save", { id: cur && cur.id, name: n.value, prefix: pre.value, fields: fieldsText() });
+      render(); } catch (e) { out.replaceChildren(msg("err", e.message)); } });
+  const del = btn(tr("Kategoriyi sil"), "trash", "", async () => { if (!cur || !(await ask(tf("catDelQ", { x: cur.name })))) return;
+    try { await act("category_delete", { id: cur.id }); render(); } catch (e) { out.replaceChildren(msg("err", e.message)); } });
+  const editable = can("catalog"); [n, pre, save, del].forEach(x => x.disabled = !editable);
+  const editor = card(null, null, [], form([[tr("Kategori adı"), n], [tr("Kod öneki"), pre]]),
+      h("div", { class: "muted small", text: tr("Kod öneki: yeni ürünlerin stok kodu bu önekle başlar (ör. RLM-0001). Önek değişirse yalnız yeni ürünler etkilenir.") }),
+      h("b", { text: tr("Teknik özellikler") }),
+      h("div", { class: "muted small", text: tr("Bu kategorideki ürünlerin formunda sorulacak bilgiler. Metin: değer listeden seçilir (listeyi Teknik değerler bölümünde düzenlersiniz). Sayı: yalnız sayı girilir, birim sabittir (ör. İç çap · Sayı · mm).") }),
+      rowsBox, dl, du, h("div", { class: "bar" }, btn(tr("Özellik ekle"), "plus", "", () => addRow(null))), preview, out,
+      h("div", { class: "bar" }, del, h("span", { class: "grow" }), save));
+  root.append(h("div", { class: "row fill" },
+    h("div", { class: "w2" }, card(tr("Kategoriler"), tr("Bir kategori seçin ya da yeni ekleyin"), [], tb.el,
+      btn(tr("Yeni kategori"), "plus", "", () => { tb.selectAll(false); load(null); reveal(editor, tb.el); }))),
+    h("div", { class: "w3" }, editor)));
+  if (list.length) { tb.select(list[0].id); load(list[0]); } else load(null);
+}
+async function categories() {
+  const list = await rd("categories");
+  const n = inp("text", ""), pre = inp("text", "", { maxlength: 6 }), f = h("textarea", { rows: 6 });
+  let cur = null;
+  const tb = table([{ t: t("catName"), b: 1 }, { t: t("prefix") }, { t: t("fields"), wrap: 1 }], list.map(c => ({ key: c.id, cells: [c.name, c.prefix || "—", c.fields.map(x => x.label).join(", ")] })),
+    { select: "single", cap: 1, onSelect: k => { cur = list.find(c => c.id === k[0]); n.value = cur.name; pre.value = cur.prefix || ""; f.value = cur.fields_text || ""; } });
+  dialog(t("categories"), h("div", { class: "row" }, h("div", { class: "w3" }, tb.el), h("div", { class: "w2 col" }, form([[t("catName"), n], [t("prefix"), pre]]), h("label", { class: "muted small", text: t("fields") }), f,
+    h("div", { class: "bar" }, btn(t("newCat"), "plus", "", () => { cur = null; n.value = pre.value = f.value = ""; tb.selectAll(false); }),
+      btn(t("delete"), "trash", "", async () => { if (!cur || !(await ask(t("delete") + " · " + cur.name))) return; try { await act("category_delete", { id: cur.id }); categories(); } catch (e) { fail(e); } })))),
+    [{ text: t("save"), icon: "check", onclick: async () => { try { await act("category_save", { id: cur && cur.id, name: n.value, prefix: pre.value, fields: f.value }); categories(); } catch (e) { fail(e); return false; } } }], true);
+}
+
+// ================================================================ Kritik stok kuralları (tabloda doğrudan düzenleme)
+function picklistNameDialog(kind, after, previous) {
+  const name = inp("text", previous || "", { maxlength: 120, required: true });
+  const warning = h("div", { role: "alert" });
+  let acknowledged = "";
+  dialog(t(previous ? "listRename" : "listAdd"), h("div", {}, form([[t("name"), name]]), warning),
+    [{ text: t("save"), icon: "check", onclick: async () => {
+      if (!name.value.trim()) { name.reportValidity(); return false; }
+      const r = await act("picklist_edit", { kind, action: previous ? "rename" : "add", old: previous,
+        name: name.value, confirm_similar: acknowledged === name.value });
+      if (r.similar) {
+        acknowledged = name.value;
+        warning.replaceChildren(msg("warn", t("listSimilarWarning") + " · " + r.similar.join(", ")));
+        return false;
+      }
+      await after(r.name);
+    } }]);
+}
+
+function picklistControl(kind, select) {
+  const add = btn(t("add"), "plus", "", () => picklistNameDialog(kind, name => {
+    if (![...select.options].some(option => option.value === name)) select.append(h("option", { value: name, text: name }));
+    select.value = name;
+  }));
+  return h("div", { class: "bar nowrap" }, select, add);
+}
+
+const LIST_SECTIONS = [["categories", "Kategoriler ve teknik özellikler", "Ürün türleri ve her türün teknik özellikleri (ör. Rulman: İç çap mm, Dış çap mm, Sızdırmazlık). Ürün formundaki Kategori listesi ve teknik bilgi alanları buradan gelir."],
+  ["brand", "Markalar", "Ürün formundaki Marka listesi. Yeni marka eklerken benzer yazımlar (büyük / küçük harf, Türkçe harf, boşluk, nokta farkı) kontrol edilir."],
+  ["supplier", "Tedarikçiler", "Ürün formundaki Tedarikçi listesi; eksik / sipariş listesinde tedarikçiye göre gruplanır."],
+  ["consumable", "Sarf malzeme türleri", "Sürekli tüketilen malzeme türleri (kayış, bağlama plastiği, kimyasal…). Ürün formunda Sarf malzeme türü bu listeden seçilir; Ürünler'de Yalnız sarf süzgeci buna göredir."],
+  ["spec", "Teknik değer seçenekleri", "Metin türündeki teknik özelliklerin seçilebilir değerleri (ör. Malzeme: NBR, Viton). Önce özelliği seçin. Sayı türündeki özellikler (çap, gerilim…) listeye girmez."],
+  ["plate", "Makine etiketi (plaka) özellikleri", "Makine etiket bilgilerindeki özellik adları ve her özelliğin değer listesi (ör. Frekans: 50 Hz, 50/60 Hz). Makineler → makine penceresinde bu listeden seçilir."],
+  ["equipment", "Ekipman türü, kişi ve yer", "Ekipman sayfasındaki Tür, Kimde ve Nerede listeleri. Kişilerde uygulamanın kullanıcıları hazır gelir; uygulamaya girmeyen kişiler buradan ya da ekipman penceresindeki + ile eklenir."],
+  ["quality", "Eksik ürün bilgileri", "Eksik veya hatalı ürün bilgileri. Bir kontrolü seçin, sağdaki ürüne çift tıklayıp formda tamamlayın."],
+  ["similar", "Benzer yazımları birleştir", "Aynı şeyin farklı yazımları (ör. 'Festo' / 'FESTO A.Ş.'). Bir grubu seçip Birleştir deyin: kalacak yazımı seçersiniz, kullanan ürünler de güncellenir."]];
+ROUTES.picklists = async (root, tab = "categories", selectedKind = "") => {
+  const tabs = LIST_SECTIONS.map(([key, title]) => [key, tr(title)]);
+  if (!tabs.some(([key]) => key === tab)) tab = "categories";
+  header(root, "picklists");
+  const secInfo = LIST_SECTIONS.find(([key]) => key === tab);
+  const intro = h("div", {}, h("h3", { text: tr(secInfo[1]) }), h("div", { class: "muted", text: tr(secInfo[2]) }));
+  if (tab === "categories") {
+    root.append(seg(tabs, tab, key => go("#/picklists/" + key)), intro);
+    return categoryEditor(root);
+  }
+  const d = await rd("picklists", { tab, kind: selectedKind });
+  if (!root.isConnected) return;
+  const before = JSON.stringify(d);
+  live(async () => {                      // redrawn only when these lists changed: a stock movement must not clear the selection
+    const now = await rd("picklists", { tab, kind: selectedKind });
+    if (root.isConnected && JSON.stringify(now) !== before) return render();
+  });
+  const path = kind => "#/picklists/" + tab + (kind ? "/" + encodeURIComponent(kind) : "");
+  const actions = h("div", { class: "bar" }), rowActions = narrow() ? h("div", { class: "bar" }) : actions;
+  const search = srch(t("searchPh"));
+  const tableBox = h("div", { class: "col" });
+  const eqTab = tab === "equipment", EQ_KINDS = ["eqtype", "person", "eqplace"];
+  const productTable = table(eqTab ? [{ t: t("eqCode") }, { t: t("brand") }, { t: t("model") }, { t: t("eqName"), wrap: 1 }]
+    : [{ t: t("stockCode") }, { t: t("brand") }, { t: t("maker") }, { t: t("product"), wrap: 1 }], [],
+    { select: "single", onOpen: id => eqTab ? go("#/equipment") : productEdit(id) });
+  const right = card(t("products"), "", [], rowActions === actions ? null : rowActions, productTable.el);
+  let version = 0;
+  const fillProducts = rows => productTable.setRows(rows.map(row => ({ key: row.id, cells: [row.sku, row.brand, modelOf(row), row.name] })));
+  const quality = tab === "quality", similar = tab === "similar";
+  const currentRows = quality ? d.rows : similar ? d.groups.map(group => ({
+    name: group.map(x => x.name).join(" · "), uses: group.reduce((sum, x) => sum + x.uses, 0), group })) : d.rows;
+  const refresh = () => render();
+  async function selectRow(indices) {
+    const token = ++version;
+    const selected = currentRows[indices[0]];
+    fillProducts([]);
+    actions.replaceChildren();
+    rowActions.replaceChildren();
+    if (!quality && !similar) actions.append(btn(t("listAdd"), "plus", "primary", () => picklistNameDialog(d.kind, refresh)));
+    if (!selected) return;
+    if (quality) { fillProducts(selected.products); return; }
+    if (similar) {
+      const group = selected.group;
+      const keep = sel(group.map(x => x.name), group[0].name);
+      rowActions.append(btn(t("listMerge"), "check", "primary", () => dialog(t("listMerge"),
+        form([[t("listKeep"), keep]]), [{ text: t("listMerge"), onclick: async () => {
+          await act("picklist_edit", { action: "merge", kind: d.kind, keep: keep.value,
+            others: group.map(x => x.name).filter(name => name !== keep.value) }); refresh();
+        } }])));
+      return;
+    }
+    if (!selected.builtin) {
+      const row = selected;
+      rowActions.append(btn(t("listRename"), "edit", "", () => picklistNameDialog(d.kind, refresh, row.name)),
+        btn(t(row.active ? "deactivate" : "activate"), "archive", "", async () => {
+          try { await act("picklist_edit", { action: "toggle", kind: d.kind, name: row.name, active: !row.active }); refresh(); }
+          catch (error) { fail(error); }
+        }));
+    }
+    const result = await rd("picklists", { tab, kind: d.kind, name: selected.name }).catch(() => null);
+    if (result && token === version) fillProducts(result.products);
+  }
+  const listing = table([{ t: t("name"), wrap: 1 }, { t: t("listUsed"), n: 1 }, { t: t("status") }], [],
+    { select: "single", onSelect: selectRow, detail: () => right });
+  function filterRows() {
+    const query = search.input.value.trim().toLocaleLowerCase(loc());
+    listing.setRows(currentRows.map((row, i) => ({ row, i })).filter(({ row }) => row.name.toLocaleLowerCase(loc()).includes(query))
+      .map(({ row, i }) => ({ key: i, cells: [{ t: tr(row.name), tip: row.hint ? tr(row.hint) : null },
+        row.uses ?? row.products?.length ?? 0,
+        quality ? { node: pill(tr(row.tone === "danger" ? "düzeltilmeli" : row.tone === "warning" ? "tamamlanmalı" : "önerilir"), row.tone) }
+          : similar ? "—" : row.builtin ? t("listBuiltin") : tr(row.active ? "Aktif" : "Pasif")] })));
+    selectRow([]);
+  }
+  const kind = (tab === "spec" || tab === "plate" || eqTab || similar) ? sel(d.options.filter(([key]) => similar ? !key.startsWith("plate") && !EQ_KINDS.includes(key)
+    : tab === "plate" ? key.startsWith("plate") : eqTab ? EQ_KINDS.includes(key) : key.startsWith("spec:")).map(([key, text]) => [key, tr(text)]), d.kind) : null;
+  if (kind) kind.addEventListener("change", () => go(path(kind.value)));
+  search.input.addEventListener("input", debounce(filterRows));
+  tableBox.append(listing.el);
+  root.append(seg(tabs, tab, key => go("#/picklists/" + key)), intro, h("div", { class: "bar" }, kind, search, actions),
+    h("div", { class: "row fill" }, h("div", { class: "w2" }, card(null, null, [], tableBox)), h("div", { class: "w3" }, right)));
+  filterRows();
+};
+ROUTES.rules = root => {
+  let rows = [];
+  const changed = new Map(), info = h("span", { class: "muted" });
+  const saveB = btn(t("saveChanges"), "check", "primary", async () => {
+    try { for (const [k, v] of changed) { const [pid, wh] = k.split("|"); await api("w/rule_set", { product_id: pid, wh, min: v[0].value, max: v[1].value }); }
+      toast(`${changed.size} ✓`, "ok"); changed.clear(); load(); refreshShell(); } catch (e) { fail(e); }
+  });
+  const suggest = async () => {
+    const rs = await rd("rule_suggest").catch(e => { fail(e); return null; }); if (!rs) return;
+    const tb = table([{ t: t("product"), wrap: 1 }, { t: t("used2"), n: 1 }, { t: t("daily"), n: 1 }, { t: t("curMinMax") }, { t: t("sugMinMax"), b: 1 }],
+      rs.map((r, i) => ({ key: i, cells: [`${r.sku} · ${r.name}`, { t: fmt(r.used), v: r.used }, { t: fmt(r.avg), v: r.avg }, r.cur_min == null ? "—" : `${fmt(r.cur_min)} / ${fmt(r.cur_max)}`, `${fmt(r.min)} / ${fmt(r.max)}`] })),
+      { select: "multi", cap: 1 });
+    tb.selectAll(true);
+    dialog(t("sugTitle"), tb.el, [{ text: t("apply"), icon: "check", onclick: async () => { try { await act("rule_apply", { rows: tb.selected().map(i => rs[i]) }); load(); } catch (e) { fail(e); return false; } } }], true);
+  };
+  header(root, "rules", can("rules") ? [btn(t("suggest"), "trend", "", suggest), saveB] : []);
+  const s = srch(t("ruleSearch"));
+  const body = h("div", { class: "tbl" });
+  const load = async () => {
+    rows = await rd("rules", { q: s.input.value, all: "1" }).catch(e => { fail(e); return []; });
+    const ed = (r, wh, i) => { const v = r[wh][i ? "max" : "min"], edited = changed.get(`${r.id}|${wh}`);
+      const x = inp("number", edited ? edited[i].value : v ?? "", { min: 0, step: "any", disabled: !can("rules") });
+      if (edited) edited[i] = x;                         // not saved yet: shown again after a search, Save reads this field
+      x.addEventListener("input", () => { const k = `${r.id}|${wh}`; const pair = changed.get(k) || [null, null]; pair[i] = x; const o = pair[1 - i] || inp("number", r[wh][i ? "min" : "max"] ?? ""); pair[1 - i] = pair[1 - i] || o; changed.set(k, pair);
+        info.textContent = `${changed.size} ${t("unsaved")}`; }); return x; };
+    body.replaceChildren(h("table", {}, h("thead", {}, h("tr", {}, [t("product"), t("minAna"), t("maxAna"), t("minK"), t("maxK")].map(x => h("th", { text: x })))),
+      h("tbody", {}, rows.slice(0, 600).map(r => h("tr", {}, h("td", { class: "wrap" }, h("b", { text: r.sku + "  " }), r.name), h("td", { "data-label": t("minAna") }, ed(r, "ANA", 0)), h("td", { "data-label": t("maxAna") }, ed(r, "ANA", 1)),
+        h("td", { "data-label": t("minK") }, ed(r, "KUCUK", 0)), h("td", { "data-label": t("maxK") }, ed(r, "KUCUK", 1)))))));
+  };
+  s.input.addEventListener("input", debounce(load));
+  root.append(h("div", { class: "bar" }, s, info), card(null, null, null, body));
+  root.lastChild.classList.add("fill");
+  load();
+};
+
+// ================================================================ Makineler
+ROUTES.machines = async (root, openId) => {
+  let d = await rd("machines"), cur = null;
+  const s = srch(t("machSearch")), line = sel([["", t("allLines")], ...d.lines]);
+  const tb = table([{ t: t("machine"), b: 1, wrap: 1 }, { t: t("line") + " · " + t("station"), wrap: 1 }, { t: t("parts"), n: 1 }], [], { select: "single", onSelect: k => show(k[0]), detail: () => right });
+  const right = h("div", { class: "card" }, h("div", { class: "muted", text: t("pickMachine") }));
+  const fill = () => { const q = s.input.value.toLocaleLowerCase(loc());
+    tb.setRows(d.rows.filter(m => (!line.value || m.line === line.value) && (!q || `${m.name} ${m.line} ${m.station}`.toLocaleLowerCase(loc()).includes(q)))
+      .map(m => ({ key: m.id, cls: m.active ? "" : "dim", cells: [m.name, [m.line, m.station, m.active ? "" : tr("Pasif")].filter(Boolean).join(" · ") || "—", { t: m.parts, v: m.parts }] })), true); };
+  s.input.addEventListener("input", debounce(fill)); line.addEventListener("change", fill);
+  const edit = m => {
+    m = m || { name: "", line: "", station: "", maker: "", model: "", serial: "", note: "", active: true };
+    const f = { name: inp("text", m.name), line: inp("text", m.line, { list: "m-lines" }), station: inp("text", m.station), maker: inp("text", m.maker), model: inp("text", m.model), serial: inp("text", m.serial), note: inp("text", m.note) };
+    const pl = plateEditor(d.plate_props || [], m.id ? m.plate : Object.fromEntries((d.plate_default || []).map(k => [k, ""])));
+    const pf = h("input", { type: "file", accept: "image/*" }), prm = chk(false, t("removePhoto"));
+    const a = chk(m.active, t("active"));
+    dialog(m.id ? m.name : t("newMachine"), h("div", {}, form([[t("machine"), f.name], [t("line"), h("div", {}, f.line, h("datalist", { id: "m-lines" }, d.lines.map(x => h("option", { value: x }))))],
+      [t("station"), f.station], [t("makerM"), f.maker], [t("model"), f.model], [t("serial"), f.serial], [null, h("div", { class: "muted", text: t("plate") })],
+      [null, pl.el], [t("platePhoto"), h("div", { class: "col" }, pf, m.photo ? prm : null)],
+      [t("noteL"), f.note], [null, a]])),
+      [{ text: t("save"), icon: "check", onclick: async () => { try { const r = await act("machine_save", { id: m.id, ...Object.fromEntries(Object.entries(f).map(([k, i]) => [k, i.value])), active: a.input.checked, plate: pl.value() });
+        if (pf.files[0] || prm.input.checked) await act("machine_photo", { id: r.id, data: pf.files[0] ? await fileB64(pf.files[0]) : "" });
+        d = await rd("machines"); fill(); tb.select(r.id, true); } catch (e) { fail(e); return false; } } }]);
+  };
+  async function show(id) {
+    cur = d.rows.find(m => m.id === id); if (!cur) return;
+    const parts = await rd("machine_parts", { id });
+    const gap = r => r.interval == null ? "—" : r.interval === 0 ? t("notPeriodic") : tf("everyDays", { n: r.interval });
+    const nextCell = r => !r.next ? "—" : { node: h("span", { class: r.status === "GECİKTİ" ? "tone-danger" : r.status === "YAKLAŞIYOR" ? "tone-warning" : "",
+      text: `${day(r.next)} · ` + (r.days_left < 0 ? tf("daysLate", { n: -r.days_left }) : r.days_left === 0 ? t("todayW") : tf("daysLeft", { n: r.days_left })) }), v: r.days_left };
+    const pt = table([{ t: t("stockCode"), b: 1 }, { t: t("product"), wrap: 1 }, { t: t("inStore"), n: 1 }, { t: t("used2"), n: 1 }, { t: t("lastChange") }, { t: t("avgGap"), n: 1 },
+      { t: t("replaceGap") }, { t: t("nextReplace") }, { t: t("source") }],
+      parts.map(r => ({ key: r.product_id, cells: [r.sku, r.name, { t: `${fmt(r.available)} ${tr(r.unit)}`, v: r.available }, { t: r.uses, v: r.uses }, day(r.last), { t: r.avg_days == null ? "—" : tf("eqDays", { n: r.avg_days }), v: r.avg_days ?? -1 },
+        gap(r), nextCell(r), tr(r.source)] })),
+      { select: "single", onOpen: productInfo });
+    const setParts = async ids => { try { await act("machine_parts_set", { id: cur.id, product_ids: ids }); d = await rd("machines"); fill(); show(cur.id); } catch (e) { fail(e); } };
+    put(right, h("div", { class: "hd" }, h("div", { class: "tt" }, h("b", { text: t("fitParts") }), h("div", { class: "sub", text: t("fitSub") }))),
+      h("h3", { text: cur.name }), h("div", { class: "muted", text: [cur.line, cur.station, cur.maker, cur.model, cur.serial].filter(Boolean).join(" · ") }),
+      h("div", { class: "muted", text: Object.entries(cur.plate || {}).map(([k, v]) => k + ": " + v).join(" · ") }),
+      cur.photo ? h("a", { href: `/api/photo?kind=machine&id=${cur.id}&v=${encodeURIComponent(cur.photo)}`, target: "_blank", title: t("platePhoto") },
+        h("img", { src: `/api/photo?kind=machine&id=${cur.id}&v=${encodeURIComponent(cur.photo)}`, alt: t("platePhoto"), style: "max-height:120px;max-width:220px;border-radius:8px;margin:6px 0" })) : null, pt.el,
+      d.can_edit ? h("div", { class: "bar" }, btn(t("addFit"), "plus", "", () => pickProduct(p => setParts([...parts.map(x => x.product_id), p.id]))),
+        btn(t("remove"), "trash", "", () => selRow(pt, k => setParts(parts.filter(x => x.product_id !== k).map(x => x.product_id)))),
+        btn(t("replaceGap") + "…", "clock", "", () => selRow(pt, k => {
+          const r = parts.find(x => x.product_id === k);
+          const opts = [["", t("notSet")], ["0", t("notPeriodic")], ...[30, 60, 90, 180, 365].map(n => [String(n), tf("everyDays", { n })])];
+          if (r.interval > 0 && ![30, 60, 90, 180, 365].includes(r.interval)) opts.push([String(r.interval), tf("everyDays", { n: r.interval })]);
+          const pick = sel(opts, r.interval == null ? "" : String(r.interval)), other = inp("number", "", { min: 1, max: 3650, placeholder: t("otherDays") });
+          dialog(t("replaceGap"), h("div", {}, h("p", { text: `${cur.name} · ${r.sku} ${r.name}` }), h("p", { class: "muted", text: t("replaceQ") }), pick, other),
+            [{ text: t("save"), icon: "check", primary: true, onclick: async () => {
+              const days = other.value ? other.value : pick.value;
+              try { await act("machine_part_interval", { id: cur.id, product_id: k, days }); show(cur.id); } catch (e) { fail(e); return false; } } }]);
+        })), h("span", { class: "grow" }),
+        can("operate") ? btn(t("toUse"), "upload", "primary", () => go("#/operations/issue")) : null) : null, h("div", { class: "muted small", text: t("fitNote") }));
+  }
+  header(root, "machines");
+  root.append(h("div", { class: "row fill" }, h("div", { class: "w2" }, card(t("machList"), t("machListSub"), [], h("div", { class: "bar" }, s, line), tb.el,
+    d.can_edit ? h("div", { class: "bar" }, btn(t("newMachine"), "plus", "primary", () => edit(null)), btn(t("edit"), "edit", "", () => cur && edit(cur))) : null)), h("div", { class: "w3" }, right)));
+  fill();
+  if (openId) tb.select(Number(openId), true);
+  else if (d.rows.length && matchMedia("(min-width: 901px)").matches) tb.select(d.rows[0].id, true);   // never an empty right side
+};
+ROUTES.machine = (root, id) => ROUTES.machines(root, id);
+
+// ================================================================ Ekipman (yalnız bilgi; masaüstünde düzenlenir)
+ROUTES.equipment = async (root, view = "all") => {
+  if (!["all", "person", "place", "cal"].includes(view)) view = "all";
+  const d = await rd("equipment");
+  if (!root.isConnected) return;
+  let cur = null;
+  const S = d.summary;
+  const s = srch(t("eqSearch")), who = sel([]), type = sel([]), scrap = chk(false, t("eqScrap"));
+  const types = [...new Set(d.rows.map(r => r.type).filter(Boolean))].sort((a, b) => a.localeCompare(b, LANG));
+  type.replaceChildren(...[["", t("eqAllTypes")], ...types.map(x => [x, x])].map(([v, l]) => h("option", { value: v, text: l })));
+  const fillWho = () => {
+    const counts = {};
+    if (view === "person" || view === "place") d.rows.forEach(r => { if (r.status !== "HURDA" && r[view]) counts[r[view]] = (counts[r[view]] || 0) + 1; });
+    who.replaceChildren(...[["", t(view === "person" ? "eqAllPeople" : "eqAllPlaces")],
+      ...Object.keys(counts).sort((a, b) => a.localeCompare(b, LANG)).map(n => [n, `${n} (${counts[n]})`])].map(([v, l]) => h("option", { value: v, text: l })));
+    who.hidden = !(view === "person" || view === "place");
+  };
+  const calLeft = r => r.cal_days_left == null ? "" : r.cal_days_left < 0 ? tf("eqDaysPast", { n: -r.cal_days_left }) : tf("eqDays", { n: r.cal_days_left });
+  const calCell = r => !r.cal_next ? "—" : { node: h("span", { class: r.cal_status === "GECİKTİ" ? "tone-danger b" : r.cal_status === "YAKLAŞIYOR" ? "tone-warning b" : "",
+    text: day(r.cal_next), title: calLeft(r) }), v: r.cal_days_left ?? 99999 };
+  const tone = { KULLANIMDA: "success", ARIZALI: "danger", BAKIMDA: "warning", HURDA: "" };
+  const tb = table([{ t: t("eqCode"), b: 1 }, { t: t("eqName"), wrap: 1 }, { t: t("eqWho") },
+    { t: t("eqWhere") }, { t: t("eqCalCol") }, { t: t("eqStatus") }], [], { select: "single", onSelect: k => show(k[0]), detail: () => right, empty: d.rows.length ? t("eqNoMatch") : t("eqNone") });
+  const right = h("div", { class: "card" }, h("div", { class: "muted", text: t("eqPick") }));
+  const fill = () => {
+    const q = s.input.value.trim().toLocaleLowerCase(loc());
+    let rows = d.rows.filter(r => (scrap.input.checked || r.status !== "HURDA") && (!type.value || r.type === type.value)
+      && (view !== "cal" || r.cal_next) && (view === "all" || view === "cal" || (r[view] && (!who.value || r[view] === who.value)))
+      && (!q || [r.code, r.name, r.serial, r.model, r.brand, r.person, r.place, r.type].join(" ").toLocaleLowerCase(loc()).includes(q)));
+    if (view === "person" || view === "place") rows = [...rows].sort((a, b) => a[view].localeCompare(b[view], LANG) || a.code.localeCompare(b.code));
+    if (view === "cal") rows = [...rows].sort((a, b) => a.cal_next.localeCompare(b.cal_next));
+    tb.setRows(rows.map(r => ({ key: r.id, cls: r.status === "HURDA" ? "dim" : "", cells: [r.code, r.name + (r.qty > 1 ? `  ×${r.qty}` : ""), r.person || "—",
+      r.place || "—", calCell(r), { node: pill(r.status_text, tone[r.status]) }] })), true);
+    const exact = rows.find(r => q && r.code.toLocaleLowerCase(loc()) === q);         // a scanned label: open it
+    if (exact) tb.select(exact.id, true);
+    else if (rows.length && !rows.some(r => r.id === cur?.id) && matchMedia("(min-width: 901px)").matches) tb.select(rows[0].id, true);
+  };
+  async function show(id) {
+    cur = d.rows.find(r => r.id === id); if (!cur) return;
+    const hist = await rd("equipment_history", { id }).catch(() => []);
+    const ph = n => `/api/photo?kind=equipment&id=${cur.id}&name=${encodeURIComponent(n)}`;
+    const info = [[t("eqWho"), cur.person], [t("eqWhere"), cur.place], [t("eqQty"), String(cur.qty)], [t("eqStatus"), tr(cur.status_text)],
+      [t("eqAcquired"), day(cur.acquired)], ...(cur.cal_next || cur.cal_last ? [[t("eqCalLast"), day(cur.cal_last)], [t("eqCalNext"), day(cur.cal_next) + (cur.cal_status ? " · " + calLeft(cur) : "")]] : []),
+      ...(cur.cal_cert ? [[t("eqCert"), cur.cal_cert]] : []), ...(cur.note ? [[t("eqNote"), cur.note]] : [])];
+    put(right, h("div", { class: "hd" }, h("div", { class: "tt" }, h("b", { text: t("eqDetail") }), h("div", { class: "sub", text: t("eqDetailSub") }))),
+      h("h3", { text: `${cur.code} · ${cur.name}` }),
+      h("div", { class: "muted", text: [cur.type, [cur.brand, cur.model].filter(Boolean).join(" "), cur.serial ? "SN " + cur.serial : ""].filter(Boolean).join(" · ") }),
+      cur.photos.length ? h("div", { class: "bar" }, cur.photos.map(n => h("a", { href: ph(n), target: "_blank" },
+        h("img", { src: ph(n), alt: cur.name, style: "max-height:110px;max-width:150px;border-radius:8px;margin:6px 0" })))) : null,
+      form(info.map(([a, b]) => [a, h("div", { text: b || "—" })])),
+      h("div", { class: "muted", text: t("eqHistory") }),
+      table([{ t: t("eqWhen") }, { t: t("eqChange"), wrap: 1 }, { t: t("eqUser") }], hist.map(x => ({ cells: [day(x.ts), tr(x.text), x.user || "—"] }))).el);
+  }
+  header(root, "equipment");
+  const views = [["all", t("eqAll")], ["person", t("eqPerson")], ["place", t("eqPlace")], ["cal", t("eqCal")]];
+  const sum = [tf("eqSum", { n: S.total, p: S.pieces, w: S.person }), S.broken ? tf("eqBroken", { n: S.broken }) : "",
+    S.cal_late ? tf("eqCalLate", { n: S.cal_late }) : "", S.cal_soon ? tf("eqCalSoon", { n: S.cal_soon }) : ""].filter(Boolean).join(" · ");
+  root.append(seg(views, view, v => go("#/equipment/" + v)),
+    h("div", { class: "row fill" }, h("div", { class: "w3" }, card(t("eqList"), t("eqListSub"), [], h("div", { class: "bar" }, s, who, type, scrap),
+      h("div", { class: "muted small", text: sum }), tb.el, h("div", { class: "muted small", text: t("eqEditDesk") }))), h("div", { class: "w2" }, right)));
+  fillWho();
+  s.input.addEventListener("input", debounce(fill)); [who, type].forEach(x => x.addEventListener("change", fill)); scrap.input.addEventListener("change", fill);
+  fill();
+};
+
+// ================================================================ Kullanıcılar
+ROUTES.users = async (root, tab = "list") => {
+  const d = await rd("users");
+  const K = [kpi(t("kUsers"), "users", "primary"), kpi(t("kActive"), "user-check", "success"), kpi(t("kLocked"), "lock", "danger"), kpi(t("kPw"), "alert", "warning")];
+  const act_ = d.rows.filter(x => x.active).length, lock = d.rows.filter(x => x.locked).length, pw = d.rows.filter(x => x.must_change).length;
+  K[0].set(fmt(d.rows.length), t("accounts")); K[1].set(fmt(act_), `${d.rows.length - act_} ${t("passives")}`); K[2].set(fmt(lock), lock ? "" : t("noLocked")); K[3].set(fmt(pw), "");
+  const pwShow = r => r && r.password && info(t("tempPw"), h("h2", { text: r.password }));
+  const edit = x => {
+    const isNew = !x; x = x || { username: "", full_name: "", role: "OPERATOR", active: true, must_change: true, web_access: false };
+    const un = inp("text", x.username, { disabled: !isNew }), fn = inp("text", x.full_name), role = sel(d.roles.map(r => [r.key, tr(r.label)]), x.role);
+    const ac = chk(x.active, t("accActive")), mc = chk(x.must_change, t("mustChange")), wa = chk(x.web_access, t("webAccess"));
+    dialog(isNew ? t("newUser") : x.username, form([[t("kUsers"), un], [t("fullName"), fn], [t("role"), role], isNew ? null : [null, ac], isNew ? null : [null, mc], [null, wa]]),
+      [{ text: t("save"), icon: "check", onclick: async () => { try {
+        if (isNew) pwShow(await act("user_create", { username: un.value, full_name: fn.value, role: role.value, web_access: wa.input.checked }));
+        else await act("user_update", { id: x.id, full_name: fn.value, role: role.value, active: ac.input.checked, must_change: mc.input.checked, web_access: wa.input.checked });
+        render(); } catch (e) { fail(e); return false; } } }]);
+  };
+  header(root, "users", [btn(t("newUser"), "plus", "primary", () => edit(null))]);
+  root.append(h("div", { class: "kpis" }, K), h("div", { class: "bar" }, seg([["list", t("tUsers")], ["roles", t("tRoles")], ["audit", t("tAudit")]], tab, v => go("#/users/" + v))));
+  if (tab === "roles") {
+    root.append(card(null, null, null, table([{ t: t("perm"), wrap: 1 }, ...d.roles.map(r => ({ t: tr(r.label), c: 1 }))],
+      d.matrix.map((m, i) => ({ key: i, cells: [tr(m.perm), ...d.roles.map(r => ({ node: m.roles[r.key] ? h("b", { class: "tone-success", text: "✓" }) : h("span", { class: "faint", text: "—" }) }))] }))).el,
+      ...d.roles.map(r => h("div", { class: "small" }, h("b", { text: tr(r.label) + ": " }), tr(r.info)))));
+    return;
+  }
+  if (tab === "audit") return auditLog(root, false);     // the Audit log page itself (date range, search)
+  const s = srch(t("userSearch")), role = sel([["", t("allRoles")], ...d.roles.map(r => [r.key, tr(r.label)])]);
+  const detail = h("div", { class: "card" }, h("b", { text: t("detailCard") }), h("div", { class: "muted", text: t("pickUser") }));
+  const tb = table([{ t: t("kUsers"), b: 1 }, { t: t("fullName") }, { t: t("role") }, { t: t("status") }, { t: t("lastLogin") }, { t: t("d30b"), n: 1 }], [], { select: "single", onSelect: k => show(k[0]), detail: () => detail });
+  const fill = () => { const q = s.input.value.toLocaleLowerCase(loc());
+    tb.setRows(d.rows.filter(x => (!role.value || x.role === role.value) && (!q || `${x.username} ${x.full_name}`.toLocaleLowerCase(loc()).includes(q)))
+      .map(x => ({ key: x.id, cells: [x.username, x.full_name, tr(x.role_label), { node: h("b", { class: x.status === "Aktif" ? "tone-success" : x.status === "Kilitli" ? "tone-danger" : "tone-warning", text: tr(x.status) }), v: x.status },
+        dt(x.last_login), { t: x.moves_30d, v: x.moves_30d }] })), true); };
+  s.input.addEventListener("input", debounce(fill)); role.addEventListener("change", fill);
+  async function show(id) {
+    const x = d.rows.find(r => r.id === id), acts = await rd("user_activity", { username: x.username }).catch(() => []);
+    const ri = d.roles.find(r => r.key === x.role) || {};
+    detail.replaceChildren(h("b", { text: t("detailCard") }), h("h3", { text: x.full_name }), h("div", { class: "muted small", text: `${x.username} · ${t("created")} ${day(x.created_at)} · ${t("lastLogin").toLowerCase()} ${dt(x.last_login)}` }),
+      h("div", { class: "bar" }, pill(x.role_label, "primary"), pill(x.status, x.status === "Aktif" ? "success" : "warning"), x.web_access ? pill("Web", "primary") : null),
+      h("div", { class: "small", text: tr(ri.info || "") }), h("b", { text: t("recentAct") }),
+      acts.length ? h("div", { class: "list small scrollbox" }, acts.map(a => h("div", {}, h("span", { class: "muted", text: dts(a.ts) + "  " }), tr(a.text)))) : h("div", { class: "muted", text: t("noAct") }));
+  }
+  const withSel = fn => () => selRow(tb, async id => { try { await fn(d.rows.find(r => r.id === id)); } catch (e) { fail(e); } });
+  root.append(h("div", { class: "row fill" }, h("div", { class: "w3" }, card(null, null, null, h("div", { class: "bar" }, s, role), tb.el,
+    h("div", { class: "bar" }, btn(t("edit"), "edit", "", withSel(edit)), btn(t("resetPw"), "lock", "", withSel(async x => pwShow(await act("user_reset", { id: x.id })))),
+      btn(t("unlock"), "unlock", "", withSel(async x => { await act("user_unlock", { id: x.id }); render(); })),
+      btn(t("deactivate"), "archive", "", withSel(async x => { await act("user_update", { id: x.id, full_name: x.full_name, role: x.role, active: !x.active, must_change: x.must_change, web_access: x.web_access }); render(); })),
+      h("span", { class: "grow" }), btn(t("delete"), "trash", "danger", withSel(async x => { if (await ask(t("delete") + " · " + x.username)) { await act("user_delete", { id: x.id }); render(); } }))))),
+    h("div", { class: "w2" }, detail)));
+  fill();
+};

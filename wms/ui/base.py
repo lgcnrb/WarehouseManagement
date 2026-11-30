@@ -1,0 +1,518 @@
+# Copyright (c) 2026 Selim Birincioğlu. MIT License.
+# Depo Yönetimi (WarehouseManagement): https://github.com/lgcnrb — see LICENSE.
+# SPDX-License-Identifier: MIT
+"""Page base, application context and table helpers."""
+from contextlib import contextmanager
+from dataclasses import dataclass
+from PyQt6.QtCore import QObject, Qt, pyqtSignal
+from PyQt6.QtGui import QBrush
+from PyQt6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QTableWidget, QTableWidgetItem,
+                             QVBoxLayout, QWidget)
+
+from .. import log as applog, units
+from ..config import can
+
+_log = applog.get("arayüz")
+from ..db import session_scope
+from .theme import T, qcolor
+from .widgets import label
+
+
+class Context(QObject):
+    """Session context: database, signed-in user, signals between pages."""
+    data_changed = pyqtSignal()
+    toast = pyqtSignal(str, str)          # (message, kind) — for simple listeners / tests
+    notified = pyqtSignal(object)         # notify.Notice — notification card + history
+    navigate = pyqtSignal(str, dict)
+
+    def __init__(self, engine, user: dict):
+        super().__init__()
+        self.engine, self.user = engine, user
+
+    def can(self, perm: str) -> bool:
+        return can(self.user["role"], perm)
+
+    @contextmanager
+    def scope(self):
+        """Database session; service calls inside it are checked against the signed-in user's role."""
+        from .. import authz
+        with authz.acting(self.user.get("role"), self.user.get("username", "")), session_scope(self.engine) as s:
+            yield s
+
+    @property
+    def username(self) -> str:
+        return self.user["username"]
+
+    def notify(self, msg: str, kind: str = "info", title: str = "", action=None, keep: bool = True):
+        """Sends a notification: card at the bottom right + notification history. action = ("Button", function)."""
+        from .notify import Notice
+        (_log.info if kind in ("success", "info") else _log.warning)(
+            "%s | %s | %s", {"success": "BİLGİ", "info": "BİLGİ", "warning": "UYARI", "error": "HATA"}.get(kind, "BİLGİ"),
+            self.user.get("username", "-"), msg)
+        self.toast.emit(msg, kind)
+        self.notified.emit(Notice(msg, kind, title, action, keep))
+
+    def ok(self, msg: str, title: str = "", action=None, keep: bool = True):
+        self.notify(msg, "success", title, action, keep)
+
+    def fail(self, msg: str, title: str = "", action=None):
+        self.notify(msg, "error", title, action)
+
+    def warn(self, msg: str, title: str = "", action=None):
+        self.notify(msg, "warning", title, action)
+
+    def info(self, msg: str, title: str = "", action=None):
+        self.notify(msg, "info", title, action)
+
+    def save_file(self, write, ok_msg: str) -> bool:
+        """Runs an operation that writes a file; gives a clear message if the file is open / locked or cannot be written."""
+        from PyQt6.QtWidgets import QApplication
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            write()
+        except PermissionError:
+            self.fail("Dosya kaydedilemedi. Dosya Excel'de açıksa kapatın veya yazma izniniz olan başka bir klasör seçin.")
+            return False
+        except OSError as e:
+            self.fail(f"Dosya kaydedilemedi: {e.strerror or e}")
+            return False
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.ok(ok_msg)
+        return True
+
+
+class Page(QWidget):
+    """Title + action buttons + content area. Refreshes automatically when data changes while visible."""
+    title = "Sayfa"
+    subtitle = ""
+
+    def __init__(self, ctx: Context):
+        super().__init__()
+        self.setObjectName("page")
+        self.ctx = ctx
+        self._dirty = True
+        root = QVBoxLayout(self)
+        root.setContentsMargins(28, 22, 28, 22)
+        root.setSpacing(16)
+        head = QHBoxLayout()
+        box = QVBoxLayout()
+        box.setSpacing(2)
+        self.h1 = label(self.title, h1=True)
+        self.h_sub = label(self.subtitle, muted=True, wrap=True)   # wraps on small screens: the buttons keep their text
+        box.addWidget(self.h1)
+        box.addWidget(self.h_sub)
+        head.addLayout(box, 1)
+        from ..help import HELP
+        self.help_btn = None
+        if type(self).__name__ in HELP:                 # page help
+            from .widgets import button
+            hb = button("", "info", variant="ghost", tip="Bu sayfa nasıl kullanılır?")
+            hb.clicked.connect(self.show_help)
+            head.addWidget(hb)
+            self.help_btn = hb
+        self.actions = QHBoxLayout()
+        self.actions.setSpacing(8)
+        head.addLayout(self.actions)
+        root.addLayout(head)
+        self.body = QVBoxLayout()
+        self.body.setSpacing(14)
+        root.addLayout(self.body, 1)
+        ctx.data_changed.connect(self._on_change)
+        T.changed.connect(self._on_change)      # theme changed: items coloured from code are redrawn with the new colours
+
+    def _on_change(self):
+        self._dirty = True
+        if self.isVisible():
+            self.refresh()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if self._dirty:
+            self.refresh()
+
+    def refresh(self):
+        self._dirty = False
+
+    def embed(self):
+        """Shown inside another page (a tab / section): no own title, subtitle or help; no outer margins. Its action
+        buttons (if any) stay."""
+        for w in (self.h1, self.h_sub, self.help_btn):
+            if w is not None:
+                w.hide()
+        self.layout().setContentsMargins(0, 0, 0, 0)
+
+    def show_help(self):
+        show_page_help(self)
+
+    def open_with(self, **kw):
+        """Navigation parameters from another page: search → the page's search box."""
+        box = getattr(self, "search", None)
+        if "search" in kw and box is not None and hasattr(box, "setText"):
+            box.setText(kw["search"] or "")
+            self._dirty = True
+
+
+def show_page_help(page):
+    """Page help (the ⓘ button): what the page is for and how to use it, in the app's theme, sized to its text, with
+    a button that opens the full user guide."""
+    from PyQt6.QtWidgets import QDialog, QTextBrowser
+    from ..help import page_html
+    from ..i18n import t
+    from .widgets import button
+    c = T.c
+    css = (f"h2 {{ color:{c['text']}; font-size:17px; margin:0 0 6px 0; }}"
+           f"h4 {{ color:{c['primary']}; font-size:13px; margin:14px 0 2px 0; }}"
+           f"p {{ color:{c['text']}; font-size:13px; margin:0; line-height:145%; }}")
+    dlg = QDialog(page)
+    dlg.setWindowTitle(f"{t('Yardım')} — {t(page.title)}")
+    lay = QVBoxLayout(dlg)
+    lay.setContentsMargins(18, 16, 18, 14)
+    lay.setSpacing(12)
+    tb = QTextBrowser()
+    tb.setFrameShape(QTextBrowser.Shape.NoFrame)
+    tb.setStyleSheet(f"QTextBrowser {{ background:{c['surface']}; color:{c['text']}; border:1px solid {c['border']};"
+                     " border-radius:8px; padding:12px; }")
+    tb.document().setDefaultStyleSheet(css)
+    tb.setHtml(page_html(type(page).__name__) or "")
+    width = 600
+    tb.document().setTextWidth(width - 36 - 26)
+    tb.setFixedHeight(int(min(640, max(120, tb.document().size().height() + 30))))   # as tall as the text (scrolls if long)
+    lay.addWidget(tb)
+    row = QHBoxLayout()
+    win = page.window()
+    if hasattr(win, "show_manual"):
+        g = button("Kullanım kılavuzunu aç", "list")
+        g.clicked.connect(lambda: (dlg.accept(), win.show_manual()))
+        row.addWidget(g)
+    row.addStretch(1)
+    ok = button("Kapat", variant="primary")
+    ok.clicked.connect(dlg.accept)
+    row.addWidget(ok)
+    lay.addLayout(row)
+    dlg.setFixedWidth(width)
+    dlg.page_help_browser = tb                              # for tests
+    dlg.exec()
+
+
+PAPER = "QTextBrowser { background:#FFFFFF; color:#1A1F2C; border:1px solid #D0D5DD; border-radius:8px; padding:8px; }"
+
+
+def show_guide(parent, title: str, md_path, run: bool = True):
+    """Illustrated guide window (wms/ui/guide_view.py): section menu + search on the left, content in the app's theme.
+    If a single-file HTML (docs/*.html) is next to it, an 'Open in browser' button appears. run=False: returns
+    without opening (tests)."""
+    from pathlib import Path
+    from .guide_view import GuideDialog
+    html = Path(md_path).with_suffix(".html")
+    dlg = GuideDialog(parent, title, md_path, html if html.exists() else None)
+    if run:
+        dlg.setWindowState(dlg.windowState() | Qt.WindowState.WindowMaximized)   # full screen: screenshots at full size
+        dlg.exec()
+    return dlg
+
+
+def show_html(parent, title: str, html: str, export: bool = False):
+    """Help / guide window. export: 'Save as HTML' button."""
+    from PyQt6.QtWidgets import QDialog, QTextBrowser
+    from .widgets import button
+    dlg = QDialog(parent)
+    dlg.setWindowTitle(title)
+    dlg.resize(760, 640)
+    lay = QVBoxLayout(dlg)
+    tb = QTextBrowser()
+    tb.setStyleSheet(PAPER)                      # readable in the dark theme too (the guide HTML uses dark text)
+    tb.setOpenExternalLinks(True)
+    tb.setHtml(html)
+    lay.addWidget(tb, 1)
+    row = QHBoxLayout()
+    row.addStretch(1)
+    if export:
+        def save():
+            from PyQt6.QtWidgets import QFileDialog
+            path, _ = QFileDialog.getSaveFileName(dlg, "Kılavuzu kaydet", "Kullanim_Kilavuzu.html", "HTML (*.html)")
+            if path:
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(html)
+        sv = button("HTML olarak kaydet…", "upload")
+        sv.clicked.connect(save)
+        row.addWidget(sv)
+    c = button("Kapat", variant="primary")
+    c.clicked.connect(dlg.accept)
+    row.addWidget(c)
+    lay.addLayout(row)
+    dlg.exec()
+
+
+# ---------------- tables ----------------
+@dataclass
+class Cell:
+    text: str = ""
+    tone: str | None = None      # success|warning|danger|primary|muted
+    num: float | None = None     # sorting + right alignment
+    bold: bool = False
+    align: str | None = None     # left|right|center
+
+
+class _Item(QTableWidgetItem):
+    def __lt__(self, other):
+        a, b = self.data(Qt.ItemDataRole.UserRole), other.data(Qt.ItemDataRole.UserRole)
+        if a is not None and b is not None:
+            return a < b
+        return self.text().lower() < other.text().lower()
+
+
+KEY_ROLE = Qt.ItemDataRole.UserRole + 1
+MAX_AUTO_COL = 240          # upper limit for columns sized to their content
+MIN_STRETCH_COL = 180       # the main (stretching) columns keep at least this much space
+
+
+class _Table(QTableWidget):
+    """Table that redistributes its columns when the width changes. Shows an explanatory message when empty; context menu:
+    copy row / table (pastes into Excel), export to Excel, fit columns. Ctrl+C copies the row."""
+    empty_text = "Kayıt yok"
+
+    def __init__(self, *a):
+        super().__init__(*a)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._menu)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        _fit_columns(self)
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if self.rowCount() == 0 and self.empty_text:
+            from ..i18n import t
+            from PyQt6.QtGui import QPainter
+            p = QPainter(self.viewport())
+            p.setPen(qcolor(T.c["faint"]))
+            from .theme import scale_font
+            p.setFont(scale_font(p.font(), 1.05))
+            p.drawText(self.viewport().rect().adjusted(16, 16, -16, -16),
+                       Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, t(self.empty_text))
+            p.end()
+
+    # ---- copy / export ----
+    def headers(self) -> list[str]:
+        return [self.horizontalHeaderItem(c).text() if self.horizontalHeaderItem(c) else ""
+                for c in range(self.columnCount()) if not self.isColumnHidden(c)]
+
+    def row_values(self, r: int) -> list[str]:
+        return [(self.item(r, c).text() if self.item(r, c) else "") for c in range(self.columnCount())
+                if not self.isColumnHidden(c)]
+
+    def as_tsv(self, rows: list[int] | None = None) -> str:
+        rows = range(self.rowCount()) if rows is None else rows
+        lines = ["\t".join(self.headers())] + ["\t".join(self.row_values(r)) for r in rows]
+        return "\n".join(lines)
+
+    def _copy(self, rows: list[int] | None):
+        from PyQt6.QtWidgets import QApplication
+        QApplication.clipboard().setText(self.as_tsv(rows))
+
+    def keyPressEvent(self, e):
+        from PyQt6.QtGui import QKeySequence
+        if e.matches(QKeySequence.StandardKey.Copy):
+            sel = sorted({i.row() for i in self.selectedIndexes()})
+            if sel:
+                return self._copy(sel)
+        super().keyPressEvent(e)
+
+    def _menu(self, pos):
+        from PyQt6.QtWidgets import QMenu
+        m = QMenu(self)
+        r = self.rowAt(pos.y())
+        if r >= 0:
+            m.addAction("Satırı kopyala", lambda: self._copy([r]))
+        m.addAction(f"Tabloyu kopyala ({self.rowCount()} satır)", lambda: self._copy(None)).setEnabled(self.rowCount() > 0)
+        m.addAction("Excel'e aktar…", self.export_excel).setEnabled(self.rowCount() > 0)
+        m.addSeparator()
+        m.addAction("Sütunları sığdır", lambda: _fit_columns(self))
+        m.exec(self.viewport().mapToGlobal(pos))
+
+    def export_excel(self, path: str | None = None) -> str | None:
+        if path is None:
+            from datetime import datetime
+            from PyQt6.QtWidgets import QFileDialog
+            path, _ = QFileDialog.getSaveFileName(self, "Excel'e aktar", f"tablo_{datetime.now():%Y%m%d_%H%M}.xlsx",
+                                                  "Excel (*.xlsx)")
+            if not path:
+                return None
+        from ..services.importer import _write
+        rows = []
+        for r in range(self.rowCount()):
+            vals = []
+            for c in range(self.columnCount()):
+                if self.isColumnHidden(c):
+                    continue
+                it = self.item(r, c)
+                num = it.data(Qt.ItemDataRole.UserRole) if it else None
+                vals.append(num if isinstance(num, (int, float)) and not isinstance(num, bool) and
+                            it.textAlignment() & Qt.AlignmentFlag.AlignRight else (it.text() if it else ""))
+            rows.append(vals)
+        _write(path, "Tablo", self.headers(), rows)
+        _log.info("TABLE EXCEL | %s rows → %s", len(rows), path)
+        return path
+
+
+def make_table(headers: list[str], stretch: int | list[int] | None = None, widths: dict[int, int] | None = None,
+               min_height: int = 0, sort: tuple[int, Qt.SortOrder] = (0, Qt.SortOrder.AscendingOrder),
+               keep: list[int] | None = None) -> QTableWidget:
+    """stretch: main column(s) sharing the remaining width. The others open at content width (at most MAX_AUTO_COL);
+    the user can widen them by hand. keep: columns never shortened even when space is tight (date, operation type,
+    code etc.). sort: default sorting (column, direction)."""
+    t = _Table(0, len(headers))
+    t.setHorizontalHeaderLabels(headers)
+    t.setMouseTracking(True)                       # highlight the row under the mouse (theme: item:hover)
+    t.verticalHeader().setVisible(False)
+    t.verticalHeader().setDefaultSectionSize(42)
+    t.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+    t.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+    t.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+    t.setAlternatingRowColors(False)
+    t.setShowGrid(False)
+    t.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    t.setSortingEnabled(True)
+    t.setWordWrap(False)
+    t.horizontalHeader().setHighlightSections(False)
+    t.horizontalHeader().setSortIndicatorShown(True)
+    hdr = t.horizontalHeader()
+    stretches = [stretch] if isinstance(stretch, int) else (stretch or [])
+    for i in range(len(headers)):
+        hdr.setSectionResizeMode(i, QHeaderView.ResizeMode.Stretch if i in stretches else QHeaderView.ResizeMode.Interactive)
+    for i, w in (widths or {}).items():
+        hdr.setSectionResizeMode(i, QHeaderView.ResizeMode.Fixed)
+        t.setColumnWidth(i, w)
+    hdr.setMinimumSectionSize(56)
+    t.setProperty("auto_cols", [i for i in range(len(headers)) if i not in stretches and i not in (widths or {})])
+    t.setProperty("stretch_cols", stretches)
+    t.setProperty("keep_cols", keep or [])
+    t.setProperty("fixed_total", sum((widths or {}).values()))
+    t.sortByColumn(*sort)
+    _fit_columns(t)
+    if min_height:
+        t.setMinimumHeight(min_height)
+    return t
+
+
+ID_HEADERS = ("Stok kodu", "Parti", "Parti kodu", "Adres", "Nereden", "Nereye")
+
+
+def _id_headers() -> set[str]:
+    from .. import i18n
+    return {h for x in ID_HEADERS for h in (x, i18n.t(x))}
+
+
+def _fit_columns(t: QTableWidget):
+    """Size automatic columns to their content (at most MAX_AUTO_COL). If the total does not fit the table, shrink the
+    automatic columns proportionally so the main columns keep MIN_STRETCH_COL (never below the header width)."""
+    auto = t.property("auto_cols") or []
+    if not auto:
+        return
+    hdr = t.horizontalHeader()
+    keep = set(t.property("keep_cols") or [])
+    ids = _id_headers()                         # codes are useless when cut: never shrink them (every table)
+    keep |= {c for c in auto if (it := t.horizontalHeaderItem(c)) is not None and it.text() in ids}
+    want, floor = {}, {}
+    for c in auto:
+        if t.isColumnHidden(c):
+            continue
+        head = hdr.sectionSizeHint(c)
+        want[c] = min(max(t.sizeHintForColumn(c), head), MAX_AUTO_COL)
+        floor[c] = want[c] if c in keep else min(want[c], max(head, 64))
+    stretch = t.property("stretch_cols") or []
+    avail = t.viewport().width() - (t.property("fixed_total") or 0)
+    budget = avail - MIN_STRETCH_COL * len(stretch)
+    total = sum(want.values())
+    if avail > 0 and total > budget:
+        slack = sum(want[c] - floor[c] for c in want)
+        k = min(1.0, (total - budget) / slack) if slack else 0
+        want = {c: int(want[c] - (want[c] - floor[c]) * k) for c in want}
+    for c, w in want.items():
+        t.setColumnWidth(c, w)
+    # If even shrinking is not enough, the main column is not squashed: fixed at a readable width, the table scrolls horizontally.
+    squeeze = avail > 0 and sum(want.values()) + MIN_STRETCH_COL * len(stretch) > avail
+    for c in stretch:
+        if squeeze:
+            hdr.setSectionResizeMode(c, QHeaderView.ResizeMode.Interactive)
+            t.setColumnWidth(c, max(MIN_STRETCH_COL, min(t.sizeHintForColumn(c), 320)))
+        elif hdr.sectionResizeMode(c) != QHeaderView.ResizeMode.Stretch:
+            hdr.setSectionResizeMode(c, QHeaderView.ResizeMode.Stretch)
+
+
+_ALIGN = {k: v | Qt.AlignmentFlag.AlignVCenter for k, v in (("left", Qt.AlignmentFlag.AlignLeft),
+                                                          ("right", Qt.AlignmentFlag.AlignRight),
+                                                          ("center", Qt.AlignmentFlag.AlignHCenter))}
+
+
+def set_rows(t: QTableWidget, rows: list[list], keys: list | None = None, *, preserve_selection: bool = False):
+    """rows: every cell is str | int | float | Cell. keys: value returned for each row on selection."""
+    remembered = selected_key(t) if preserve_selection else None
+    if preserve_selection:
+        t.clearSelection()
+    was_sorting = t.isSortingEnabled()
+    t.setSortingEnabled(False)
+    t.setUpdatesEnabled(False)                 # one repaint at the end, not one per cell (large lists)
+    t.setRowCount(len(rows))
+    brushes: dict[str, QBrush] = {}            # per call: the theme may have changed since the last fill
+    bold = None
+    user_role = Qt.ItemDataRole.UserRole
+    try:
+        for r, row in enumerate(rows):
+            for c, v in enumerate(row):
+                if isinstance(v, Cell):
+                    cell = v
+                elif isinstance(v, (int, float)) and not isinstance(v, bool):
+                    cell = Cell(text=units.fmt(v), num=v)
+                else:
+                    cell = Cell(text=str(v))
+                it = _Item(cell.text)
+                if cell.num is not None:
+                    it.setData(user_role, cell.num)
+                it.setTextAlignment(_ALIGN[cell.align or ("right" if cell.num is not None else "left")])
+                if cell.tone:
+                    br = brushes.get(cell.tone)
+                    if br is None:
+                        br = brushes[cell.tone] = QBrush(qcolor(T.tone(cell.tone)[0]))
+                    it.setForeground(br)
+                if cell.bold or cell.tone:
+                    if bold is None:
+                        bold = it.font()
+                        bold.setBold(True)
+                    it.setFont(bold)
+                if c == 0 and keys is not None:
+                    it.setData(KEY_ROLE, keys[r])
+                if len(cell.text) > 24:          # if the column stays narrow, show the full text in the tooltip
+                    it.setToolTip(cell.text)
+                t.setItem(r, c, it)
+    finally:
+        t.setSortingEnabled(was_sorting)
+        t.setUpdatesEnabled(True)
+    _fit_columns(t)
+    if remembered is not None:
+        for row in range(t.rowCount()):
+            if key_at(t, row) == remembered:
+                t.selectRow(row)
+                break
+
+
+def selected_key(t: QTableWidget):
+    rows = t.selectionModel().selectedRows()
+    if not rows:
+        return None
+    it = t.item(rows[0].row(), 0)
+    return it.data(KEY_ROLE) if it else None
+
+
+def key_at(t: QTableWidget, row: int):
+    it = t.item(row, 0)
+    return it.data(KEY_ROLE) if it else None
+
+
+def empty_hint(parent_layout: QVBoxLayout, text: str) -> QLabel:
+    lb = label(text, muted=True)
+    lb.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    parent_layout.addWidget(lb)
+    return lb

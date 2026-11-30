@@ -1,0 +1,8 @@
+# Runtime dependencies (enough to run the application)
+# Install:  python -m pip install -r requirements.txt
+# Python 3.11 – 3.13, Windows 10/11 64-bit (also runs on Linux/macOS; direct ZPL printing is Windows only)
+PyQt6>=6.6,<7          # UI, printing (QtPrintSupport); SVG icons via Qt's image plug-in (no QtSvg binding needed)
+SQLAlchemy>=2.0,<3     # database (SQLite, WAL)
+openpyxl>=3.1,<4       # Excel import / export, report packs
+qrcode>=7.4            # QR code matrix (labels)
+Pillow>=10.0           # legacy PNG label output (services/labels.py)

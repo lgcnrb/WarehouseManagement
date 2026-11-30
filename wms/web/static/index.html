@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- Copyright (c) 2026 Selim Birincioğlu. MIT License. -->
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#005FB8">
+<title>Depo Yönetimi</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a id="skip-nav" class="skip-link" href="#app">İçeriğe geç</a>
+<div class="shell">
+  <aside id="side" class="side" hidden>
+    <button id="menu-close" class="ibtn" type="button" aria-label="Menüyü kapat"></button>
+    <div class="brand"><img class="logo" src="icon.svg" alt=""><div><b id="brand">Depo Yönetimi</b><small id="company"></small></div></div>
+    <nav id="nav" aria-label="Menü"></nav>
+    <button id="collapse" class="collapse" type="button"></button>
+    <div class="chip"><span id="avatar" class="avatar"></span><div class="who"><b id="who-name"></b><small id="who-role"></small></div>
+      <button id="who-more" class="ibtn more" type="button" aria-label="Menü">⋯</button></div>
+  </aside>
+  <div class="main">
+    <header id="top" class="top" hidden>
+      <button id="menu" class="ibtn" type="button" aria-label="Menü" aria-controls="side" aria-expanded="false">☰</button>
+      <div class="crumb"><span id="crumb-group" class="g"></span><span id="crumb-sep" class="g">›</span><b id="title"></b></div>
+      <button id="search-open" class="ibtn" type="button" aria-controls="gsearch"></button>
+      <div class="gsearch"><input id="gsearch" type="search" autocomplete="off"><kbd>Ctrl+K</kbd><div id="gres" class="gres" hidden></div></div>
+      <span id="today" class="today"></span>
+      <button id="bell" class="ibtn" type="button"></button>
+      <button id="theme" class="ibtn" type="button"></button>
+    </header>
+    <div id="alerts" class="alerts"></div>
+    <main id="app" class="page" tabindex="-1"></main>
+  </div>
+</div>
+<div id="scrim" class="scrim" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="meta.js"></script>
+<script src="app.js"></script>
+<script src="pages.js"></script>
+<script src="labels.js"></script>
+<script src="settings.js"></script>
+<script src="statistics.js"></script>
+<script src="boot.js"></script>
+</body>
+</html>
