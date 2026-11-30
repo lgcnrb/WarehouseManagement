@@ -983,6 +983,37 @@ def test_selftest_passes(tmp_path):
     assert "SONUÇ: BAŞARILI" in rep.read_text(encoding="utf-8")
 
 
+def test_selftest_result_does_not_depend_on_the_output(tmp_path, monkeypatch):
+    """The setup and the build read the exit code: output that cannot show Turkish letters, or is closed, must not turn
+    a good result into an error, and a failed check must still be one."""
+    import io
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from wms import selftest
+    root = Path(__file__).resolve().parents[1]
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", PYTHONUTF8="0", PYTHONIOENCODING="cp1252")
+    rep = tmp_path / "st.txt"
+    for args in (["--selftest", "--report", str(rep)], ["--help"]):
+        out = subprocess.run([sys.executable, str(root / "run.py"), *args], cwd=root, env=env, capture_output=True, timeout=300)
+        assert out.returncode == 0 and b"UnicodeEncodeError" not in out.stderr, out.stderr[-600:]
+        assert out.stdout.strip()
+    assert "SONUÇ: BAŞARILI" in rep.read_text(encoding="utf-8")              # the report keeps the letters
+
+    strict = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")                # the check called without run.py
+    closed = io.StringIO()
+    closed.close()
+    for stream in (strict, closed, None):
+        monkeypatch.setattr(sys, "stdout", stream)
+        assert selftest.run(str(rep)) == 0
+    from wms.services import zpl
+    monkeypatch.setattr(zpl, "render", lambda *a, **k: 1 / 0)
+    monkeypatch.setattr(sys, "stdout", strict)
+    assert selftest.run(str(rep)) == 1 and "SONUÇ: BAŞARISIZ" in rep.read_text(encoding="utf-8")
+
+
 def test_transfer_target_list_excludes_source(tmp_path):
     """No second putaway to the same location: the source location is not in the target list, the list refreshes when the
     source changes; typing the same location by hand disables saving."""

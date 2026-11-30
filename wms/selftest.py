@@ -151,6 +151,9 @@ def run(report: str | None = None) -> int:
         out.write_text(text, encoding="utf-8")
     except OSError:
         pass
-    if sys.stdout is not None:
-        print(text)
+    try:
+        if sys.stdout is not None:
+            print(text, flush=True)
+    except (OSError, ValueError):                        # closed output or a letter it cannot write: the report file
+        pass                                             # has the text, the result must not change
     return 0 if ok else 1

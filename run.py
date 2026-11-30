@@ -21,6 +21,11 @@ import wms_loader
 wms_loader.install()          # packaged app: encrypted code archive (does nothing in development)
 
 if __name__ == "__main__":
+    # Output sent to a file or another program may use a code page without the Turkish letters (cp1252): a letter it
+    # cannot write becomes "?" instead of stopping the program. A windowed app has no streams at all (None).
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     ap = argparse.ArgumentParser(description="Depo Yönetimi")
     ap.add_argument("--db", help="örn. sqlite:///warehouse.db (varsayılan: ~/.wms/warehouse.db)")
     ap.add_argument("--demo", action="store_true", help="veritabanı boşsa demo verisi yükle")
