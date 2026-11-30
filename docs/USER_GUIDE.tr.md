@@ -11,7 +11,7 @@
 
 **Herkes için**
 
-0. [Bu sürümde yeni (1.8.5)](#bu-sürümde-yeni-185)
+0. [Bu sürümde yeni (1.8.6)](#bu-sürümde-yeni-186)
 1. [Hızlı başlangıç](#1-hızlı-başlangıç)
    - [Ne nerede? (menü haritası)](#ne-nerede-menü-haritası)
    - [Adım adım: adres, kategori, ürün, makine](#adım-adım-adres-kategori-ürün-makine)
@@ -51,7 +51,12 @@
 
 ---
 
-## Bu sürümde yeni (1.8.5)
+## Bu sürümde yeni (1.8.6)
+
+- **Ürün etiketi yeniden kart düzeninde:** stok kodu, QR, ürün adı, marka ve model, miktar ve barkod (şablona göre).
+  Adres ve ekipman etiketleri değişmedi. İçeriği her etiket türü için yine siz seçersiniz.
+
+**1.8.5 ile gelenler**
 
 - **Kolay ürün girişi:** yalnız ad ve kategori zorunludur; stok kodunu sistem verir. *Benzer üründen doldur…*, *Kaydet
   ve yeni* ve *Kategoriye yeni özellik…* ile daha az yazarsınız.

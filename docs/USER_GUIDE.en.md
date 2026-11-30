@@ -13,7 +13,7 @@
 
 **For everyone**
 
-0. [New in this version (1.8.5)](#new-in-this-version-185)
+0. [New in this version (1.8.6)](#new-in-this-version-186)
 1. [Quick start](#1-quick-start)
    - [Where is what? (menu map)](#where-is-what-menu-map)
    - [Step by step: locations, categories, products, machines](#step-by-step-locations-categories-products-machines)
@@ -53,7 +53,13 @@
 
 ---
 
-## New in this version (1.8.5)
+## New in this version (1.8.6)
+
+- **The product label has the card layout again:** stock code, QR code, product name, brand and model, quantity and
+  barcode (depends on the template). Location and equipment labels are unchanged. You still choose the content of each
+  kind of label.
+
+**New in 1.8.5**
 
 - **Easier product form:** only the name and category are required; the system gives the stock code. *Fill in from a
   similar product…*, *Save and new* and *New property for the category…* save typing.
