@@ -234,11 +234,11 @@ class EquipmentPage(Page):
         self.search.changed.connect(self.refresh)
         top.addWidget(self.search, 1)
         self.who = QComboBox()                          # person / place filter of the two views
-        self.who.setMinimumWidth(190)
+        self.who.setMinimumWidth(130)
         self.who.currentIndexChanged.connect(lambda *_: self._fill() if not self._filling else None)
         top.addWidget(self.who)
         self.f_type = QComboBox()
-        self.f_type.setMinimumWidth(150)
+        self.f_type.setMinimumWidth(120)
         self.f_type.currentIndexChanged.connect(lambda *_: self._fill() if not self._filling else None)
         top.addWidget(self.f_type)
         self.scrap = QCheckBox("Hurdalar")

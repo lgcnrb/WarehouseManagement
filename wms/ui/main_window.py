@@ -391,11 +391,13 @@ class MainWindow(QMainWindow):
         lay.addStretch(1)
         from .global_search import GlobalSearch
         self.search = GlobalSearch(self.ctx, [n for n in NAV if n[0] in self.nav_buttons], self)
-        self.search.setFixedWidth(420)
+        self.search.setMinimumWidth(200)             # gives way in a small window: it lay over the date
+        self.search.setMaximumWidth(420)
+        self.search.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.search.setMinimumHeight(38)
         self.search.addAction(icons.icon("search", T.c["faint"], 16), QLineEdit.ActionPosition.LeadingPosition)
         self.search.chosen.connect(self.go)
-        lay.addWidget(self.search)
+        lay.addWidget(self.search, 100)
         lay.addStretch(1)
         lay.addWidget(label(today_tr(), muted=True))
         from .notify import BellButton, NotificationPanel
@@ -440,7 +442,10 @@ class MainWindow(QMainWindow):
             lb.setTextFormat(Qt.TextFormat.RichText)
             lb.setStyleSheet("background:transparent;")
             lb.setMinimumWidth(60)
-            lb.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            policy = QSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            policy.setHeightForWidth(True)               # a narrow window: the text goes on in a second line
+            lb.setSizePolicy(policy)
+            lb.setWordWrap(True)
             b = button(btn_text, icon, size=15)
             b.setFixedHeight(30)
             b.setStyleSheet("padding: 0px 10px;")        # do not cut off the text in the thin banner

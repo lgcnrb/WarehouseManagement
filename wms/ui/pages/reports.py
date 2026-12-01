@@ -114,9 +114,9 @@ class ReportsPage(Page):
         leftcol.addWidget(self.ccard, 2)
         row.addLayout(leftcol)
 
-        right = QVBoxLayout()
-        right.setSpacing(12)
-        row.addLayout(right, 1)
+        from ..widgets import scroll_column
+        area, right = scroll_column(12)                  # a low window scrolls here; the table keeps its rows
+        row.addWidget(area, 1)
 
         # parameters: row 1 dates, row 2 filters
         pbar = QHBoxLayout()
@@ -148,12 +148,11 @@ class ReportsPage(Page):
         self.f_part.completer().setFilterMode(Qt.MatchFlag.MatchContains)
         self.f_part.completer().setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         self.f_part.lineEdit().setPlaceholderText("Tüm parçalar (yazarak arayın)")
-        self.f_line.setMinimumWidth(130)
-        self.f_machine.setMinimumWidth(170)
-        self.f_part.setMinimumWidth(170)
-        for w in (self.f_line, self.f_machine):          # long machine names must not push the row wider
+        for w in (self.f_line, self.f_machine, self.f_part):
+            w.setMinimumWidth(96)                        # they share the row; a wide window gives them more
+        for w in (self.f_line, self.f_machine, self.f_part):          # long machine names must not push the row wider
             w.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-            w.setMinimumContentsLength(14)
+            w.setMinimumContentsLength(4)
         self.f_line.currentIndexChanged.connect(self._line_changed)
         self.f_machine.currentIndexChanged.connect(lambda _: self.run())
         self.f_part.activated.connect(lambda _: self.run())
@@ -185,7 +184,9 @@ class ReportsPage(Page):
         fbar.addWidget(self.cat)
         fbar.addWidget(self.idle)
         fbar.addStretch(1)
-        self.cat.setMinimumWidth(180)
+        self.cat.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.cat.setMinimumContentsLength(12)
+        self.cat.setMinimumWidth(110)
         right.addLayout(pbar)
         right.addLayout(fbar)
         self.ubar = QWidget()                            # usage filters (row 3, only for usage reports)
@@ -204,7 +205,8 @@ class ReportsPage(Page):
         head = QVBoxLayout()
         head.setSpacing(0)
         self.r_title = label("", h2=True)
-        self.r_sub = label("", muted=True)
+        from ..widgets import ElideLabel
+        self.r_sub = ElideLabel(weight=400, tone="muted")
         head.addWidget(self.r_title)
         head.addWidget(self.r_sub)
         right.addLayout(head)
@@ -213,7 +215,7 @@ class ReportsPage(Page):
         self.kpi_row.setSpacing(12)
         self.kpis = [KpiCard("", "trend", "primary") for _ in range(5)]
         for k in self.kpis:
-            self.kpi_row.addWidget(k, 1)
+            self.kpi_row.addWidget(k, 1, Qt.AlignmentFlag.AlignTop)
         right.addLayout(self.kpi_row)
 
         self.tcard = Card()
@@ -222,6 +224,7 @@ class ReportsPage(Page):
         self.tsearch.textChanged.connect(self._filter_table)
         self.tcard.body.addWidget(self.tsearch)
         self.table = make_table(["—"], stretch=[0])
+        self.table.setMinimumHeight(220)
         self.tcard.body.addWidget(self.table, 1)
         self.foot = label("", wrap=True)
         self.foot.setStyleSheet("font-weight:600;")

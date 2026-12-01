@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFormLayout, QGroupB
 from ...services import catalog, maintenance, nameplate
 from ...units import fmt
 from ..base import Cell, Page, key_at, make_table, selected_key, set_rows
-from ..widgets import Card, button, label, search_edit
+from ..widgets import Card, button, flow_host, label, search_edit
 
 
 class MachineDialog(QDialog):
@@ -162,12 +162,14 @@ class MachinesPage(Page):
                                  "Değişim aralığı", "Sonraki değişim", "Kaynak"], stretch=1, keep=[0, 7])
         self.parts.doubleClicked.connect(lambda *_: self.issue())
         right.body.addWidget(self.parts, 1)
-        add = QHBoxLayout()
+        add_host = flow_host(8)                      # the buttons go on below in a narrow window
+        add = add_host.layout()
         self.f_part = QComboBox()
         self.f_part.setEditable(True)
         self.f_part.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.f_part.lineEdit().setPlaceholderText("Makineye uyan parça ekle (Stok kodu / ad)…")
-        add.addWidget(self.f_part, 1)
+        self.f_part.setMinimumWidth(190)
+        add.addWidget(self.f_part)
         for text, ic, fn, ok in (("Ekle", "plus", self.add_part, edit), ("Çıkar", "trash", self.remove_part, edit),
                                  ("Değişim aralığı…", "clock", self.set_interval, edit),
                                  ("Tüketime ver", "upload", self.issue, ctx.can("operate"))):
@@ -175,7 +177,7 @@ class MachinesPage(Page):
             b.clicked.connect(fn)
             b.setEnabled(ok)
             add.addWidget(b)
-        right.body.addLayout(add)
+        right.body.addWidget(add_host)
         self.hint = label("Değişim aralığı: parçanın kaç günde bir değişmesi gerektiği (ya da periyodik olmadığı). "
                           "Son değişimden (hiç değişmediyse makineye bağlandığı günden) itibaren süre dolmak üzereyken "
                           "ve geçince bildirim gelir. Ort. aralık: geçmiş değişimlerin ortalaması.", muted=True, wrap=True)

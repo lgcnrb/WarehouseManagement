@@ -862,7 +862,11 @@ def test_role_navigation(tmp_path, username, hidden):
         w.go("web_admin")
         app.processEvents()
         page = w.pages["settings"]
-        assert w.current == "settings" and page.stack.currentWidget() is page.web_page
+        assert w.current == "settings" and page.stack.currentWidget().widget() is page.web_page
+        assert page.web_page.isVisible() and page.web_page.timer.isActive()
+        w.go("stock")
+        app.processEvents()
+        assert not page.web_page.timer.isActive()        # it does not work in the background
     if "audit_log" in w.hosted:                          # the old links open the tab inside the host page
         w.go("audit_log")
         app.processEvents()

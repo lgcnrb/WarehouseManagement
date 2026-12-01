@@ -43,7 +43,7 @@ class _AddressPage(Page):
         row.addWidget(box, 1)
         self.scan = QLineEdit()
         self.scan.setPlaceholderText("Raf veya parti barkodunu okutun")
-        self.scan.setMinimumWidth(240)
+        self.scan.setMinimumWidth(150)
         self.scan.returnPressed.connect(self.on_scan)
         row.addWidget(self.scan)
         card.body.addLayout(row)

@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (QComboBox, QFormLayout, QFrame, QHBoxLayout, QLineE
                              QMessageBox, QScrollArea, QVBoxLayout, QWidget)
 
 from ..services import catalog, picklists, spec_presets
-from .widgets import Card, button, label
+from .widgets import Card, button, keep_text, label
 
 TYPES = [("text", "Metin"), ("number", "Sayı")]
 COMMON_UNITS = ["mm", "cm", "m", "inç", "kg", "g", "l", "ml", "V", "A", "W", "kW", "Hz", "bar", "°C", "Nm", "rpm",
@@ -88,8 +88,9 @@ class CategoryEditor(QWidget):
         add.clicked.connect(self._new)
         add.setEnabled(self.can_edit)
         left.body.addWidget(add)
-        left.setFixedWidth(256)
-        root.addWidget(left)
+        left.setMinimumWidth(190)                        # gives way to the form in a narrow window
+        left.setMaximumWidth(256)
+        root.addWidget(left, 2)
 
         card = Card()
         self.title = label("", h2=True)
@@ -101,7 +102,7 @@ class CategoryEditor(QWidget):
         self.prefix = QLineEdit()
         self.prefix.setMaxLength(6)
         self.prefix.setPlaceholderText("ör. RLM (boşsa addan üretilir)")
-        self.prefix.setFixedWidth(220)
+        self.prefix.setMaximumWidth(220)
         form.addRow("Kategori adı", self.name)
         form.addRow("Kod öneki", self.prefix)
         card.body.addLayout(form)
@@ -133,7 +134,7 @@ class CategoryEditor(QWidget):
         self.scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.scroll.setStyleSheet("QScrollArea, #categoryRows { background: transparent; }")
-        self.scroll.setMinimumHeight(90)
+        self.scroll.setMinimumHeight(46)
         self.scroll.setWidget(holder)
         card.body.addWidget(self.scroll, 1)
         self.add_row_btn = button("Özellik ekle", "plus")
@@ -150,13 +151,14 @@ class CategoryEditor(QWidget):
         btns = QHBoxLayout()
         self.del_btn = button("Kategoriyi sil", "trash", variant="danger")
         self.del_btn.clicked.connect(self._delete)
+        keep_text(self.del_btn)
         btns.addWidget(self.del_btn)
         btns.addStretch(1)
         self.save_btn = button("Kaydet", "check", variant="primary")
         self.save_btn.clicked.connect(self._save)
         btns.addWidget(self.save_btn)
         card.body.addLayout(btns)
-        root.addWidget(card, 1)
+        root.addWidget(card, 3)
         for w in (self.name, self.prefix, self.save_btn, self.add_row_btn):
             w.setEnabled(self.can_edit)
 

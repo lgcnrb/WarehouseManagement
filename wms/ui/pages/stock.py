@@ -2,12 +2,12 @@
 # Depo Yönetimi (WarehouseManagement): https://github.com/lgcnrb — see LICENSE.
 # SPDX-License-Identifier: MIT
 """Stock view by location."""
-from PyQt6.QtWidgets import QFileDialog, QHBoxLayout
+from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QWidget
 
 from ...services import importer, stock
 from ...units import fmt
 from ..base import Cell, Page, key_at, make_table, selected_key, set_rows
-from ..widgets import Card, Segmented, button, label, search_edit
+from ..widgets import Card, Segmented, button, flow_host, label, search_edit
 
 
 class StockPage(Page):
@@ -19,20 +19,26 @@ class StockPage(Page):
         b = button("Excel'e aktar", "download", tip="Arama ve depo süzgecine uyan tüm stok satırlarını aktarır")
         b.clicked.connect(self.export)
         self.actions.addWidget(b)
-        bar = QHBoxLayout()
+        rest = QWidget()                             # search, total and reset stay together, below the buttons if needed
+        rest.setProperty("flowFill", True)
+        bar = QHBoxLayout(rest)
         self.wh = Segmented([("", "Tümü"), ("ANA", "Ana depo"), ("KUCUK", "Küçük depo"),
                              ("EKIPMAN", "Ekipman alanı")], "")
         self.wh.changed.connect(self.refresh)
         self.search = search_edit("Stok kodu, parti, ürün veya adres ara…")
         self.search.changed.connect(self.refresh)
+        self.search.setMinimumWidth(170)
         self.total = label("", muted=True)
-        bar.addWidget(self.wh)
+        bar.setContentsMargins(0, 0, 0, 0)
         bar.addWidget(self.search, 1)
         bar.addWidget(self.total)
         reset = button("Süzgeçleri temizle", "x", variant="ghost")
         reset.clicked.connect(self._reset_filters)
         bar.addWidget(reset)
-        self.body.addLayout(bar)
+        line = flow_host(12)
+        line.layout().addWidget(self.wh)
+        line.layout().addWidget(rest)
+        self.body.addWidget(line)
         card = Card()
         self.table = make_table(["Adres", "Tür", "Stok kodu", "Parti", "Marka", "Üretici kodu", "Ürün", "Kategori",
                                  "Miktar", "Birim"], stretch=[6], keep=[0, 2, 3, 8])   # location / code / lot are not cut off

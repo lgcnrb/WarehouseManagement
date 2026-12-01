@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (QComboBox, QHBoxLayout, QInputDialog, QLabel, QList
 from ...config import APP_ORG
 from ...services import picklists
 from ..base import MIN_STRETCH_COL, Cell, Page, make_table, selected_key, set_rows
-from ..widgets import Card, button, label, search_edit
+from ..widgets import Card, ElideLabel, button, label, search_edit
 
 # (key, title, icon, what it is + where it is used); key None = group heading: what the lists below are for
 SECTIONS = [
@@ -104,25 +104,6 @@ class _SectionNav(QListWidget):
 
 LEFT_W, RIGHT_W, GAP = 386, 200, 14      # the least width of the two tables (the left one grows with its columns)
 SEV_TEXT = {"danger": "düzeltilmeli", "warning": "tamamlanmalı", "muted": "önerilir"}
-
-
-class _OneLine(QLabel):
-    """One line; a text that does not fit ends with … (the whole text is in the tooltip). It never asks for width."""
-
-    def __init__(self):
-        super().__init__()
-        self.setStyleSheet("font-weight:700;")
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-
-    def paintEvent(self, _e):                    # noqa: N802 (Qt name)
-        from PyQt6.QtGui import QPainter
-        from ..theme import T, qcolor
-        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, self.width())
-        self.setToolTip("" if text == self.text() else self.text())
-        p = QPainter(self)
-        p.setPen(qcolor(T.c["text"]))
-        p.drawText(self.rect(), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
-        p.end()
 
 
 class _SteadyHint(QLabel):
@@ -221,7 +202,7 @@ class PickListsPage(Page):
         pbox.setContentsMargins(0, 0, 0, 0)
         pbox.setSpacing(6)
         from ...services.data_quality import HINT
-        self.p_title = _OneLine()
+        self.p_title = ElideLabel(weight=700)
         self.p_hint = _SteadyHint(list(HINT.values()))
         pbox.addWidget(self.p_title)
         pbox.addWidget(self.p_hint)

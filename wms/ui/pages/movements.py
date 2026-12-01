@@ -5,13 +5,13 @@
 from datetime import datetime, timedelta
 
 from PyQt6.QtCore import QDate, QSignalBlocker, Qt
-from PyQt6.QtWidgets import QComboBox, QDateEdit, QFileDialog, QHBoxLayout
+from PyQt6.QtWidgets import QComboBox, QDateEdit, QFileDialog, QHBoxLayout, QWidget
 
 from ...config import MOVEMENT_LABELS
 from ...services import auth, importer, reports
 from ..base import Cell, Page, key_at, make_table, selected_key, set_rows
 from ..undo import can_cancel, cancel_with_confirm
-from ..widgets import Card, button, label, search_edit
+from ..widgets import Card, button, flow_host, label, search_edit
 
 TONES = {"RECEIVE": "success", "PUTAWAY": "primary", "ISSUE": "danger", "TRANSFER_OUT": "warning", "TRANSFER_IN": "warning",
          "RETURN_OUT": "muted", "RETURN_IN": "muted", "RETURN_USE": "success", "ADJUST": "primary", "REVERSE": "danger",
@@ -35,9 +35,14 @@ class MovementsPage(Page):
             self.undo_btn.setEnabled(False)
             self.undo_btn.clicked.connect(self.reverse)
             self.actions.addWidget(self.undo_btn)
-        bar = QHBoxLayout()
+        first, second = QWidget(), QWidget()             # search and lists | dates: the dates go below in a narrow window
+        first.setProperty("flowFill", True)
+        bar, dates = QHBoxLayout(first), QHBoxLayout(second)
+        for lay in (bar, dates):
+            lay.setContentsMargins(0, 0, 0, 0)
         self.search = search_edit("Stok kodu, parti, ürün, adres, referans ara…")
         self.search.changed.connect(self.refresh)
+        self.search.setMinimumWidth(220)                 # the dates go below before the search gets too small
         self.type = QComboBox()
         self.type.addItem("Tüm işlemler", None)
         for k, v in MOVEMENT_LABELS.items():
@@ -51,6 +56,10 @@ class MovementsPage(Page):
             d.dateChanged.connect(self.refresh)
         for w in (self.type, self.user, self.since, self.until):
             w.setMinimumHeight(38)
+        for w in (self.type, self.user):                 # give way in a narrow window: the button keeps its text
+            w.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            w.setMinimumContentsLength(11)
+            w.setMinimumWidth(140)
         self.type.currentIndexChanged.connect(self.refresh)
         self.user.currentIndexChanged.connect(self.refresh)
         self.count = label("", muted=True)
@@ -58,9 +67,14 @@ class MovementsPage(Page):
         reset.clicked.connect(self._reset_filters)
         for w in (self.search,):
             bar.addWidget(w, 1)
-        for w in (self.type, self.user, label("Tarih", muted=True), self.since, label("–", muted=True), self.until, reset):
+        for w in (self.type, self.user):
             bar.addWidget(w)
-        self.body.addLayout(bar)
+        for w in (label("Tarih", muted=True), self.since, label("–", muted=True), self.until, reset):
+            dates.addWidget(w)
+        line = flow_host(8)
+        line.layout().addWidget(first)
+        line.layout().addWidget(second)
+        self.body.addWidget(line)
         self.body.addWidget(self.count)
         card = Card()
         self.table = make_table(["Zaman", "İşlem", "Stok kodu", "Parti", "Ürün", "Miktar", "Birim", "Nereden", "Nereye",

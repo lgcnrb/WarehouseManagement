@@ -104,6 +104,8 @@ class Page(QWidget):
         self.h_sub = label(self.subtitle, muted=True, wrap=True)   # wraps on small screens: the buttons keep their text
         box.addWidget(self.h1)
         box.addWidget(self.h_sub)
+        need = self.h_sub.fontMetrics().horizontalAdvance(self.h_sub.text())
+        self.h_sub.setMinimumWidth(min(240, need))      # many buttons must not squeeze it into a thin column
         head.addLayout(box, 1)
         from ..help import HELP
         self.help_btn = None
@@ -113,9 +115,10 @@ class Page(QWidget):
             hb.clicked.connect(self.show_help)
             head.addWidget(hb)
             self.help_btn = hb
-        self.actions = QHBoxLayout()
-        self.actions.setSpacing(8)
-        head.addLayout(self.actions)
+        from .widgets import flow_host
+        act_host = flow_host(8)                         # a narrow window: the buttons go on below instead of being cut
+        self.actions = act_host.layout()
+        head.addWidget(act_host)
         root.addLayout(head)
         self.body = QVBoxLayout()
         self.body.setSpacing(14)

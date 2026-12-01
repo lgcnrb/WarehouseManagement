@@ -9,7 +9,7 @@ from ...config import PERMISSION_LABELS, PERMISSIONS, ROLE_INFO, ROLES
 from ...services import auth
 from ..base import Cell, Page, make_table, selected_key, set_rows
 from ..dialogs import ResetPasswordDialog, UserDialog
-from ..widgets import Badge, Card, KpiCard, Segmented, button, label, search_edit
+from ..widgets import Badge, Card, KpiCard, Segmented, button, flow_host, label, search_edit
 
 STATUS_TONE = {"Aktif": "success", "Pasif": "muted", "Kilitli": "danger", "Parola bekliyor": "warning"}
 
@@ -67,7 +67,8 @@ class UsersPage(Page):
         self.utable.doubleClicked.connect(lambda _: self.edit(selected_key(self.utable)))
         self.utable.itemSelectionChanged.connect(self._selection_changed)
         self.ucard.body.addWidget(self.utable, 1)
-        btns = QHBoxLayout()
+        btns_host = flow_host(8)
+        btns = btns_host.layout()
         self.b_edit = button("Düzenle", "edit")
         self.b_edit.clicked.connect(lambda: self.edit(selected_key(self.utable)))
         self.b_reset = button("Parola sıfırla", "lock")
@@ -80,9 +81,8 @@ class UsersPage(Page):
         self.b_delete.clicked.connect(self.delete)
         for b in (self.b_edit, self.b_reset, self.b_unlock, self.b_toggle):
             btns.addWidget(b)
-        btns.addStretch(1)
         btns.addWidget(self.b_delete)
-        self.ucard.body.addLayout(btns)
+        self.ucard.body.addWidget(btns_host)
         self.users_box.addWidget(self.ucard, 7)
 
         self.dcard = Card("Ayrıntı")

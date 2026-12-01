@@ -23,7 +23,7 @@ from ...services import auth
 from ..base import Page
 from ..login import ChangePasswordDialog
 from ..theme import ACCENTS, THEMES, T, apply_theme
-from ..widgets import Badge, Card, Segmented, button, label
+from ..widgets import Badge, Card, Segmented, button, flow_host, label
 
 SECTIONS = [("general", "Genel", "user"), ("stock", "Stok ve denetim", "shield"), ("data", "Veri ve yedek", "database"),
             ("notify", "Bildirim ve arka plan", "bell"), ("web", "Web sunucusu", "database"), ("support", "Destek", "activity"),
@@ -56,12 +56,14 @@ class SettingsPage(Page):
                 from .web_admin import WebAdminPage
                 self.web_page = WebAdminPage(ctx)
                 self.web_page.embed()
-                self.stack.addWidget(self.web_page)
+                scroll = QScrollArea()                   # a low window scrolls instead of squeezing the boxes
+                scroll.setWidgetResizable(True)
+                scroll.setWidget(self.web_page)
+                self.stack.addWidget(scroll)
                 continue
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
-            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-            host = QWidget()
+            host = QWidget()                             # scrolls sideways too if something is wider: all can be reached
             host.setObjectName("scrollBody")
             lay = QVBoxLayout(host)
             lay.setContentsMargins(0, 0, 10, 10)
@@ -326,6 +328,7 @@ class SettingsPage(Page):
         grid = QGridLayout()
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(8)
+        firsts = []
         for r, (title, kind, text, tip) in enumerate((
                 ("Ürünler (stok değişmez)", "products", "Excel'den ürün aktar",
                  "Ürün bilgileri, kategoriler ve teknik özellikler; stok değişmez"),
@@ -341,14 +344,20 @@ class SettingsPage(Page):
                               tip="Ürünleri aynı şablonda indirir; Excel'de düzeltip yeniden aktarın")
                 full.clicked.connect(lambda: save_template(self, self.ctx, "products", True))
                 row.append(full)
-            for c, b in enumerate(row, 1):
+            firsts.append(imp)
+            line = flow_host(10)
+            for b in row:
                 b.setEnabled(ctx.can("catalog"))
-                grid.addWidget(b, r, c)
-        grid.setColumnStretch(4, 1)
+                line.layout().addWidget(b)
+            grid.addWidget(line, r, 1)
+        for b in firsts:                                 # the same width: the buttons of both rows stand below each other
+            b.setMinimumWidth(max(x.sizeHint().width() for x in firsts))
+        grid.setColumnStretch(1, 1)
         data.body.addLayout(grid)
         first = Card("Toplu yükleme", "Raflar, ürünler, resimler ve stok tek Excel'den; stok yalnız bir kez yüklenir")
         from .. import first_load
-        fr = QHBoxLayout()
+        fr_host = flow_host(8)
+        fr = fr_host.layout()
         self.load_btn = button("Excel'i yükle…", "upload", variant="primary", tip="Önce kontrol edilir; yönetici parolası gerekir")
         self.load_btn.clicked.connect(lambda: first_load.run_load(self, self.ctx))
         self.load_pics = QCheckBox("Resimlerle")
@@ -359,15 +368,15 @@ class SettingsPage(Page):
         for w in (get, self.load_pics, self.load_btn, of):
             w.setEnabled(admin)
             fr.addWidget(w)
-        fr.addStretch(1)
-        first.body.addLayout(fr)
+        first.body.addWidget(fr_host)
         self.load_lbl = label("", muted=True, wrap=True)
         first.body.addWidget(self.load_lbl)
         lay.addWidget(first)
         lay.addWidget(data)
 
         bk = Card("Yedekleme", "Her gün ilk açılışta (ve arka planda) otomatik yedek alınır, son 14 gün saklanır")
-        br = QHBoxLayout()
+        br_host = flow_host(8)
+        br = br_host.layout()
         bak = button("Şimdi yedek al…", "database")
         bak.clicked.connect(self.backup)
         bak.setEnabled(admin)
@@ -379,8 +388,7 @@ class SettingsPage(Page):
         od.clicked.connect(self.open_data_dir)
         for w in (bak, rst, od):
             br.addWidget(w)
-        br.addStretch(1)
-        bk.body.addLayout(br)
+        bk.body.addWidget(br_host)
         self.path_lbl = label(f"Veri klasörü: {DATA_DIR}", muted=True, wrap=True)
         self.path_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         bk.body.addWidget(self.path_lbl)
@@ -393,15 +401,15 @@ class SettingsPage(Page):
                                                    "resimler silinmez.")
         self.mirror_lbl = label("", wrap=True)
         mir.body.addWidget(self.mirror_lbl)
-        mr = QHBoxLayout()
+        mr_host = flow_host(8)
+        mr = mr_host.layout()
         for text, ic, fn in (("Klasör seç…", "archive", self.pick_mirror), ("Şimdi kopyala", "database", self.mirror_now),
                              ("Kapat", "x", self.clear_mirror)):
             b = button(text, ic, variant="ghost" if text == "Kapat" else "")
             b.clicked.connect(fn)
             b.setEnabled(admin)
             mr.addWidget(b)
-        mr.addStretch(1)
-        mir.body.addLayout(mr)
+        mir.body.addWidget(mr_host)
         lay.addWidget(mir)
 
     # ------------------------------------------------------------------ Notifications and background
@@ -442,14 +450,14 @@ class SettingsPage(Page):
         grid.setColumnStretch(1, 1)
         grid.setColumnStretch(3, 1)
         mail.body.addLayout(grid)
-        wk = QHBoxLayout()
+        wk_host = flow_host(8)
+        wk = wk_host.layout()
         self.w_on = QCheckBox("Haftalık Excel raporu da gönder (kullanım, eksikler, sayım farkları, son kullanma…)")
         self.w_day = QComboBox()
         self.w_day.addItems(mailer.WEEKDAYS)
         wk.addWidget(self.w_on)
         wk.addWidget(self.w_day)
-        wk.addStretch(1)
-        mail.body.addLayout(wk)
+        mail.body.addWidget(wk_host)
         self.mail_lbl = label("", muted=True, wrap=True)
         mail.body.addWidget(self.mail_lbl)
         mb = QHBoxLayout()
@@ -483,7 +491,8 @@ class SettingsPage(Page):
     def _build_support(self, ctx):
         lay = self.pages["support"]
         sup = Card("Destek", "Sorun bildirirken sistem bilgisini veya destek paketini gönderin")
-        srow = QHBoxLayout()
+        srow_host = flow_host(8)
+        srow = srow_host.layout()
         cp = button("Sistem bilgisini kopyala", "copy", tip="Sürümler, veritabanı durumu, yazıcılar — panoya")
         cp.clicked.connect(self.copy_info)
         pk = button("Destek paketi oluştur…", "archive", variant="primary",
@@ -493,8 +502,7 @@ class SettingsPage(Page):
         logs.clicked.connect(self.open_logs)
         for w in (pk, cp, logs):
             srow.addWidget(w)
-        srow.addStretch(1)
-        sup.body.addLayout(srow)
+        sup.body.addWidget(srow_host)
         sup.body.addWidget(label("Destek paketi: sistem bilgisi, işlem günlükleri, hata kayıtları ve etiket şablonları. "
                                  "Veritabanı kopyası isteğe bağlıdır; kopyada parola özetleri silinir.", muted=True,
                                  wrap=True))
@@ -541,16 +549,16 @@ class SettingsPage(Page):
         chips.addWidget(Badge("Windows paketi" if getattr(sys, "frozen", False) else "Geliştirme sürümü"))
         chips.addStretch(1)
         col.addLayout(chips)
-        ar = QHBoxLayout()
+        ar_host = flow_host(8)
+        ar = ar_host.layout()
         guide = button("Kullanım kılavuzunu aç", "list", variant="primary")
         guide.clicked.connect(self._open_about_guide)
         cp = button("Sistem bilgisini kopyala", "copy")
         cp.clicked.connect(self.copy_info)
         for w in (guide, cp):
             ar.addWidget(w)
-        ar.addStretch(1)
         col.addSpacing(6)
-        col.addLayout(ar)
+        col.addWidget(ar_host)
         h.addLayout(col, 1)
         lay.addWidget(hero)
 
@@ -563,7 +571,8 @@ class SettingsPage(Page):
         lf.addRow(label("Lisans sahibi", muted=True), self.license_owner)
         lf.addRow(label("Cihaz kodu", muted=True), self.device_value)
         lc.body.addLayout(lf)
-        lr = QHBoxLayout()
+        lr_host = flow_host(8)
+        lr = lr_host.layout()
         lk = button("Etkinleştirme kodu gir…", "lock", variant="primary")
         lk.clicked.connect(self.enter_license)
         lk.setEnabled(self.ctx.can("settings"))
@@ -571,8 +580,7 @@ class SettingsPage(Page):
         copy_device = button("Cihaz kodunu kopyala", "copy")
         copy_device.clicked.connect(self._copy_device_code)
         lr.addWidget(copy_device)
-        lr.addStretch(1)
-        lc.body.addLayout(lr)
+        lc.body.addWidget(lr_host)
         lay.addWidget(lc)
         self._show_license()
 

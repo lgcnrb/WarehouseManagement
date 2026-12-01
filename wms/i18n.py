@@ -329,6 +329,7 @@ def install(lang: str | None = None):
         _wrap(cls, "setSuffix")
         _wrap(cls, "setPrefix")
         _wrap(cls, "setSpecialValueText")
+    _wrap(W.QDateEdit, "setSpecialValueText")               # "no expiry"
     _wrap(W.QTabWidget, "setTabText", idx=(1,))
     _wrap(W.QTabWidget, "setTabToolTip", idx=(1,))
     _wrap(W.QTabWidget, "addTab", idx=(1, 2))

@@ -23,7 +23,7 @@ from ... import log as applog
 from ..label_panel import LabelPanel
 
 _log = applog.get("işlemler")
-from ..widgets import Card, Segmented, button, label, qty_spin, set_qty_unit
+from ..widgets import (Card, Segmented, button, flow_host, label, qty_spin, set_qty_unit)
 
 from .operations_defs import (AREA_OPS, AREA_SOURCE_WH, AUTO, GROUP_OF, GROUPS, INBOUND, MACHINE_OPS, OP_ALIAS, OPS, PICK_OPS, REASONS,
                               TRANSIT_SOURCE, USE_OPS, WHEN)
@@ -76,9 +76,9 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         for b in self.grp_seg.buttons.values():
             b.setProperty("group", True)
         self.grp_seg.changed.connect(self.set_group)
-        segs = QHBoxLayout()                         # group + operation buttons on one row (so the form starts at the top)
-        segs.setSpacing(18)
-        self.body.addLayout(segs)                    # attach to the page first: so buttons do not stay parentless and flash as separate windows
+        host_ = flow_host(18)                        # group + operation buttons on one row (so the form starts at the top); the
+        segs = host_.layout()                        # operation buttons go below the groups when the window is too narrow
+        self.body.addWidget(host_)                   # attach to the page first: so buttons do not stay parentless and flash as separate windows
         segs.addWidget(self.grp_seg)
         self.op_segs: dict[str, Segmented] = {}
         for g, _, ops in GROUPS:
@@ -87,7 +87,6 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
             segs.addWidget(seg)                      # place first, then show (otherwise a separate window opens briefly)
             seg.setVisible(g == GROUPS[0][0] and len(ops) > 1)
             self.op_segs[g] = seg
-        segs.addStretch(1)
 
         # cards in a scroll area: on small screens / with a long alert banner fields are not squashed, the page scrolls
         from PyQt6.QtWidgets import QScrollArea
@@ -168,10 +167,10 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         self.f_expiry.setDate(self.f_expiry.minimumDate())
         self.f_expiry.setMinimumHeight(36)
         self.f_expiry.dateChanged.connect(self._update_summary)
-        self.expiry_row = QWidget()
-        expiry_layout = QHBoxLayout(self.expiry_row)
-        expiry_layout.setContentsMargins(0, 0, 0, 0)
-        expiry_layout.addWidget(self.f_expiry, 1)
+        self.f_expiry.setProperty("flowFill", True)
+        self.expiry_row = flow_host(6)                  # the buttons go on below in a narrow window
+        expiry_layout = self.expiry_row.layout()
+        expiry_layout.addWidget(self.f_expiry)
         choose_date = button("Tarih gir", "clock")
         clear_date = button("Temizle", "x")
         choose_date.clicked.connect(lambda: self.f_expiry.setDate(
@@ -221,6 +220,7 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         pb = QHBoxLayout(prod_box)
         pb.setContentsMargins(0, 0, 0, 0)
         pb.setSpacing(8)
+        self.f_product.setMinimumWidth(180)      # its hint text must not make the form wider than the window
         pb.addWidget(self.f_product, 1)
         self.new_prod = button("Yeni ürün", "plus", tip="Sistemde olmayan ürünü tanımla; kabulden sonra etiketini bas")
         self.new_prod.clicked.connect(lambda: self.new_product())

@@ -5,10 +5,10 @@
 import math
 import re
 from datetime import date
-from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen, QValidator
-from PyQt6.QtWidgets import (QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                             QPushButton, QSizePolicy, QToolTip, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLayout, QLineEdit,
+                             QPushButton, QScrollArea, QSizePolicy, QToolTip, QVBoxLayout, QWidget)
 
 from .. import units
 from . import icons
@@ -264,7 +264,8 @@ class KpiCard(QFrame):
         self.bubble.setAlignment(Qt.AlignmentFlag.AlignCenter)
         top.addWidget(self.bubble, 0, Qt.AlignmentFlag.AlignTop)
         col.addLayout(top)
-        self.value = label("—", kpi=True)
+        self.value = FitLabel("—")
+        self.value.setProperty("kpi", True)
         self.value.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.sub = label("")
         self.sub.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -285,6 +286,8 @@ class KpiCard(QFrame):
             motion.tween(self, old or 0, new, 450, lambda v: self.value.setText(fmt_int(v)))
         else:
             self.value.setText(value)
+        self.value.setToolTip(value)
+        self.sub.setToolTip(sub)                     # a narrow card may cut them
         self.sub.setText(sub)
         self.sub.setVisible(bool(sub))               # no empty line under the value (reports: more table rows)
         self.sub_tone = sub_tone
@@ -297,14 +300,175 @@ class KpiCard(QFrame):
         self.sub.setStyleSheet(f"color:{T.tone(self.sub_tone)[0]}; font-size:12px; font-weight:500;")
 
 
+class FlowLayout(QLayout):
+    """A row that goes on in the next line when it does not fit: nothing is cut and nothing lies on top of something
+    else. With enough room it looks like one normal row."""
+
+    def __init__(self, parent=None, spacing: int = 6):
+        super().__init__(parent)
+        self._items: list = []
+        self.setContentsMargins(0, 0, 0, 0)
+        self.setSpacing(spacing)
+
+    def addItem(self, item):                         # noqa: N802 (Qt names from here on)
+        self._items.append(item)
+
+    def count(self):
+        return len(self._items)
+
+    def itemAt(self, i):                             # noqa: N802
+        return self._items[i] if 0 <= i < len(self._items) else None
+
+    def takeAt(self, i):                             # noqa: N802
+        return self._items.pop(i) if 0 <= i < len(self._items) else None
+
+    def expandingDirections(self):                   # noqa: N802
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self):                     # noqa: N802
+        return True
+
+    def heightForWidth(self, width):                 # noqa: N802
+        return self._place(QRect(0, 0, width, 0), False)
+
+    def setGeometry(self, rect):                     # noqa: N802
+        super().setGeometry(rect)
+        self._place(rect, True)
+
+    def _shown(self):
+        return [i for i in self._items if not i.isEmpty()]
+
+    def sizeHint(self):                              # noqa: N802
+        hints = [i.sizeHint() for i in self._shown()]
+        return QSize(sum(h.width() for h in hints) + self.spacing() * max(0, len(hints) - 1),
+                     max((h.height() for h in hints), default=0))
+
+    def minimumSize(self):                           # noqa: N802
+        sizes = [i.minimumSize() for i in self._shown()]
+        return QSize(max((x.width() for x in sizes), default=0), max((x.height() for x in sizes), default=0))
+
+    def _place(self, rect: QRect, move: bool) -> int:
+        lines, used = [[]], 0
+        for item in self._shown():
+            fill = item.widget() is not None and bool(item.widget().property("flowFill"))   # takes the rest of its line
+            want = item.minimumSize().width() if fill else item.sizeHint().width()
+            w = max(min(want, rect.width()), item.minimumSize().width())
+            if lines[-1] and used + self.spacing() + w > rect.width():
+                lines.append([])
+            used = w if not lines[-1] else used + self.spacing() + w
+            lines[-1].append([item, w, fill])
+        y = rect.y()
+        for n, line in enumerate(lines):
+            free = rect.width() - sum(w for _i, w, _f in line) - self.spacing() * (len(line) - 1)
+            boxes, high = [], 0
+            for item, w, fill in line:
+                if fill and free > 0:
+                    w, free = w + free, 0
+                h = item.heightForWidth(w) if item.hasHeightForWidth() else item.sizeHint().height()
+                boxes.append((item, w, h))
+                high = max(high, h)
+            x = rect.x()
+            for item, w, h in boxes if move else ():
+                item.setGeometry(QRect(QPoint(x, y + (high - h) // 2), QSize(w, h)))      # centred in its line
+                x += w + self.spacing()
+            y += high + (self.spacing() if n < len(lines) - 1 else 0)
+        return y - rect.y()
+
+
+def flow_host(spacing: int = 6) -> QWidget:
+    """A widget with a FlowLayout whose height follows its width."""
+    host = QWidget()
+    FlowLayout(host, spacing)
+    p = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+    p.setHeightForWidth(True)
+    host.setSizePolicy(p)
+    return host
+
+
+class ElideLabel(QLabel):
+    """One line; a text that does not fit ends with … and is whole in the tooltip. It never asks for width."""
+
+    def __init__(self, text: str = "", weight: int = 600, tone: str = "text"):
+        super().__init__(text)
+        self.tone = tone
+        self.setStyleSheet(f"font-weight:{weight};")
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+
+    def paintEvent(self, _e):                        # noqa: N802
+        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, self.width())
+        self.setToolTip("" if text == self.text() else self.text())
+        p = QPainter(self)
+        p.setPen(qcolor(T.c[self.tone]))
+        p.drawText(self.rect(), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
+        p.end()
+
+
+class FitLabel(QLabel):
+    """A number that is always shown whole: in a narrow card the letters get smaller (a cut amount would be misread)."""
+    MIN_PX = 9
+
+    def fit_font(self) -> QFont:
+        font = QFont(self.font())
+        px = font.pixelSize() if font.pixelSize() > 0 else QFontMetrics(font).height()
+        while px > self.MIN_PX and QFontMetrics(font).horizontalAdvance(self.text()) > self.contentsRect().width():
+            px -= 1
+            font.setPixelSize(px)
+        return font
+
+    def paintEvent(self, _e):                        # noqa: N802
+        p = QPainter(self)
+        p.setFont(self.fit_font())
+        p.setPen(qcolor(T.c["text"]))
+        p.drawText(self.contentsRect(), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.text())
+        p.end()
+
+
+class _ScrollColumn(QScrollArea):
+    """Asks for the whole width of its content, so it normally scrolls only up and down."""
+
+    def minimumSizeHint(self):                       # noqa: N802
+        size = super().minimumSizeHint()
+        if self.widget() is not None:
+            size.setWidth(self.widget().minimumSizeHint().width() + self.verticalScrollBar().sizeHint().width())
+        return size
+
+    def eventFilter(self, obj, event):               # noqa: N802
+        if obj is self.widget() and event.type() == QEvent.Type.LayoutRequest:
+            self.updateGeometry()
+        return super().eventFilter(obj, event)
+
+
+def scroll_column(spacing: int = 12) -> tuple[QScrollArea, QVBoxLayout]:
+    """A column that scrolls when the window is too low, instead of squeezing its boxes into each other."""
+    area = _ScrollColumn()
+    area.setWidgetResizable(True)
+    area.setFrameShape(QFrame.Shape.NoFrame)
+    host = QWidget()
+    host.setObjectName("scrollColumn")
+    area.setStyleSheet("QScrollArea, #scrollColumn { background: transparent; }")
+    col = QVBoxLayout(host)
+    col.setContentsMargins(0, 0, 6, 0)
+    col.setSpacing(spacing)
+    area.setWidget(host)
+    return area, col
+
+
+def keep_text(btn: QPushButton) -> QPushButton:
+    """The button is never narrower than its text; the boxes beside it give way."""
+    btn.setSizePolicy(QSizePolicy.Policy.Minimum, btn.sizePolicy().verticalPolicy())
+    return btn
+
+
 class Segmented(QWidget):
+    """Buttons of which one is chosen. They go on in the next line when the window is too narrow."""
     changed = pyqtSignal(str)
 
     def __init__(self, items: list[tuple[str, str]], current: str | None = None):
         super().__init__()
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(6)
+        lay = FlowLayout(self)
+        policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
         self.buttons: dict[str, QPushButton] = {}
         for key, text in items:
             b = QPushButton(text.replace("&", "&&"))      # so '&' is not taken as a shortcut marker and lost
@@ -315,7 +479,6 @@ class Segmented(QWidget):
             lay.addWidget(b)
             self.buttons[key] = b
             self._fit(b)
-        lay.addStretch(1)
         self.current = current or items[0][0]
         self.set_current(self.current, emit=False)
 

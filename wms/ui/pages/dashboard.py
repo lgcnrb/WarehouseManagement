@@ -13,8 +13,8 @@ from ...services import reports
 from ..base import Page
 from ..main_window import today_tr
 from ..theme import T
-from ..widgets import (Badge, Card, DonutChart, HBarChart, HeatGrid, KpiCard, Segmented, TileRow, TrendChart, button,
-                       clear_layout, label)
+from ..widgets import (Badge, Card, DonutChart, ElideLabel, HBarChart, HeatGrid, KpiCard, Segmented, TileRow,
+                       TrendChart, button, clear_layout, label)
 
 STATUS_TONE = {"KRİTİK": "danger", "UYARI": "warning", "YETERLİ": "success"}
 MOVE_TONE = {"RECEIVE": "success", "PUTAWAY": "primary", "ISSUE": "danger", "TRANSFER_OUT": "warning",
@@ -302,6 +302,8 @@ class DashboardPage(Page):
         if not self.ctx.can("ifs"):                       # IFS work is only the administrator's: not even greyed out
             tasks = tasks[2:]
         clear_layout(self.todo_row)
+        self._todo_cols = self._cols_for_width()
+        self._stretch_todo()
         shown = 0
         for n, text, tone, page, params, allowed in tasks:
             if not n or (getattr(self, "simple", False) and not allowed):    # operators: only work they can do
@@ -315,11 +317,30 @@ class DashboardPage(Page):
             b.setEnabled(allowed)
             b.clicked.connect(lambda _=False, p=page, k=params: self.ctx.navigate.emit(p, dict(k)))
             b.setToolTip(f"{n} {text}")
-            self.todo_row.addWidget(b, shown // 3, shown % 3)
+            self.todo_row.addWidget(b, shown // self._todo_cols, shown % self._todo_cols)
             shown += 1
         if not shown:
             ok = label("✓ Bekleyen iş yok — giriş alanı boş, kritik / alan bekleyen ürün yok.", muted=True)
             self.todo_row.addWidget(ok, 0, 0, 1, 3)
+        self._todo_buttons = [self.todo_row.itemAt(i).widget() for i in range(shown)]
+
+    def _cols_for_width(self) -> int:
+        return 3 if self.width() >= 1060 else 2
+
+    def _stretch_todo(self):
+        for c in range(3):
+            self.todo_row.setColumnStretch(c, 1 if c < self._todo_cols else 0)
+
+    def resizeEvent(self, e):                        # noqa: N802 (Qt name)
+        super().resizeEvent(e)
+        cols = self._cols_for_width()
+        if cols != getattr(self, "_todo_cols", cols):
+            self._todo_cols = cols
+            for b in self._todo_buttons:
+                self.todo_row.removeWidget(b)
+            for i, b in enumerate(self._todo_buttons):
+                self.todo_row.addWidget(b, i // cols, i % cols)
+            self._stretch_todo()
 
     def _fill_critical(self, crit):
         clear_layout(self.crit_list)
@@ -332,8 +353,7 @@ class DashboardPage(Page):
             top = QHBoxLayout()
             col = QVBoxLayout()
             col.setSpacing(0)
-            nm = label(c["name"])
-            nm.setStyleSheet("font-weight:600;")
+            nm = ElideLabel(c["name"])
             col.addWidget(nm)
             col.addWidget(label(f"{c['code']} · {c['wh_name']} · {fq(c['qty'])} / min {fq(c['min'])} {c['unit']}", muted=True, wrap=True))
             top.addLayout(col, 1)
@@ -356,8 +376,7 @@ class DashboardPage(Page):
             row = QHBoxLayout()
             col = QVBoxLayout()
             col.setSpacing(0)
-            nm = label(sg["name"])
-            nm.setStyleSheet("font-weight:600;")
+            nm = ElideLabel(sg["name"])
             col.addWidget(nm)
             tone_txt = f"Küçük depoda {fq(sg['current'])} / hedef {fq(sg['max'])} · Ana depoda {fq(sg['main_qty'])}"
             col.addWidget(label(tone_txt, muted=True, wrap=True))
@@ -393,8 +412,7 @@ class DashboardPage(Page):
             row = QHBoxLayout()
             col = QVBoxLayout()
             col.setSpacing(0)
-            nm = label(d["name"])
-            nm.setStyleSheet("font-weight:600;")
+            nm = ElideLabel(d["name"])
             col.addWidget(nm)
             col.addWidget(label(d["code"], muted=True, wrap=True))
             row.addLayout(col, 1)

@@ -9,7 +9,7 @@ record.
 """
 from PyQt6.QtCore import Qt, QTimer, QUrl
 from PyQt6.QtGui import QDesktopServices, QPixmap
-from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QGridLayout,
+from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
                              QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QSizePolicy, QSpinBox,
                              QVBoxLayout)
 
@@ -21,7 +21,7 @@ from .. import label_render as lr
 from ..base import Page, make_table, selected_key, set_rows
 from ..label_designer import LabelDesigner
 from ..theme import T
-from ..widgets import Card, Segmented, button, label, qty_spin, search_edit
+from ..widgets import Card, Segmented, button, flow_host, label, qty_spin, scroll_column, search_edit
 
 
 class _Preview(QLabel):
@@ -87,6 +87,7 @@ class LabelsPage(Page):
         tl.addWidget(design)
         right.body.addLayout(tl)
 
+        area, mid = scroll_column(10)                    # a low window scrolls here; the print buttons stay in view
         self.opts = QFormLayout()
         self.f_batch = QLineEdit()
         self.f_batch.setPlaceholderText("boş = partisiz")
@@ -111,12 +112,12 @@ class LabelsPage(Page):
             self.opts.addRow(lb, w)
             self.opt_rows[key] = (lb, w)
             (w.textChanged if isinstance(w, QLineEdit) else w.valueChanged).connect(self.preview)
-        right.body.addLayout(self.opts)
+        mid.addLayout(self.opts)
         self.content_title = label("", muted=True)
-        right.body.addWidget(self.content_title)
-        self.content_grid = QGridLayout()
-        self.content_grid.setVerticalSpacing(4)
-        right.body.addLayout(self.content_grid)
+        mid.addWidget(self.content_title)
+        checks = flow_host(6)                            # as many columns as fit
+        self.content_grid = checks.layout()
+        mid.addWidget(checks)
         self.content_checks: dict[str, QCheckBox] = {}
         tr_ = QHBoxLayout()
         self.f_text = QLineEdit()
@@ -127,12 +128,13 @@ class LabelsPage(Page):
         self.content_reset.clicked.connect(lambda: self._save_content(None))
         tr_.addWidget(self.f_text, 1)
         tr_.addWidget(self.content_reset)
-        right.body.addLayout(tr_)
+        mid.addLayout(tr_)
         self.pic = _Preview(self)
         self.pic.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.pic.setMinimumHeight(96)
+        self.pic.setMinimumHeight(120)
         self.pic.setStyleSheet(f"background:{T.c['grid']}; border-radius:8px;")
-        right.body.addWidget(self.pic, 1)
+        mid.addWidget(self.pic, 1)
+        right.body.addWidget(area, 1)
         self.payload_lbl = label("", muted=True, wrap=True)
         self.payload_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         right.body.addWidget(self.payload_lbl)
@@ -192,12 +194,15 @@ class LabelsPage(Page):
         clear_layout(self.content_grid)
         self.content_checks = {}
         shown = self.template.fields(kind)
-        for n, (key, text) in enumerate(lt.CONTENT[kind].items()):
+        for key, text in lt.CONTENT[kind].items():
             cb = QCheckBox(text)
             cb.setChecked(key in shown)
             cb.clicked.connect(lambda *_: self._content_changed())
-            self.content_grid.addWidget(cb, n // 3, n % 3)
+            self.content_grid.addWidget(cb)
             self.content_checks[key] = cb
+        wide = max((cb.sizeHint().width() for cb in self.content_checks.values()), default=0)
+        for cb in self.content_checks.values():          # the same width: they stand below each other
+            cb.setMinimumWidth(wide)
         self.f_text.setText(self.template.text_of(kind))
 
     def _content_changed(self):

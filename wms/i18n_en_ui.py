@@ -2300,17 +2300,17 @@ Veri klasörü: {} || Data folder: {}
 Yedek kopyası (ikinci konum) || Backup copy (second location)
 Günlük e-posta özeti || Daily email summary
 Siparişsiz kritik stok, geciken sipariş, yaklaşan değişimler, giriş alanında bekleyenler — her gün bir kez || Unordered critical stock, overdue orders, upcoming replacements, items waiting in receiving — once a day
-Etkin (ayarlanan saatten sonra gönderilir; pencere kapalıyken arka planda da) || Enabled (sent after the set time; also in the background when the window is closed)
+Etkin (ayarlanan saatten sonra gönderilir; pencere kapalıyken arka planda da) || Enabled (after the set time; also while the window is closed)
 örn. smtp.office365.com, smtp.gmail.com || e.g. smtp.office365.com, smtp.gmail.com
 Kullanıcı (genelde e-posta adresi) || User (usually the email address)
 Parola / uygulama parolası || Password / app password
 Gönderen (boşsa kullanıcı) || Sender (user if empty)
 Alıcılar, virgülle: bakim@firma.com, sef@firma.com || Recipients, comma-separated: maintenance@company.com, chief@company.com
-Haftalık Excel raporu da gönder (kullanım, eksikler, sayım farkları, son kullanma…) || Also send a weekly Excel report (usage, shortages, count differences, expiry…)
+Haftalık Excel raporu da gönder (kullanım, eksikler, sayım farkları, son kullanma…) || Also send a weekly Excel report (usage, shortages, counts, expiry…)
 Deneme gönder || Send test
 Arka planda çalışma || Running in the background
 Bu bilgisayar için · yedek, yedek kopyası, e-posta özeti, stok uyarıları ve tutarlılık nöbeti pencere kapalıyken de sürer || For this computer · backup, backup copy, email summary, stock alerts and consistency watch continue while the window is closed
-Pencere kapatılınca bildirim alanında çalışmaya devam et (oturum kapanır) || Keep running in the notification area when the window is closed (the session is signed out)
+Pencere kapatılınca bildirim alanında çalışmaya devam et (oturum kapanır) || Keep running in the notification area after closing (signs out)
 Windows açılınca arka planda başlat (giriş penceresi açılmaz) || Start in the background when Windows starts (no sign-in window)
 Sorun bildirirken sistem bilgisini veya destek paketini gönderin || When reporting a problem, send the system info or a support pack
 Sistem bilgisini kopyala || Copy system info

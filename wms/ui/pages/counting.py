@@ -392,7 +392,8 @@ class CountPage(Page):
         right.body.addLayout(dec)
         open_card = Card("Sayılmayı bekleyenler", "Gerekmiyorsa iptal edin")
         self.t_open = make_table(["No", "Raf", "Açan", "Tarih"], stretch=1, sort=(0, Qt.SortOrder.AscendingOrder),
-                                 min_height=140)
+                                 min_height=80)
+        self.t_open.setMaximumHeight(220)
         open_card.body.addWidget(self.t_open)
         cb = button("Seçili sayımı iptal et", "x")
         cb.clicked.connect(self._cancel_open)

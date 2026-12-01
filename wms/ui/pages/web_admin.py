@@ -14,7 +14,7 @@ from ...config import ROLES
 from ...services import auth, web_log
 from .. import web_control
 from ..base import Cell, Page, make_table, selected_key, set_rows
-from ..widgets import Card, KpiCard, Segmented, button, label, search_edit
+from ..widgets import Card, KpiCard, Segmented, button, flow_host, label, search_edit
 
 REFRESH_MS = 5000
 
@@ -99,7 +99,8 @@ class WebAdminPage(Page):
         lw = QWidget()
         ll = QVBoxLayout(lw)
         ll.setContentsMargins(0, 8, 0, 0)
-        f = QHBoxLayout()
+        f_host = flow_host(6)                            # the filters go on below in a narrow window
+        f = f_host.layout()
         self.range = Segmented([("1", "Bugün"), ("7", "7 gün"), ("30", "30 gün"), ("90", "90 gün")], "1")
         self.range.changed.connect(lambda *_: self.load_log())
         self.kind = Segmented([("all", "Tümü"), ("important", "Önemli"), ("logins", "Girişler"), ("errors", "Hatalar")],
@@ -114,9 +115,11 @@ class WebAdminPage(Page):
         ex.clicked.connect(lambda: self.log.export_excel())
         for w in (self.range, self.kind, self.user):
             f.addWidget(w)
-        f.addWidget(self.search, 1)
+        self.search.setMinimumWidth(180)
+        self.search.setProperty("flowFill", True)
+        f.addWidget(self.search)
         f.addWidget(ex)
-        ll.addLayout(f)
+        ll.addWidget(f_host)
         self.log = make_table(["Zaman", "Kullanıcı", "IP adresi", "Cihaz", "İşlem", "Sonuç", "Süre (ms)", "Ayrıntı"],
                               stretch=[7], keep=[0, 4], sort=(0, Qt.SortOrder.DescendingOrder))
         ll.addWidget(self.log, 1)
@@ -124,6 +127,7 @@ class WebAdminPage(Page):
                            muted=True))
         self.tabs.addTab(lw, "Erişim kaydı")
         card = Card()
+        self.tabs.setMinimumHeight(220)
         card.body.addWidget(self.tabs, 1)
         self.body.addWidget(card, 1)
 
@@ -139,7 +143,9 @@ class WebAdminPage(Page):
         self.timer.start(REFRESH_MS)
 
     def hideEvent(self, e):
-        self.timer.stop()
+        timer = self.__dict__.get("timer")       # gone if Python frees an open window (its scroll area hides the page)
+        if timer is not None:
+            timer.stop()
         super().hideEvent(e)
 
     def refresh(self, *_):
