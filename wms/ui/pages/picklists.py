@@ -4,12 +4,12 @@
 """Shared lists: brands, suppliers and technical values in one place. The product form only picks from these lists, so
 the same name is never written two ways. The Similar names tab merges the look-alikes already in the data."""
 from PyQt6.QtCore import QSettings, QSize, Qt, pyqtSignal
-from PyQt6.QtWidgets import (QComboBox, QHBoxLayout, QInputDialog, QListWidget, QListWidgetItem, QMessageBox,
-                             QStackedWidget, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QComboBox, QHBoxLayout, QInputDialog, QLabel, QListWidget, QListWidgetItem, QMessageBox,
+                             QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
 
 from ...config import APP_ORG
 from ...services import picklists
-from ..base import Cell, Page, key_at, make_table, selected_key, set_rows
+from ..base import MIN_STRETCH_COL, Cell, Page, make_table, selected_key, set_rows
 from ..widgets import Card, button, label, search_edit
 
 # (key, title, icon, what it is + where it is used); key None = group heading: what the lists below are for
@@ -55,8 +55,10 @@ class _SectionNav(QListWidget):
         super().__init__()
         from ..theme import T
         self.setObjectName("settingsNav")
-        self.setFixedWidth(270)
+        self.setFixedWidth(254)
         self.setIconSize(QSize(18, 18))
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setTextElideMode(Qt.TextElideMode.ElideRight)      # the whole title is above the list and in the tooltip
         for key, title, _icon, desc in SECTIONS:
             it = QListWidgetItem(title)
             if key is None:                                  # group heading: what the lists below are for; not selectable
@@ -98,7 +100,49 @@ class _SectionNav(QListWidget):
                 self.setCurrentRow(i)
                 self.blockSignals(False)
                 return
+
+
+LEFT_W, RIGHT_W, GAP = 386, 200, 14      # the least width of the two tables (the left one grows with its columns)
 SEV_TEXT = {"danger": "düzeltilmeli", "warning": "tamamlanmalı", "muted": "önerilir"}
+
+
+class _OneLine(QLabel):
+    """One line; a text that does not fit ends with … (the whole text is in the tooltip). It never asks for width."""
+
+    def __init__(self):
+        super().__init__()
+        self.setStyleSheet("font-weight:700;")
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+
+    def paintEvent(self, _e):                    # noqa: N802 (Qt name)
+        from PyQt6.QtGui import QPainter
+        from ..theme import T, qcolor
+        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, self.width())
+        self.setToolTip("" if text == self.text() else self.text())
+        p = QPainter(self)
+        p.setPen(qcolor(T.c["text"]))
+        p.drawText(self.rect(), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
+        p.end()
+
+
+class _SteadyHint(QLabel):
+    """As high as its longest text needs at this width, whichever text is shown: what is below never moves."""
+
+    def __init__(self, texts: list[str]):
+        super().__init__()
+        self.texts = texts
+        self.setProperty("muted", True)
+        self.setWordWrap(True)
+        self.setAlignment(Qt.AlignmentFlag.AlignTop)
+
+    def fit(self):
+        from ...i18n import t
+        box = lambda x: self.fontMetrics().boundingRect(0, 0, max(1, self.width() - 4), 1000, Qt.TextFlag.TextWordWrap, t(x))
+        self.setFixedHeight(max(box(x).height() for x in self.texts) + 4)
+
+    def resizeEvent(self, e):                    # noqa: N802 (Qt name)
+        super().resizeEvent(e)
+        self.fit()
 
 
 class PickListsPage(Page):
@@ -131,7 +175,12 @@ class PickListsPage(Page):
         outer.addLayout(right, 1)
         self.sec_title = label("", h2=True)
         self.sec_desc = label("", muted=True, wrap=True)
-        right.addWidget(self.sec_title)
+        head = QHBoxLayout()                         # the actions are here: beside the search box they overlap it
+        head.addWidget(self.sec_title)
+        head.addStretch(1)
+        for b in (self.b_new, self.b_rename, self.b_active, self.b_merge):
+            head.addWidget(b)
+        right.addLayout(head)
         right.addWidget(self.sec_desc)
         self.stack = QStackedWidget()
         right.addWidget(self.stack, 1)
@@ -146,7 +195,7 @@ class PickListsPage(Page):
         bar = QHBoxLayout()
         self.prop = QComboBox()                      # Technical values: which property / Similar names: which list
         self.prop.setMinimumHeight(38)
-        self.prop.setMinimumWidth(260)
+        self.prop.setMinimumWidth(220)
         self.prop.setMaxVisibleItems(20)
         self.prop.currentIndexChanged.connect(lambda *_: self.refresh(keep_prop=True))
         self.search = search_edit("Ara…")
@@ -155,36 +204,43 @@ class PickListsPage(Page):
         bar.addWidget(self.prop_lbl)
         bar.addWidget(self.prop)
         bar.addWidget(self.search, 1)
-        for b in (self.b_new, self.b_rename, self.b_active, self.b_merge):
-            bar.addWidget(b)
         lv.addLayout(bar)
         self.card = Card()
         self.hint = label("", muted=True, wrap=True)
         self.card.body.addWidget(self.hint)
         split = QHBoxLayout()
-        split.setSpacing(14)
-        self.table = make_table(["Ad", "Kullanan ürün", "Durum"], stretch=0)
+        split.setSpacing(GAP)
+        self.table = make_table(["Ad", "Kullanım", "Durum"], stretch=0, keep=[1, 2])      # "tamam" / "tamamlanmalı": never cut
         self.table.setSortingEnabled(False)        # rows come in their meaningful order (A→Z / checks by severity)
         self.table.doubleClicked.connect(lambda *_: self.rename())
         self.table.itemSelectionChanged.connect(self._show_products)
-        split.addWidget(self.table, 5)
+        split.addWidget(self.table, 1)
         # right: the products of the selected value / check — double click opens the product form
-        pbox = QVBoxLayout()
+        side = QWidget()
+        pbox = QVBoxLayout(side)
+        pbox.setContentsMargins(0, 0, 0, 0)
         pbox.setSpacing(6)
-        self.p_title = label("Kullanan ürünler", h2=False)
-        self.p_title.setStyleSheet("font-weight:700;")
+        from ...services.data_quality import HINT
+        self.p_title = _OneLine()
+        self.p_hint = _SteadyHint(list(HINT.values()))
         pbox.addWidget(self.p_title)
-        self.ptable = make_table(["Stok kodu", "Marka", "Üretici kodu", "Ürün"], stretch=3, keep=[0])
+        pbox.addWidget(self.p_hint)
+        self.ptable = make_table(["Stok kodu", "Ürün", "Marka", "Üretici kodu"], stretch=1, keep=[0])
         self.ptable.doubleClicked.connect(self._edit_product)
-        self.ptable.setToolTip("Çift tıklayın: ürün formu açılır, eksiği tamamlayın")
         self.ptable.empty_text = "Soldan bir satır seçin"
         pbox.addWidget(self.ptable, 1)
-        split.addLayout(pbox, 6)
+        split.addWidget(side, 1)
+        for w in (self.table, side):                 # the width never depends on the text: no jumping between rows
+            w.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
+            w.setMinimumWidth(LEFT_W if w is self.table else RIGHT_W)
         self.card.body.addLayout(split, 1)
         lv.addWidget(self.card, 1)
+        self.card.installEventFilter(self)           # its width decides how much the left table may ask for
         self._rows: list[dict] = []
         self._quality: dict[str, list[dict]] = {}
         self._prods: list[dict] = []
+        self._filling = False                        # the rows are being replaced: selection signals mean nothing
+        self._shown: tuple | None = None             # (section, list) whose rows are in the table
 
     # ---- which list is shown
     def _kind(self) -> str:
@@ -227,6 +283,7 @@ class PickListsPage(Page):
 
     def _section(self, key: str):
         QSettings(APP_ORG, "WMS").setValue("lists/section", key)
+        self.search.clear()                          # a search belongs to its own list
         self.refresh()
 
     def open_with(self, section: str | None = None, check: str | None = None, **kw):
@@ -237,7 +294,7 @@ class PickListsPage(Page):
         if check and self.tabs.current == "quality":
             self.search.clear()
             self.refresh()
-            self._check = None
+        self._check = None
 
     def refresh(self, *_, keep_prop: bool = False):
         super().refresh()
@@ -250,51 +307,89 @@ class PickListsPage(Page):
         if cats:                                     # own editor (row-based properties), own buttons
             for b in (self.b_new, self.b_rename, self.b_active, self.b_merge):
                 b.setVisible(False)
-            self.categories.reload()
+            if not self.categories.edited():         # a change made elsewhere must not throw away what is being typed
+                self.categories.reload()
             return
         if not keep_prop:
             self._fill_prop()
         kind, q = self._kind(), picklists.key(self.search.text())
-        similar = tab == "similar"
-        quality = tab == "quality"
-        self.b_new.setVisible(not similar and not quality)
-        self.b_rename.setVisible(not similar and not quality)
-        self.b_active.setVisible(not similar and not quality)
+        similar, quality = tab == "similar", tab == "quality"
+        for b in (self.b_new, self.b_rename, self.b_active):
+            b.setVisible(not similar and not quality)
         self.b_merge.setVisible(similar)
-        if quality:
-            return self._fill_quality(q)
-        if not kind:
-            self._rows = []
-            set_rows(self.table, [])
-            return
+        fill = (self._quality_rows if quality else self._no_rows if not kind
+                else self._similar_rows if similar else self._value_rows)
+        self._replace((tab, kind), *fill(kind, q))
+
+    def _replace(self, shown: tuple, head: list[str], rows: list[dict], cells: list[list], hint: str, empty: str):
+        """Puts new rows into the table. In the same list the selected value stays selected, wherever it is now; another
+        list starts clean, so nothing of the previous one (products, title, hint) is left."""
+        ident = lambda r: r.get("key") or r["name"]
+        was = self._selected() if shown == self._shown else None
+        self._filling = True
+        try:
+            self.table.clearSelection()
+            self.table.setHorizontalHeaderLabels(head)
+            self.table.empty_text = empty
+            self._rows, self._shown = rows, shown
+            set_rows(self.table, cells, keys=list(range(len(rows))))
+            self._fit_left()
+            self.table.setCurrentItem(None)          # Qt selects a neighbour when the selected row disappears: a
+            self.table.clearSelection()              # button would then change something nobody has chosen
+            want = getattr(self, "_check", None) or (ident(was) if was else None)
+            row = next((i for i, r in enumerate(rows) if ident(r) == want), None)
+            if row is None and shown[0] == "quality" and rows:
+                row = next((i for i, r in enumerate(rows) if r["uses"]), 0)
+            if row is not None:
+                self.table.selectRow(row)            # not sorted: the table's row is the row of the list
+                self.table.scrollToItem(self.table.item(row, 0))
+        finally:
+            self._filling = False
+        self.hint.setText(hint)
+        self.hint.setVisible(bool(hint))
+        self._show_products()
+
+    def _fit_left(self):
+        """Room for the name, the two whole columns and the scroll bar, in every language and font."""
+        t = self.table
+        need = sum(max(t.sizeHintForColumn(c), t.horizontalHeader().sectionSizeHint(c)) for c in (1, 2))
+        want = max(LEFT_W, MIN_STRETCH_COL + need + t.verticalScrollBar().sizeHint().width() + 2 * t.frameWidth() + 4)
+        m = self.card.body.parentWidget().layout().contentsMargins()
+        room = self.card.width() - m.left() - m.right() - GAP - RIGHT_W
+        t.setMinimumWidth(min(want, max(RIGHT_W, room)))     # in a very small window it scrolls; it never lies under the other
+
+    def eventFilter(self, obj, event):               # noqa: N802 (Qt name)
+        from PyQt6.QtCore import QEvent
+        if obj is getattr(self, "card", None) and event.type() == QEvent.Type.Resize:
+            self._fit_left()
+        return super().eventFilter(obj, event)
+
+    def _no_rows(self, _kind: str, _q: str):
+        return (["Ad", "Kullanım", "Durum"], [], [], "",
+                "Metin türünde teknik özellik yok. Önce Kategoriler bölümünde ekleyin")
+
+    def _value_rows(self, kind: str, q: str):
         with self.ctx.scope() as s:
-            if similar:
-                groups = picklists.similar_groups(s, kind)
-            else:
-                rows = picklists.rows(s, kind)
-        if similar:
-            self.table.setHorizontalHeaderLabels(["Ad", "Kullanan ürün", "Grup"])
-            self._rows = [dict(r, group=g) for g, grp in enumerate(groups, 1) for r in grp
-                          if not q or any(q in picklists.key(x["name"]) for x in grp)]
-            self.hint.show()
-            self.hint.setText(f"{len(groups)} grup benzer ad bulundu. Bir satır seçip <b>Birleştir…</b> deyin: hangi "
-                              "yazımın kalacağını seçersiniz, o gruptaki ürünlerin hepsi o yazıma geçer."
-                              if groups else "Benzer ad yok — liste temiz.")
-            set_rows(self.table, [[Cell(r["name"], bold=True), r["uses"], Cell(f"Grup {r['group']}", num=r["group"])]
-                                  for r in self._rows], keys=list(range(len(self._rows))))
-            return
-        self.table.setHorizontalHeaderLabels(["Ad", "Kullanan ürün", "Durum"])
-        self._rows = [r for r in rows if not q or q in picklists.key(r["name"])]
-        self.hint.setText("")
-        self.hint.hide()
-        set_rows(self.table, [[r["name"], r["uses"],
-                               Cell("hazır seçenek" if r["builtin"] else ("aktif" if r["active"] else "pasif"),
-                                    tone=None if r["active"] else "muted")] for r in self._rows],
-                 keys=list(range(len(self._rows))))
-        self.table.empty_text = "Listede kayıt yok — Yeni ekle ile ekleyin"
+            rows = [r for r in picklists.rows(s, kind) if not q or q in picklists.key(r["name"])]
+        return (["Ad", "Kullanım", "Durum"], rows,
+                [[r["name"], r["uses"], Cell("hazır seçenek" if r["builtin"] else ("aktif" if r["active"] else "pasif"),
+                                             tone=None if r["active"] else "muted")] for r in rows],
+                "", "Aramaya uyan kayıt yok" if q else "Listede kayıt yok — Yeni ekle ile ekleyin")
+
+    def _similar_rows(self, kind: str, q: str):
+        with self.ctx.scope() as s:
+            groups = picklists.similar_groups(s, kind)
+        rows = [dict(r, group=g) for g, grp in enumerate(groups, 1) for r in grp
+                if not q or any(q in picklists.key(x["name"]) for x in grp)]
+        hint = (f"{len(groups)} grup benzer ad bulundu. Bir satır seçip <b>Birleştir…</b> deyin: hangi "
+                "yazımın kalacağını seçersiniz, o gruptaki ürünlerin hepsi o yazıma geçer."
+                if groups else "Benzer ad yok — liste temiz.")
+        return (["Ad", "Kullanım", "Grup"], rows,
+                [[Cell(r["name"], bold=True), r["uses"], Cell(f"Grup {r['group']}", num=r["group"])] for r in rows],
+                hint, "Aramaya uyan kayıt yok" if q and groups else "Benzer ad yok")
 
     # ---- data quality
-    def _fill_quality(self, q: str):
+    def _quality_rows(self, _kind: str, q: str):
         from ...services import data_quality as dq
         cost = self.ctx.can("cost")
         with self.ctx.scope() as s:
@@ -304,44 +399,61 @@ class PickListsPage(Page):
         bad = {d["id"] for k, items in self._quality.items() for d in items if dq.SEVERITY[k] in ("danger", "warning")}
         found = sum(len(v) for k, v in self._quality.items() if cost or k != "price")
         pct = round(100 * (1 - found / (total * len(checks)))) if total else 100
-        self.table.setHorizontalHeaderLabels(["Kontrol", "Ürün sayısı", "Önem"])
-        self._rows = [{"key": k, "name": title, "uses": len(self._quality.get(k, [])), "sev": sev}
-                      for k, title, sev, _ in checks if not q or q in picklists.key(title)]
-        self.hint.show()
-        self.hint.setText(f"Veri kalitesi <b>%{pct}</b> · {total} üründen <b>{total - len(bad)}</b> tanesi eksiksiz.")
-        set_rows(self.table, [[Cell(r["name"], bold=bool(r["uses"])),
-                               Cell(str(r["uses"]), tone=(r["sev"] if r["uses"] else "success"), num=r["uses"]),
-                               Cell(SEV_TEXT[r["sev"]] if r["uses"] else "tamam", tone=r["sev"] if r["uses"] else "success")]
-                              for r in self._rows], keys=list(range(len(self._rows))))
-        self.table.empty_text = "Kontrol yok"
-        if self._rows:
-            first = next((i for i, r in enumerate(self._rows) if r["uses"]), 0)
-            want = next((i for i, r in enumerate(self._rows) if r["key"] == getattr(self, "_check", None)), first)
-            self.table.selectRow(next((n for n in range(self.table.rowCount()) if key_at(self.table, n) == want), 0))
-        self._show_products()
+        rows = [{"key": k, "name": title, "uses": len(self._quality.get(k, [])), "sev": sev}
+                for k, title, sev, _ in checks if not q or q in picklists.key(title)]
+        return (["Kontrol", "Ürün", "Önem"], rows,
+                [[Cell(r["name"], bold=bool(r["uses"])),
+                  Cell(str(r["uses"]), tone=(r["sev"] if r["uses"] else "success"), num=r["uses"]),
+                  Cell(SEV_TEXT[r["sev"]] if r["uses"] else "tamam", tone=r["sev"] if r["uses"] else "success")]
+                 for r in rows],
+                f"Veri kalitesi <b>%{pct}</b> · {total} üründen <b>{total - len(bad)}</b> tanesi eksiksiz.",
+                "Aramaya uyan kayıt yok")
 
     def _show_products(self):
         """Right side: the products of the selected value (lists) or of the selected check (data quality)."""
+        if self._filling:
+            return
         r = self._selected()
-        tab = self.tabs.current
-        if r is None or tab == "similar":
-            self._prods = []
-            self.p_title.setText("Kullanan ürünler")
+        tab, kind = self._shown or (self.tabs.current, self._kind())
+        what = kind if tab == "similar" else tab
+        self.b_rename.setEnabled(self.can_edit and r is not None)
+        self.b_active.setEnabled(self.can_edit and r is not None)
+        self.b_merge.setEnabled(self.can_edit and r is not None)
+        self.b_active.setText("Aktif yap" if r is not None and r.get("active") is False else "Pasif yap")
+        head = (["Hat / bölüm", "Makine", "Üretici", "Model"] if what == "plate" else
+                ["Kod", "Ekipman", "Marka", "Model"] if what == "equipment" else
+                ["Stok kodu", "Ürün", "Marka", "Üretici kodu"])
+        hint, empty = "", "Ürün yok"
+        if r is None:
+            self._prods, title, empty = [], "", "Soldan bir satır seçin"
         elif tab == "quality":
             from ...services import data_quality as dq
             self._prods = self._quality.get(r["key"], [])
-            self.p_title.setText(f"{r['name']} · {len(self._prods)} ürün — {dq.HINT[r['key']]}")
+            title, hint = f"{r['name']} · {len(self._prods)} ürün", dq.HINT[r["key"]]
+            empty = "Bu kontrolde eksik ürün yok"
         else:
             with self.ctx.scope() as s:
-                self._prods = picklists.products_using(s, self._kind(), r["name"])
-            self.p_title.setText(f"'{r['name']}' kullanan makineler · {len(self._prods)}" if tab == "plate"
-                                 else f"'{r['name']}' olan ekipman · {len(self._prods)}" if tab == "equipment"
-                                 else f"'{r['name']}' kullanan ürünler · {len(self._prods)}")
-        self.ptable.setHorizontalHeaderLabels(["Kod", "Marka", "Model", "Ekipman"] if tab == "equipment"
-                                              else ["Stok kodu", "Marka", "Üretici kodu", "Ürün"])
-        set_rows(self.ptable, [[Cell(d["sku"], bold=True), d["brand"] or "—", "" if d["code"] == d["sku"] else d["code"], d["name"]]
-                               for d in self._prods], keys=[d["id"] for d in self._prods])
-        self.ptable.empty_text = "Ürün yok" if r is not None else "Soldan bir satır seçin"
+                self._prods = picklists.products_using(s, kind, r["name"])
+            title = (f"'{r['name']}' kullanan makineler · {len(self._prods)}" if tab == "plate"
+                     else f"'{r['name']}' olan ekipman · {len(self._prods)}" if tab == "equipment"
+                     else f"'{r['name']}' kullanan ürünler · {len(self._prods)}")
+            empty = "Makine yok" if tab == "plate" else "Ekipman yok" if tab == "equipment" else "Ürün yok"
+        self.p_title.setText(title or ("Makineler" if what == "plate" else "Ekipman" if what == "equipment"
+                                       else "Kullanan ürünler"))
+        self.p_hint.setText(hint)
+        self.p_hint.setVisible(tab == "quality")
+        self.ptable.setToolTip("" if what == "plate" else "Çift tıklayın: ekipman açılır" if what == "equipment"
+                               else "Çift tıklayın: ürün formu açılır, eksiği tamamlayın")
+        self.ptable.setHorizontalHeaderLabels(head)
+        self.ptable.empty_text = empty
+        same = (tab, kind, r and (r.get("key") or r["name"]))
+        set_rows(self.ptable, [[Cell(d["sku"], bold=True), d["name"], d["brand"] or "—",
+                                "" if d["code"] == d["sku"] else d["code"]] for d in self._prods],
+                 keys=[d["id"] for d in self._prods], preserve_selection=same == getattr(self, "_shown_value", None))
+        if same != getattr(self, "_shown_value", None):
+            self.ptable.clearSelection()
+            self.ptable.scrollToTop()
+        self._shown_value = same
 
     def _edit_product(self, *_):
         if self.tabs.current == "plate":             # the right side lists machines there, not products

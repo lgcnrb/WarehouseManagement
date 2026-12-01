@@ -4,15 +4,18 @@
 """Lists → Kategoriler ve özellikler: categories with their technical properties, edited row by row (name, type,
 unit) instead of a coded text box. What a category defines shows up in the product form."""
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (QComboBox, QFormLayout, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
-                             QMessageBox, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QComboBox, QFormLayout, QFrame, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
+                             QMessageBox, QScrollArea, QVBoxLayout, QWidget)
 
 from ..services import catalog, picklists, spec_presets
 from .widgets import Card, button, label
 
-TYPES = [("text", "Metin (listeden)"), ("number", "Sayı (birimli)")]
+TYPES = [("text", "Metin"), ("number", "Sayı")]
 COMMON_UNITS = ["mm", "cm", "m", "inç", "kg", "g", "l", "ml", "V", "A", "W", "kW", "Hz", "bar", "°C", "Nm", "rpm",
                 "dk", "saat", "adet"]
+
+
+UNIT_W, REMOVE_W = 84, 36
 
 
 class _FieldRow(QWidget):
@@ -20,6 +23,7 @@ class _FieldRow(QWidget):
         super().__init__()
         h = QHBoxLayout(self)
         h.setContentsMargins(0, 0, 0, 0)
+        self.setMinimumHeight(38)
         self.name = QComboBox()
         self.name.setEditable(True)                 # a known property name, or a new one
         self.name.addItems(names)
@@ -34,12 +38,16 @@ class _FieldRow(QWidget):
         self.unit.addItems([""] + units)
         self.unit.setCurrentText(field.get("unit", "") if field else "")
         self.unit.lineEdit().setPlaceholderText("birim")
-        self.unit.setFixedWidth(110)
+        self.unit.setFixedWidth(UNIT_W)
         rm = button("", "trash", variant="ghost", tip="Özelliği kaldır")
-        rm.setFixedWidth(36)
+        rm.setFixedWidth(REMOVE_W)
         rm.clicked.connect(lambda: on_remove(self))
+        for box in (self.name, self.type):          # follow the window, not their longest entry: nothing leaves the card
+            box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            box.setMinimumContentsLength(1)
+            box.setMinimumWidth(80)
         h.addWidget(self.name, 3)
-        h.addWidget(self.type, 3)
+        h.addWidget(self.type, 2)
         h.addWidget(self.unit)
         h.addWidget(rm)
         self.type.currentIndexChanged.connect(self._sync)
@@ -80,7 +88,7 @@ class CategoryEditor(QWidget):
         add.clicked.connect(self._new)
         add.setEnabled(self.can_edit)
         left.body.addWidget(add)
-        left.setFixedWidth(300)
+        left.setFixedWidth(256)
         root.addWidget(left)
 
         card = Card()
@@ -97,8 +105,8 @@ class CategoryEditor(QWidget):
         form.addRow("Kategori adı", self.name)
         form.addRow("Kod öneki", self.prefix)
         card.body.addLayout(form)
-        card.body.addWidget(label("Kod öneki: yeni ürünlerin stok kodu bu önekle başlar "
-                                  "(ör. RLM-0001). Önek değişirse yalnız yeni ürünler etkilenir.", muted=True, wrap=True))
+        self.prefix.setToolTip("Kod öneki: yeni ürünlerin stok kodu bu önekle başlar "
+                               "(ör. RLM-0001). Önek değişirse yalnız yeni ürünler etkilenir.")
         sec = label("Teknik özellikler")
         sec.setStyleSheet("font-weight:700;")
         card.body.addWidget(sec)
@@ -106,15 +114,28 @@ class CategoryEditor(QWidget):
                                   "(listeyi Teknik değerler bölümünde düzenlersiniz). Sayı: yalnız sayı girilir, birim "
                                   "sabittir (ör. İç çap · Sayı · mm).", muted=True, wrap=True))
         head = QHBoxLayout()
-        for txt, st in (("Özellik", 3), ("Tür", 3), ("Birim", 0)):
+        for txt, st in (("Özellik", 3), ("Tür", 2), ("Birim", 0)):
             lb = label(txt, muted=True)
             if not st:
-                lb.setFixedWidth(146)
+                lb.setFixedWidth(UNIT_W + REMOVE_W + 12)
             head.addWidget(lb, st)
         card.body.addLayout(head)
+        holder = QWidget()                           # scrolls instead of squeezing the rows of a long category
+        holder.setObjectName("categoryRows")
+        inner = QVBoxLayout(holder)
+        inner.setContentsMargins(0, 0, 6, 0)
         self.rows_box = QVBoxLayout()
         self.rows_box.setSpacing(6)
-        card.body.addLayout(self.rows_box)
+        inner.addLayout(self.rows_box)
+        inner.addStretch(1)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.scroll.setStyleSheet("QScrollArea, #categoryRows { background: transparent; }")
+        self.scroll.setMinimumHeight(90)
+        self.scroll.setWidget(holder)
+        card.body.addWidget(self.scroll, 1)
         self.add_row_btn = button("Özellik ekle", "plus")
         self.add_row_btn.clicked.connect(lambda: self._add_row(None, focus=True))
         bar = QHBoxLayout()
@@ -126,7 +147,6 @@ class CategoryEditor(QWidget):
         self.err = label("", wrap=True)
         self.err.setProperty("error", True)
         card.body.addWidget(self.err)
-        card.body.addStretch(1)
         btns = QHBoxLayout()
         self.del_btn = button("Kategoriyi sil", "trash", variant="danger")
         self.del_btn.clicked.connect(self._delete)
@@ -153,21 +173,37 @@ class CategoryEditor(QWidget):
         self.list.blockSignals(True)
         self.list.clear()
         for c in self.cats:
-            it = QListWidgetItem(f"{c['prefix'] or '—'}   {c['name']}   ·   {c['products']} ürün")
+            it = QListWidgetItem(f"{c['prefix'] or '—'}   {c['name']}   ({c['products']})")
+            it.setToolTip(f"{c['name']} · {c['products']} ürün")
             it.setData(Qt.ItemDataRole.UserRole, c["id"])
             self.list.addItem(it)
         self.list.blockSignals(False)
         row = next((i for i, c in enumerate(self.cats) if c["id"] == keep), 0 if self.cats else -1)
         if row >= 0:
+            self.list.blockSignals(True)                     # filled once, below
             self.list.setCurrentRow(row)
+            self.list.blockSignals(False)
             self._pick(row)
         else:
             self._new()
 
+    def _drop(self, r):
+        """Out of the layout at once: deleteLater alone leaves the old row on the screen for a moment."""
+        self.rows_box.removeWidget(r)
+        r.hide()
+        r.deleteLater()
+
     def _clear_rows(self):
         for r in self.rows:
-            r.deleteLater()
+            self._drop(r)
         self.rows = []
+
+    def _form(self) -> tuple:
+        return (self.current_id, self.name.text(), self.prefix.text(), tuple(tuple(v.items()) for r in self.rows if (v := r.value())))
+
+    def edited(self) -> bool:
+        """Is there something in the form that has not been saved."""
+        return hasattr(self, "_loaded") and self._form() != self._loaded
 
     def _add_row(self, field, focus=False):
         r = _FieldRow(self.names, self.units, field, self._update_preview, self._remove_row)
@@ -176,17 +212,23 @@ class CategoryEditor(QWidget):
         self.rows.append(r)
         if focus:
             r.name.setFocus()
+            from PyQt6 import sip
+            from PyQt6.QtCore import QTimer
+            QTimer.singleShot(0, lambda: not sip.isdeleted(self) and r in self.rows and self.scroll.ensureWidgetVisible(r))
         self._update_preview()
 
     def _remove_row(self, r):
         self.rows.remove(r)
-        r.deleteLater()
+        self._drop(r)
         self._update_preview()
 
     def _pick(self, row):
         if row < 0 or row >= len(self.cats):
             return
+        with self.ctx.scope() as s:                          # as it is now: the list may be older than the category
+            self.cats[row] = next((x for x in catalog.list_categories(s) if x["id"] == self.cats[row]["id"]), self.cats[row])
         c = self.cats[row]
+        self._stored = self._state(c)
         self.current_id = c["id"]
         self.title.setText(c["name"])
         self.name.setText(c["name"])
@@ -194,8 +236,10 @@ class CategoryEditor(QWidget):
         self._clear_rows()
         for f in c["fields"]:
             self._add_row(f)
+        self._update_preview()
         self.err.setText("")
         self.del_btn.setEnabled(self.can_edit)
+        self._loaded = self._form()
 
     def _new(self):
         self.current_id = None
@@ -209,6 +253,7 @@ class CategoryEditor(QWidget):
         self._add_row(None)
         self.err.setText("")
         self.del_btn.setEnabled(False)
+        self._loaded = self._form()
         self.name.setFocus()
 
     def _fields(self) -> list[dict]:
@@ -222,7 +267,25 @@ class CategoryEditor(QWidget):
                  for r in self.rows if (v := r.value())]
         self.preview.setText("Ürün formunda: " + (" · ".join(parts) if parts else "teknik özellik sorulmaz"))
 
+    @staticmethod
+    def _state(c: dict | None) -> tuple | None:
+        return (c["name"], c["prefix"], c["fields"]) if c else None
+
+    def _changed_elsewhere(self) -> bool:
+        """The stored category is not the one that was opened: saving would undo someone else's change."""
+        if self.current_id is None:
+            return False
+        with self.ctx.scope() as s:
+            now = next((x for x in catalog.list_categories(s) if x["id"] == self.current_id), None)
+        return self._state(now) != self._stored
+
     def _save(self):
+        if self._changed_elsewhere():
+            if QMessageBox.question(self, "Kategori değişmiş", "Bu kategori siz düzenlerken başka yerde değiştirildi; "
+                                    "değişiklikleriniz kaydedilmedi.\n\nDeğişiklikleriniz bırakılıp yeni hâli "
+                                    "yüklensin mi?") == QMessageBox.StandardButton.Yes:
+                self.reload()
+            return
         fields = self._fields()
         labels = [f["label"].casefold() for f in fields]
         if len(labels) != len(set(labels)):
