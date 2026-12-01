@@ -11,8 +11,8 @@ The file is checked first (`plan`: nothing is written) and saved after the user'
   product code (and brand) does. Without both, the same name, category and brand find a product that has no model.
 - All problems of a row are reported together; for products that would be updated, each change is listed.
 - The IFS code is optional and never finds a product. A wrong one, one of another product, or the same one on two
-  rows is not taken over (reported); the product itself is still saved. Without the administrator's permission the
-  codes wait for approval.
+  rows is not taken over (reported); the product itself is still saved. Every code from a file
+  waits for the administrator's approval, whoever imports it.
 - Properties: "Özellik 1 | Değer 1 | …" pairs, or columns named after the category's property. New categories and
   properties come from the workbook's "Kategoriler" sheet.
 - Pictures (in a cell or over it) in the picture columns become the product's photos. They only fill empty photo
@@ -604,7 +604,7 @@ def _save_products(s: Session, rows: list[dict], actor: str, staged: dict):
             have = {f["key"] for f in c.fields}
             c.fields = c.fields + [f for f in r["fields"] if f["key"] not in have]
         try:
-            p = catalog.save_product(s, r["id"], {**r["data"], "category_id": c.id}, actor=actor)
+            p = catalog.save_product(s, r["id"], {**r["data"], "category_id": c.id, "ifs_wait": True}, actor=actor)
             r["id"] = p.id
             for slot in r["photos"]:
                 if staged.get((r["row"], slot)):
@@ -832,11 +832,10 @@ def _dropdown(ws, column: int, source: str, rows: int, strict: bool = False):
 
 
 def _product_rows(s: Session, n_pairs: int, extra: dict[int, list], n_extra: int) -> list[list]:
-    """The active products in the template's columns. Only the administrator's file has the IFS codes; no price.
+    """The active products in the template's columns. With the IFS codes (approved or waiting); no price.
     extra: product id → cells after the stock code."""
     fields = {c["id"]: c["fields"] for c in catalog.list_categories(s)}
-    show_ifs = authz.allowed("ifs")
-    ifs = {p.id: p.ifs for p in s.scalars(select(Product))} if show_ifs else {}
+    ifs = {p.id: p.ifs or p.ifs_request for p in s.scalars(select(Product))}
     out = []
     for p in catalog.list_products(s, "", active_only=True):
         pairs = []

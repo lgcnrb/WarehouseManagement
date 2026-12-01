@@ -13,7 +13,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import authz, units
+from .. import authz, i18n, units
 from ..config import USE_REASONS, can
 from ..models import FieldOperationReceipt, Movement, Product
 from . import catalog, counting, maintenance, stock
@@ -204,7 +204,7 @@ def _not_here(op: str, sku: str, where: str) -> str:
 def _brief(p: Product) -> dict:
     from .maintenance import photo_path
     return {"id": p.id, "sku": p.sku or "", "name": p.title, "brand": p.brand, "code": p.code, "unit": p.unit,
-            "photo": bool(photo_path(p)), "whole": units.is_count_unit(p.unit)}
+            "photo": bool(photo_path(p)), "whole": units.is_count_unit(p.unit), "ifs_warning": i18n.t(catalog.ifs_warning(p))}
 
 
 def options(s: Session) -> dict:

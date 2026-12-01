@@ -398,6 +398,23 @@ def test_a_new_row_never_takes_a_kept_stock_code(e, tmp_path):
     new.dispose()
 
 
+def test_ifs_codes_of_the_load_wait_for_the_administrator(e, tmp_path):
+    from wms.services import op_warnings
+    code = "1-02-03-00000-00001"
+    run(e, form(e, tmp_path, [{"ifs": code, "main": "A-1", "main_qty": 5}]))
+    with session_scope(e) as s:
+        p = s.scalar(select(Product))
+        assert (p.ifs, p.ifs_request, p.ifs_request_by) == ("", code, "yonetici")
+        assert code in op_warnings.warnings(s, "transfer", p.id, 1)[0]
+        full_load.workbook(s, str(tmp_path / "out.xlsx"))
+    other = new_db(tmp_path / "o.db")                                  # the waiting code is in the download as well
+    run(other, (tmp_path / "out.xlsx").read_bytes())
+    with session_scope(other) as s:
+        assert s.scalar(select(Product.ifs_request)) == code
+    other.dispose()
+    sound(e)
+
+
 def test_stock_outside_the_shelves_is_listed_not_lost(e, tmp_path):
     run(e, form(e, tmp_path, [{"main": "A-1", "main_qty": 10, "small": "B-1", "small_qty": 4}]))
     with session_scope(e) as s:

@@ -971,9 +971,10 @@ The most used page, *Products*, is at the top of the menu. During initial setup 
   - **Fill in from a similar product…** takes the category, brand, unit and properties from another product. **Save
     and new** opens the next product with the same brand, category and unit.
   - The **Other data** button opens the shelf, stock limits, photo, supplier, barcode and expiry fields.
-- **IFS code (optional):** shown only to the administrator and on the order (request) list. A code entered by anyone
-  else waits for the **administrator's approval** in **Products → IFS approval**. On the order list the cell of a
-  product without an IFS code is yellow. Old labels with an IFS code can still be scanned.
+- **IFS code (optional):** everyone sees it. A code entered by anyone but the administrator, or coming from an Excel
+  file, waits for the **administrator's approval** in **Products → IFS approval**. On the order list the cell of a
+  product without an IFS code is yellow. A product without an approved code gets a **critical warning** on every
+  operation, which can still be saved. The administrator can approve several codes at once. Old labels with an IFS code can still be scanned.
 - **Supplier barcode and shelf life:** a product can have several barcodes; a barcode belongs to one product only.
   Shelf life is entered in months; it raises expiry warnings for products like oil, grease and adhesive.
 - **Assigned locations:** the shelves the product can be placed on. Update this when a product's shelf changes.
@@ -982,7 +983,7 @@ The most used page, *Products*, is at the top of the menu. During initial setup 
   - **Correcting many products:** *Settings → Data and backup → Download the stored products* gives the products in the
     import template. Correct them in Excel and import the file again. Products are found by their **Stock code** (*Stok
     kodu*): leave that column as it is, and empty for a new product. The product code, brand and name can be changed. An
-    empty cell never erases anything and stock does not change. Only the administrator's file has the IFS codes.
+    empty cell never erases anything and stock does not change. The file has the IFS codes (approved and waiting).
   - **New product:** only the name and category are required. Without a product code, a product without a model that has
     the same name, category and brand is updated; if there is none, a new product is added.
   - **Check:** before saving you see all problems of a row, and the old and new value of every field that would change.

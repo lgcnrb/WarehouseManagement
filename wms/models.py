@@ -80,7 +80,7 @@ class Product(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     # Unique stock code (KNV-0001): assigned by the system, never changes; everyone works with it (labels, QR, screens).
     sku: Mapped[str | None] = mapped_column(String(40), unique=True, nullable=True)
-    # The company's IFS code: optional, only for the administrator and the order list. Entered by others → a request
+    # The company's IFS code: optional, everyone sees it, the administrator approves it. Entered by others → a request
     # that waits for the administrator's approval. Unique when filled in (partial index, schema 28).
     ifs: Mapped[str] = mapped_column(String(40), default="", server_default="")
     ifs_request: Mapped[str] = mapped_column(String(40), default="", server_default="")

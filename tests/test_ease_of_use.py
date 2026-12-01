@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import QApplication
 from sqlalchemy import select
 
 from wms.db import init_db, make_engine, session_scope
-from wms.models import Movement, User
+from wms.models import Movement, Product, User
 from wms.services import auth, catalog, stock
 from wms.ui.base import Context
 
@@ -41,6 +41,8 @@ def env(tmp_path):
 def test_operations_packages_autoprint_single_shelf_and_bulk_lots(env):
     from wms.ui.pages.operations import OperationsPage
     eng, ctx, a, b = env
+    with session_scope(eng) as s:                              # an approved IFS code: no critical warning
+        s.get(Product, a).ifs = "1-02-03-00000-00001"
     page = OperationsPage(ctx)
     page.show()
     printed = []

@@ -62,7 +62,7 @@ def test_putaway_warning_is_the_same_service_for_desktop_and_web(tmp_path):
     eng, _ = _eng(tmp_path)
     with session_scope(eng) as s:
         stock.add_location(s, "ANA:A1-1")
-        a = catalog.save_product(s, None, {"brand": "X", "code": "A"})
+        a = catalog.save_product(s, None, {"brand": "X", "code": "A", "ifs": "1-02-03-00000-00001"})
         b = catalog.save_product(s, None, {"brand": "X", "code": "B"})
         for p in (a, b):
             stock.set_product_addresses(s, p.id, ["ANA:A1-1"])

@@ -22,7 +22,7 @@ COUNTS = ((xs.NEW, "Yeni"), (xs.UPDATE, "Güncellenecek"), (xs.SAME, "Değişmey
 class ImportDialog(QDialog):
     """What the file would do. Nothing has been written when it opens."""
 
-    def __init__(self, kind: str, res: dict, parent=None, can_ifs: bool = True):
+    def __init__(self, kind: str, res: dict, parent=None):
         super().__init__(parent)
         self.res = res
         self.setWindowTitle(TITLE[kind])
@@ -77,7 +77,7 @@ class ImportDialog(QDialog):
         lay.addWidget(self.table, 1)
         if not rows:
             lay.addStretch(1)
-        if kind == xs.PRODUCTS and not can_ifs:
+        if kind == xs.PRODUCTS:
             lay.addWidget(label("Dosyadaki IFS kodları yönetici onayına gönderilir.", muted=True))
         row = QHBoxLayout()
         if rows:
@@ -143,7 +143,7 @@ def run_import(parent, ctx, kind: str):
         folder = folder if kind == xs.PRODUCTS and folder.is_dir() else None
         with ctx.scope() as s:
             res = xs.check(s, kind, data, folder)
-        dlg = ImportDialog(kind, res, parent, ctx.can("ifs"))
+        dlg = ImportDialog(kind, res, parent)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
         staged = _stage(parent, ctx, kind, data, folder) if res.get("photos") else {}

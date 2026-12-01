@@ -8,8 +8,9 @@ ui/            PyQt6 pages, dialogs, widgets — no business rules, they call th
 services/      business rules — know nothing about Qt, only take an SQLAlchemy Session
   stock          movement ledger, lots, FIFO, transfers, machine area, undo, counting, balance table
   catalog        categories, products, stock code (SKU, given by the system), technical properties; the factory's IFS
-                 code is separate (Product.ifs): optional, approved by the administrator (permission "ifs"), shown only
-                 to the administrator and on the order list — never in product_dict or on the web for others
+                 code is separate (Product.ifs): optional, approved by the administrator (permission "ifs"), seen by everyone.
+                 Without an approved code every operation shows a critical warning but is not stopped. product_dict has
+                 ifs_code / ifs_state (never "ifs": it goes back to save_product and would approve a waiting code)
   auth           users, permissions, audit log
   reports / report_builder   dashboard and maintenance reports (read only)
   labels / label_templates   QR content, label templates

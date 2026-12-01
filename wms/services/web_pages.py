@@ -555,7 +555,10 @@ def addr_contents(s, user, p):
     if addr.startswith("L|"):
         addr = addr[2:]
     rows = stock.location_contents(s, addr)
-    return {"location": addr, "rows": [{**r, "batch_label": stock.batch_label(r["batch"])} for r in rows]}
+    from .. import i18n
+    return {"location": addr, "rows": [{**r, "batch_label": stock.batch_label(r["batch"]),
+                                        "ifs_warning": i18n.t(catalog.ifs_warning(s.get(Product, r["product_id"])))}
+                                       for r in rows]}
 
 
 @read("addr_targets", "operate")
@@ -896,6 +899,11 @@ def ifs_pending(s, user, p):
 @write("ifs_decide", "ifs")
 def ifs_decide(s, user, p):
     ok = p.get("approve") is True
+    if isinstance(p.get("items"), list):                     # several at once
+        done, problems = catalog.decide_ifs_many(s, [(_i(x, "id"), str(x.get("code") or "")) for x in p["items"]], ok)
+        for sku in done:
+            auth.audit(s, user["username"], "PRODUCT_SAVE", f"{sku} IFS kodu {'onaylandı' if ok else 'reddedildi'} (web)")
+        return {"text": f"{len(done)} IFS kodu {'onaylandı' if ok else 'reddedildi'}", "problems": problems}
     pr = catalog.decide_ifs(s, _i(p, "id"), str(p.get("code") or ""), ok)
     auth.audit(s, user["username"], "PRODUCT_SAVE", f"{pr.sku} IFS kodu {'onaylandı' if ok else 'reddedildi'} (web)")
     return {"text": f"{pr.sku}: IFS kodu {'onaylandı' if ok else 'reddedildi'}"}

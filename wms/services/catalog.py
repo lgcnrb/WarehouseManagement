@@ -204,14 +204,31 @@ def product_line(p: dict) -> str:
 
 
 def product_dict(p: Product) -> dict:
-    """The product for every screen (desktop and web). The IFS code is deliberately not here: see ifs_info."""
+    """The product for every screen (desktop and web). ifs_code / ifs_state are only for showing: they are not called
+    "ifs", because this dict is also given back to save_product and would approve a waiting code."""
     return {"id": p.id, "sku": p.sku or "", "brand": p.brand, "code": p.code, "model": model_of(p), "name": p.title,
             "raw_name": p.name,
             "category_id": p.category_id, "category": p.category.name if p.category else "",
             "unit": p.unit, "description": p.description, "specs": p.specs, "price": p.price,
             "supplier_id": p.supplier_id, "supplier": p.supplier.name if p.supplier else "", "active": p.active,
             "has_expiry": p.has_expiry, "shelf_life_months": p.shelf_life_months,
-            "consumable": p.consumable or "", "inactive_reason": p.inactive_reason or ""}
+            "consumable": p.consumable or "", "inactive_reason": p.inactive_reason or "",
+            "ifs_code": p.ifs_request or p.ifs, "ifs_state": ifs_state(p)}
+
+
+def ifs_state(p: Product) -> str:
+    return "pending" if p.ifs_request else "approved" if p.ifs else "none"
+
+
+def ifs_text(d: dict) -> str:
+    """The IFS code as every screen shows it (d: product_dict)."""
+    return f"{d['ifs_code']} · onay bekliyor" if d["ifs_state"] == "pending" else d["ifs_code"]
+
+
+def ifs_warning(p: Product) -> str:
+    """The critical warning on operations; it never stops one. "" with an approved code."""
+    return {"pending": f"KRİTİK: IFS kodu onaylanmadı ({p.ifs_request}). Yönetici onaylamalı.",
+            "none": "KRİTİK: IFS kodu yok. Sipariş için onaylı IFS kodu gerekir."}.get(ifs_state(p), "")
 
 
 def specs_summary(p: dict, cat_fields: dict[int, list[dict]]) -> str:
@@ -242,7 +259,7 @@ def list_products(s: Session, text: str = "", category_id: int | None = None, ac
     out = []
     for p in s.scalars(q):
         d = product_dict(p)
-        if t and t not in f"{d['sku']} {d['brand']} {d['code']} {d['name']} {d['category']} {d['description']}".lower():
+        if t and t not in f"{d['sku']} {d['brand']} {d['code']} {d['name']} {d['category']} {d['description']} {d['ifs_code']}".lower():
             continue
         out.append(d)
     return out
@@ -310,7 +327,7 @@ def save_product(s: Session, product_id: int | None, data: dict, actor: str = ""
     s.add(p)
     s.flush()
     if ifs is not None:
-        _enter_ifs(s, p, ifs, actor)
+        _enter_ifs(s, p, ifs, actor, wait=bool(data.get("ifs_wait")))
     if "barcodes" in data:
         set_barcodes(s, p.id, list(data["barcodes"]))
     return p
@@ -336,12 +353,14 @@ def _clear_request(p: Product):
     p.ifs_request, p.ifs_request_by, p.ifs_request_at = "", "", None
 
 
-def _enter_ifs(s: Session, p: Product, code: str, actor: str = ""):
-    """The administrator's entry is saved at once ("" removes the code). Anyone else's entry waits for approval; an
-    empty one only withdraws the waiting request — an approved code never changes without the administrator."""
+def _enter_ifs(s: Session, p: Product, code: str, actor: str = "", wait: bool = False):
+    """The administrator's entry is saved at once ("" removes the code). Anyone else's entry waits for approval, and so
+    does every code from an Excel file (wait: hundreds of codes that nobody has looked at one by one); an empty one only withdraws the waiting request — an approved code never changes without the administrator."""
     if code:
         _check_ifs(s, p, code)
-    if authz.allowed("ifs"):
+    if wait and code in ("", p.ifs):                         # the file repeats the approved code: a waiting one stays
+        return
+    if authz.allowed("ifs") and not wait:
         if p.ifs != code:
             p.ifs = code
         _clear_request(p)
@@ -354,15 +373,11 @@ def _enter_ifs(s: Session, p: Product, code: str, actor: str = ""):
 
 
 def ifs_info(s: Session, product_id: int | None) -> dict:
-    """For the product form. state: none / pending / approved. The approved code only with the "ifs" permission; a
-    waiting request only to those who may edit products."""
+    """For the product form: the approved code and the waiting one. state: none / pending / approved."""
     p = s.get(Product, product_id) if product_id else None
     if p is None:
         return {"state": "none", "code": "", "request": "", "by": ""}
-    edit = authz.allowed("catalog")
-    return {"state": "pending" if p.ifs_request else "approved" if p.ifs else "none",
-            "code": p.ifs if authz.allowed("ifs") else "", "request": p.ifs_request if edit else "",
-            "by": p.ifs_request_by if edit else ""}
+    return {"state": ifs_state(p), "code": p.ifs, "request": p.ifs_request, "by": p.ifs_request_by}
 
 
 @authz.needs("ifs", CatalogError)
@@ -381,6 +396,20 @@ def ifs_alerts(s: Session, critical: list[dict]) -> dict:
     active = Product.active.is_(True)
     return {"pending": len(s.scalars(select(Product.id).where(active, Product.ifs_request != "")).all()),
             "order": len(must & set(s.scalars(select(Product.id).where(active, Product.ifs == ""))))}
+
+
+@authz.needs("ifs", CatalogError)
+def decide_ifs_many(s: Session, items: list[tuple[int, str]], approve: bool) -> tuple[list[str], list[str]]:
+    """Several codes as they were on the screen. A code that cannot be decided stays waiting and is reported; the others
+    are saved: (stock codes, problems)."""
+    done, problems = [], []
+    for product_id, code in items:
+        try:
+            done.append(decide_ifs(s, product_id, code, approve).sku)
+        except CatalogError as e:
+            p = s.get(Product, product_id)
+            problems.append(f"{p.sku if p else product_id}: {e}")
+    return done, problems
 
 
 @authz.needs("ifs", CatalogError)

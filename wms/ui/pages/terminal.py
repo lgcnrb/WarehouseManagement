@@ -22,8 +22,9 @@ from PyQt6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel
 from sqlalchemy import select
 
 from ... import units
+from ...i18n import t as _tr
 from ...models import Movement, Product
-from ...services import field_ops, labels, maintenance, stock
+from ...services import catalog, field_ops, labels, maintenance, stock
 from ...units import fmt
 from .. import icons
 from ..base import Page
@@ -352,7 +353,6 @@ class TerminalPage(Page):
         except ValueError:
             kind, val = ("location", text.upper()) if ":" in text else (None, None)
         if kind in (None, "lot"):                         # supplier barcode → product (a 14-digit one may look like a lot)
-            from ...services import catalog
             with self.ctx.scope() as s:
                 p = catalog.by_barcode(s, text) if kind is None or stock.find_lot(s, val) is None else None
                 if p is not None:
@@ -367,8 +367,7 @@ class TerminalPage(Page):
                 item = dict(pid=p.id, batch=code, src=lot["location"], kind=lot["kind"], have=lot["qty"],
                             qty=(val.get("qty") if kind == "item" else None) or lot["qty"])
             elif kind in ("item", "product"):
-                from ...services import catalog as _cat
-                p = (_cat.by_code(s, val["sku"]) if kind == "item" else
+                p = (catalog.by_code(s, val["sku"]) if kind == "item" else
                      s.scalar(select(Product).where(Product.brand == val[0], Product.code == val[1])))
                 if p is None:
                     return self._say("Ürün bulunamadı", "danger")
@@ -388,7 +387,7 @@ class TerminalPage(Page):
                         "area_close": "iade yalnız alandaki parça için yapılır"}[mode]
                 return self._say(f"{p.sku} şu an {item['src']} adresinde — {need}", "danger")
             item.update(sku=p.sku, name=p.title, unit=p.unit, code=p.code, photo=maintenance.photo_path(p),
-                        alts=maintenance.alternatives(s, p.id))
+                        alts=maintenance.alternatives(s, p.id), ifs_warning=catalog.ifs_warning(p))
             origin = stock.area_origin(s, p.id, item["src"]) if mode == "area_close" else None
             if self.f_machine.currentText():
                 item["fits"] = p.id in maintenance.parts_of(s, self.f_machine.currentText())
@@ -441,6 +440,8 @@ class TerminalPage(Page):
             f"<div style='font-size:14px; margin-top:6px'>Yer: <b>{escape(it['src'])}</b> ({where})"
             + (f" · parti <b>{escape(it['batch'])}</b>" if it.get("batch") else "")
             + f" · mevcut <b>{fmt(it['have'])} {escape(it['unit'])}</b></div>"
+            + (f"<div style='color:{T.c['danger']}; font-weight:700'>⚠ {escape(_tr(it['ifs_warning']))}</div>"
+               if it.get("ifs_warning") else "")
             + (f"<div style='color:{T.c['success']}'>✓ Bu makineye uyan parça</div>" if it.get("fits") else "")
             + (f"<div style='color:{T.c['muted']}'>Muadil: " + ", ".join(f"{escape(a['sku'])} ({fmt(a['available'])})"
                                                                          for a in alt) + "</div>" if alt else ""))

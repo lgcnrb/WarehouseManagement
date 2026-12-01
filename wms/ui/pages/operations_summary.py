@@ -10,6 +10,7 @@ from html import escape
 from ..theme import T
 
 from ... import units
+from ...i18n import t as _tr
 from ...services import catalog, stock
 from ...units import fmt
 from ... import log as applog
@@ -193,6 +194,9 @@ class _OpsSummary:
                  f"<div style='font-weight:600'>{escape(p['name'])}</div>",
                  f"<div style='color:{muted}'>{escape(p['brand'])} {escape(catalog.real_model(p['code'], p['sku']))} · {escape(p['category'] or 'Kategorisiz')}"
                  f" · birim: {u}</div>"]
+        ifs = escape(_tr(catalog.ifs_text(p) or "IFS yok"))
+        lines.append("<div><b>IFS:</b> " + (ifs if p["ifs_state"] == "approved" else
+                                             f"<span style='color:{T.c['danger']}; font-weight:700'>{ifs}</span>") + "</div>")
         spec = catalog.specs_summary(p, getattr(self, "_cat_fields", {}))
         if spec:
             lines.append(f"<div style='margin-top:6px'><b>Teknik:</b> {escape(spec)}</div>")

@@ -13,7 +13,7 @@ Object.assign(L, {
   skuAuto: "Stok kodunu kaydedince sistem verir (ör. KNV-0001).", modelL: "Model / üretici kodu", ifsL: "IFS kodu",
   ifsOptional: "İsteğe bağlı", ifsPending: "Yönetici onayı bekleniyor.", ifsNone: "Yazarsanız yönetici onayına gider.",
   ifsHave: "IFS kodu kayıtlı. Yeni kod yazarsanız yönetici onayına gider.", ifsApproval: "IFS onayı",
-  ifsEmpty: "Onay bekleyen IFS kodu yok", ifsSub: "Onaylanan kod yalnız yöneticiye ve sipariş listesine görünür.",
+  ifsEmpty: "Onay bekleyen IFS kodu yok", ifsSub: "Kodları karşılaştırıp onaylayın. Onaylanan kod sipariş listesine girer. Birden çok satır seçebilirsiniz.", ifsYok: "IFS yok", ifsWait: "onay bekliyor",
   ifsNow: "Kayıtlı IFS", ifsNew: "Yeni IFS", ifsBy: "Giren", ifsOk: "Onayla", ifsNo: "Reddet",
   moreInfo: "Diğer bilgiler (raf, stok sınırı, fotoğraf, barkod…)", specPick: "Başka özellik seçin…",
   specHint: "Bilmediklerinizi boş bırakın.", specNoCat: "Önce kategori seçin; özellikleri burada çıkar.",
@@ -985,7 +985,8 @@ async function addrTransfer(root, own) {               // own page, or the Addre
     const pids = [...new Set(rows.filter(r => r.c.checked).map(r => r.product_id))];
     const list = SRC && pids.length ? await rd("addr_targets", { from: SRC, pids: pids.join(",") }).catch(() => []) : [];
     to.replaceChildren(h("option", { value: "", text: t("dstPick") }), ...list.map(a => h("option", { value: a, text: a })));
-    const n = rows.filter(r => r.c.checked).length; status.textContent = SRC ? `${SRC}: ${n} / ${rows.length}` : t("srcFirst");
+    const n = rows.filter(r => r.c.checked).length; const bad = [...new Set(rows.filter(r => r.c.checked && r.ifs_warning).map(r => `${r.sku} · ${r.ifs_warning}`))];
+    status.replaceChildren(SRC ? `${SRC}: ${n} / ${rows.length}` : t("srcFirst"), ...bad.slice(0, 4).map(x => h("div", { class: "tone-danger", text: "⚠ " + x })), bad.length > 4 ? `… (+${bad.length - 4})` : "");
   };
   async function loadSrc(addr) {
     SRC = addr.replace(/^L\|/, "").trim().toUpperCase(); srcSel.value = SRC;
@@ -1180,7 +1181,7 @@ ROUTES.terminal = async root => {
     steps.replaceChildren(...[["1", "st1"], ["2", st2], ["3", "st3"], ["4", "st4"]].map(([n, k], i) => h("div", { class: i + 1 <= cur ? "on" : "", text: `${n}  ${t(k)}` })));
     hint.textContent = t({ area_out: "hintOut", issue: "hintIssue", area_close: "hintBack" }[mode]);
     box.replaceChildren(item ? h("div", { class: "prod" }, item.product.photo ? h("img", { src: `/api/photo?id=${item.product.id}`, alt: "" }) : h("span", { class: "bub muted big" }, ic("box")),
-      h("div", {}, h("h3", { text: item.product.sku }), h("b", { text: item.product.name }), h("div", { class: "muted", text: `${item.sources[0].location} · ${t("lot")} ${item.sources[0].batch || "—"} · ${fmt(item.sources[0].qty)} ${tr(item.product.unit)}` })))
+      h("div", {}, h("h3", { text: item.product.sku }), h("b", { text: item.product.name }), item.product.ifs_warning ? h("div", { class: "tone-danger", text: "⚠ " + item.product.ifs_warning }) : null, h("div", { class: "muted", text: `${item.sources[0].location} · ${t("lot")} ${item.sources[0].batch || "—"} · ${fmt(item.sources[0].qty)} ${tr(item.product.unit)}` })))
       : h("div", { class: "prod" }, h("span", { class: "bub muted big" }, ic("box")), h("div", { class: "muted", text: t("scanFirst") })));
     extra.replaceChildren(mode === "issue" ? h("div", { class: "row" }, h("div", {}, mach, ml), why) : target);
   };
@@ -1408,21 +1409,24 @@ async function chooseProduct(onPick) {                     // searchable list �
   await load();
 }
 
+const ifsCell = p => ({ t: p.ifs_state === "pending" ? `${p.ifs_code} · ${t("ifsWait")}` : p.ifs_code || t("ifsYok"),
+  v: p.ifs_code, cls: p.ifs_state === "approved" ? "" : "tone-danger" });
 async function ifsApproval(onDone) {                       // administrator: codes waiting for approval
   let rows = [];
   const out = h("div"), tb = table([{ t: t("stockCode"), b: 1 }, { t: t("product"), wrap: 1 }, { t: t("ifsNow") }, { t: t("ifsNew"), b: 1 }, { t: t("ifsBy") }], [],
-    { select: "single", cap: 1, empty: t("ifsEmpty") });
+    { select: "multi", cap: 1, empty: t("ifsEmpty") });
   const load = async () => { rows = await rd("ifs_pending"); tb.setRows(rows.map(r => ({ key: r.id, cells: [r.sku, r.name, r.current || "—", r.request, r.by || "—"] }))); };
   const decide = approve => async () => {
-    const r = rows.find(x => x.id === tb.selected()[0]);
-    if (!r) return false;
+    const keys = new Set(tb.selected()), items = rows.filter(x => keys.has(x.id)).map(x => ({ id: x.id, code: x.request }));
+    if (!items.length) return false;
+    if (items.length > 1 && !confirm(`${items.length} · ${t(approve ? "ifsOk" : "ifsNo")}?`)) return false;
     out.replaceChildren();
-    try { await act("ifs_decide", { id: r.id, code: r.request, approve }); } catch (e) { out.replaceChildren(msg("err", e.message)); }
+    try { const r = await act("ifs_decide", { items, approve }); if (r.problems.length) out.replaceChildren(msg("err", r.problems.slice(0, 5).join(" · "))); } catch (e) { out.replaceChildren(msg("err", e.message)); }
     await load(); onDone();
     return false;
   };
   try { await load(); } catch (e) { return fail(e); }
-  dialog(t("ifsApproval"), h("div", { class: "col" }, h("p", { class: "muted", text: t("ifsSub") }), tb.el, out),
+  dialog(t("ifsApproval"), h("div", { class: "col" }, h("p", { class: "muted", text: t("ifsSub") }), h("div", { class: "bar" }, btn(t("selectAll"), null, "", () => tb.selectAll(true))), tb.el, out),
     [{ text: t("ifsNo"), icon: "x", cls: "", onclick: decide(false) }, { text: t("ifsOk"), icon: "check", onclick: decide(true) }], true);
 }
 
@@ -1432,7 +1436,7 @@ ROUTES.products = async (root, openId) => {
   let sequence = 0;
   const xl = linkBtn(t("excelOut"), "download", "/api/x/products");
   const cat = sel([["", t("allCats")]]), ina = chk(false, t("showInactive")), cnt = h("span", { class: "muted" });
-  const tb = table([{ t: t("stockCode"), b: 1 }, { t: t("brand") }, { t: t("maker") }, { t: t("product"), wrap: 1 }, { t: t("category") }, { t: t("specs") },
+  const tb = table([{ t: t("stockCode"), b: 1 }, { t: t("ifsL") }, { t: t("brand") }, { t: t("maker") }, { t: t("product"), wrap: 1 }, { t: t("category") }, { t: t("specs") },
     { t: t("main"), n: 1 }, { t: t("small"), n: 1 }, { t: t("inArea2"), n: 1 }, { t: t("status") }, { t: t("expiry") }, { t: t("sarf") }], [],
     { select: "single", empty: t("emptyProductFilter"), onOpen: k => productInfo(k),
       onSelect: k => { const p = rows.find(r => r.id === k[0]); infoB.disabled = !p; if (actB) { actB.disabled = !p; actB.replaceChildren(ic("archive"), p && !p.active ? t("activate") : t("deactivate")); } } });
@@ -1456,7 +1460,7 @@ ROUTES.products = async (root, openId) => {
     xl.href = "/api/x/products?" + new URLSearchParams(filters);
     if (cat.options.length === 1) d.categories.forEach(c => cat.append(h("option", { value: c.id, text: c.name })));
     rows = d.rows; cnt.textContent = `${fmt(rows.length)} ${t("products2")}`;
-    tb.setRows(rows.map(p => ({ key: p.id, cls: p.active ? "" : "dim", cells: [p.sku, clip(p.brand), clip(modelOf(p)), p.name, tr(p.category) || "—", { t: p.specs, tip: p.specs, cls: "ell" },
+    tb.setRows(rows.map(p => ({ key: p.id, cls: p.active ? "" : "dim", cells: [p.sku, ifsCell(p), clip(p.brand), clip(modelOf(p)), p.name, tr(p.category) || "—", { t: p.specs, tip: p.specs, cls: "ell" },
       { t: fmt(p.ana), v: p.ana }, { t: fmt(p.kucuk), v: p.kucuk }, { t: fmt(p.area), v: p.area }, { node: p.status ? pill(p.status, tone(p.status)) : "", v: p.status },
       p.has_expiry || p.shelf_life_months ? t("expiryTracked") : p.has_expiry === false ? t("expiryFree") : "—", p.consumable || "—"] })), true);
     tb.sync();
@@ -1476,7 +1480,7 @@ async function productEdit(id, keep = {}) {
   const chooseValue = (values, current) => sel(["", ...new Set([...values, current].filter(Boolean))], current || "");
   const name = inp("text", p.raw_name ?? p.name), brand = chooseValue(d.brands, p.brand), code = inp("text", p.model);
   const cat = sel([["", "— " + t("choose") + " —"], ...d.categories.map(c => [c.id, c.name])], p.category_id ?? ""), unit = sel(d.units.map(x => [x, tr(x)]), p.unit);
-  const ifsStart = d.can_ifs ? d.ifs.code : d.ifs.request, ifs = inp("text", ifsStart, { placeholder: t("ifsOptional"), maxlength: 40 });
+  const ifsStart = d.can_ifs ? d.ifs.code : d.ifs.request || d.ifs.code, ifs = inp("text", ifsStart, { placeholder: t("ifsOptional"), maxlength: 40 });
   const ifsNote = d.can_ifs ? (d.ifs.request ? `${t("ifsApproval")}: ${d.ifs.request}` : "")
     : t({ pending: "ifsPending", approved: "ifsHave", none: "ifsNone" }[d.ifs.state]);
   const sup = chooseValue(d.suppliers, p.supplier), desc = h("textarea", { rows: 2 }); desc.value = p.description || "";

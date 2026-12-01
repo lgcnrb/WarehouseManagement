@@ -14,6 +14,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QAbstractSpinBox, QComboBox, QHBoxLayout, QLineEdit, QTableWidgetItem
 
 from ... import units
+from ...i18n import t as _tr
 from ...services import labels, stock
 from ...units import fmt
 from ..base import Cell, Page, make_table, set_rows
@@ -280,8 +281,23 @@ class AddressTransferPage(_AddressPage):
             text += f"<br>Depolar arası transfer ({'ana → küçük' if a == 'ANA' else 'küçük → ana'})."
         return text, "ok"
 
+    def _ifs_warnings(self) -> str:
+        """The critical IFS warning of every selected product (the transfer is not stopped)."""
+        from ...models import Product
+        from ...services import catalog
+        out = []
+        with self.ctx.scope() as s:
+            for pid in dict.fromkeys(r["product_id"] for r, q in self._selected() if q > 0):
+                p = s.get(Product, pid)
+                if catalog.ifs_warning(p):
+                    out.append(f"<br><span style='color:{T.c['danger']}'>⚠ {escape(p.sku)} · "
+                               f"{escape(_tr(catalog.ifs_warning(p)))}</span>")
+        return "".join(out[:4]) + (f"<br>… (+{len(out) - 4})" if len(out) > 4 else "")
+
     def _update(self, *_):
         text, tone = self._state()
+        if tone == "ok":
+            text += self._ifs_warnings()
         n = len(self._selected())
         self.sel_info.setText(f"{n} / {len(self.rows)} satır seçili" if self.rows else "")
         self.summary.setText(text)

@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 
 from .. import units
 from ..units import fmt
-from . import stock
+from ..models import Product
+from . import catalog, stock
 
 PICK_WH = {"issue": None, "transfer": None, "area_out": "KUCUK"}       # = operations_defs.PICK_OPS
 
@@ -19,7 +20,9 @@ PICK_WH = {"issue": None, "transfer": None, "area_out": "KUCUK"}       # = opera
 def warnings(s: Session, op: str, product_id: int, qty: float, frm: str = "", to: str = "", batch: str | None = None,
              expiry: date | None = None, new_address: bool = False, unit: str = "") -> list[str]:
     """The warning sentences for this operation (empty list = nothing to look at)."""
-    w: list[str] = []
+    product = s.get(Product, product_id)
+    critical = catalog.ifs_warning(product) if product is not None else ""
+    w: list[str] = [critical] if critical else []            # first: the order list needs an approved code
     kinds = {l["full"]: l for l in stock.list_locations(s)}
     lots = stock.lots_by_location(s, product_id)
     rules = {wh: r for (p_, wh), r in stock.get_rules(s).items() if p_ == product_id}

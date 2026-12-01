@@ -331,9 +331,9 @@ class ProductDialog(QDialog):
             self.resize(min(1240, scr.width() - 40), min(900 if on else 640, scr.height() - 60))
 
     def _show_ifs(self):
-        """The administrator sees and changes the code; others only enter one, it waits for approval."""
+        """Everyone sees the code. The administrator changes it at once; what others enter waits for approval."""
         info, admin = self._ifs, self.ctx.can("ifs")
-        self._ifs_init = info["code"] if admin else info["request"]
+        self._ifs_init = info["code"] if admin else info["request"] or info["code"]
         self.ifs.setText(self._ifs_init)
         if admin:
             text = f"Onay bekleyen kod: {info['request']} ({info['by'] or '—'}). Ürünler → IFS onayı" if info["request"] else ""

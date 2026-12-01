@@ -964,9 +964,10 @@ Menüde en sık kullanılan *Ürünler* en üsttedir. İlk kurulumda ise önce a
   - **Benzer üründen doldur…** kategori, marka, birim ve özellikleri başka üründen alır. **Kaydet ve yeni** aynı
     marka, kategori ve birimle sıradaki ürünü açar.
   - **Diğer bilgiler** düğmesi raf, stok sınırı, fotoğraf, tedarikçi, barkod ve SKT alanlarını açar.
-- **IFS kodu (isteğe bağlı):** yalnız yöneticiye ve sipariş (talep) listesine görünür. Başka biri yazarsa kod
+- **IFS kodu (isteğe bağlı):** herkese görünür. Yönetici dışında biri yazarsa ya da Excel'den gelirse kod
   **yönetici onayı** bekler; yönetici **Ürünler → IFS onayı**'ndan onaylar veya reddeder. IFS kodu olmayan ürünün
-  hücresi talep listesinde sarı görünür. Eski IFS kodlu etiketler okunmaya devam eder.
+  hücresi talep listesinde sarı görünür. Onaylı kodu olmayan üründe her işlemde **kritik uyarı** çıkar; işlem yine
+  kaydedilebilir. Yönetici birden çok kodu birlikte onaylayabilir. Eski IFS kodlu etiketler okunmaya devam eder.
   - **Kritik uyarı:** onaylanmayan kod sipariş listesine girmez. Onay bekleyen kodlar ve sipariş gerektiği hâlde onaylı
     IFS kodu olmayan ürünler **Gösterge paneli**'nde kırmızı görünür. Onay bekleyen kodlar yöneticiye zilde de
     bildirilir. Talep listesinde onay bekleyen hücrede kırmızı zeminde **ONAY BEKLİYOR** yazar.

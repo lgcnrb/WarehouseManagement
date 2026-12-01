@@ -194,7 +194,7 @@ function excelImportButton(kind, text, onDone) {                // choose a file
       const issues = table([{ t: t("xlRow"), n: 1 }, { t: t("xlState") }, { t: t("xlRecord"), wrap: 1 }, { t: t("xlIssue"), wrap: 1 }],
         lines.map((cells, i) => ({ key: i, cells })), { cap: 1 });
       dialog(text, h("div", { class: "col" }, h("p", { class: "muted", text: t("xlNote") }), form(rows),
-        lines.length ? issues.el : null, kind === "products" && !can("ifs") ? h("p", { class: "muted", text: t("xlIfs") }) : null), r.new + r.update ? [{ text: t("xlApply"), icon: "check", onclick: async () => {
+        lines.length ? issues.el : null, kind === "products" ? h("p", { class: "muted", text: t("xlIfs") }) : null), r.new + r.update ? [{ text: t("xlApply"), icon: "check", onclick: async () => {
         const done = await act("excel_setup", { kind, data, apply: true });
         toast(t("xlSaved").replace("{n}", done.saved), "ok");
         if ((done.photo_errors || []).length) toast(t("xlPhotoErr").replace("{rows}", done.photo_errors.join(", ")), "err");

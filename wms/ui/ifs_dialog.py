@@ -1,11 +1,11 @@
 # Copyright (c) 2026 Selim Birincioğlu. MIT License.
 # Depo Yönetimi (WarehouseManagement): https://github.com/lgcnrb — see LICENSE.
 # SPDX-License-Identifier: MIT
-"""IFS codes waiting for the administrator: approve or reject the selected one."""
-from PyQt6.QtWidgets import QDialog, QHBoxLayout, QVBoxLayout
+"""IFS codes waiting for the administrator: approve or reject the selected ones."""
+from PyQt6.QtWidgets import QAbstractItemView, QDialog, QHBoxLayout, QMessageBox, QVBoxLayout
 
 from ..services import auth, catalog
-from .base import Cell, make_table, selected_key, set_rows
+from .base import Cell, key_at, make_table, set_rows
 from .widgets import button, label
 
 
@@ -19,9 +19,10 @@ class IfsDialog(QDialog):
         lay.setContentsMargins(22, 20, 22, 18)
         lay.setSpacing(12)
         lay.addWidget(label("IFS onayı", h2=True))
-        lay.addWidget(label("Onaylanan kod yalnız yöneticiye ve sipariş listesine görünür.", muted=True, wrap=True))
+        lay.addWidget(label("Kodları karşılaştırıp onaylayın. Onaylanan kod sipariş listesine girer. Birden çok satır seçebilirsiniz.", muted=True, wrap=True))
         self.table = make_table(["Stok kodu", "Ürün", "Marka", "Model", "Kayıtlı IFS", "Yeni IFS", "Giren"], stretch=1,
                                 keep=[0, 4, 5])
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.table.empty_text = "Onay bekleyen IFS kodu yok"
         self.table.itemSelectionChanged.connect(self._sync)
         lay.addWidget(self.table, 1)
@@ -35,7 +36,10 @@ class IfsDialog(QDialog):
         self.no.clicked.connect(lambda: self.decide(False))
         self.ok = button("Onayla", "check", variant="primary")
         self.ok.clicked.connect(lambda: self.decide(True))
+        every = button("Tümünü seç")
+        every.clicked.connect(self.table.selectAll)
         row.addWidget(close)
+        row.addWidget(every)
         row.addStretch(1)
         row.addWidget(self.no)
         row.addWidget(self.ok)
@@ -51,22 +55,32 @@ class IfsDialog(QDialog):
             self.table.selectRow(0)
         self._sync()
 
+    def _chosen(self) -> list[dict]:
+        keys = {key_at(self.table, x.row()) for x in self.table.selectionModel().selectedRows()}
+        return [r for r in self.rows if r["id"] in keys]
+
     def _sync(self):
-        on = selected_key(self.table) is not None
-        self.ok.setEnabled(on)
-        self.no.setEnabled(on)
+        n = len(self._chosen())
+        self.ok.setEnabled(n > 0)
+        self.no.setEnabled(n > 0)
+        self.ok.setText(f"Onayla ({n})" if n > 1 else "Onayla")
+        self.no.setText(f"Reddet ({n})" if n > 1 else "Reddet")
 
     def decide(self, approve: bool):
-        r = next((r for r in self.rows if r["id"] == selected_key(self.table)), None)
-        if r is None:
+        rows = self._chosen()
+        if not rows:
             return
-        self.err.setText("")
-        try:
-            with self.ctx.scope() as s:
-                p = catalog.decide_ifs(s, r["id"], r["request"], approve)
-                auth.audit(s, self.ctx.username, "PRODUCT_SAVE", f"{p.sku} IFS kodu {'onaylandı' if approve else 'reddedildi'}")
-        except catalog.CatalogError as e:
-            self.err.setText(str(e))
-        else:
+        if len(rows) > 1 and QMessageBox.question(
+                self, "IFS onayı", f"{len(rows)} IFS kodu onaylansın mı?" if approve else
+                f"{len(rows)} IFS kodu reddedilsin mi? Reddedilen kodlar silinir.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
+        with self.ctx.scope() as s:
+            done, problems = catalog.decide_ifs_many(s, [(r["id"], r["request"]) for r in rows], approve)
+            for sku in done:
+                auth.audit(s, self.ctx.username, "PRODUCT_SAVE", f"{sku} IFS kodu {'onaylandı' if approve else 'reddedildi'}")
+        if done:
             self.ctx.data_changed.emit()
         self.reload()
+        self.err.setText("\n".join(problems[:5]) + (f"\n… (+{len(problems) - 5})" if len(problems) > 5 else ""))

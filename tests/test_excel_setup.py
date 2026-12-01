@@ -51,6 +51,10 @@ def row(n, code=None, **kw):
             d.get("p2", "Tip"), d["v2"]]
 
 
+def approve_all(s):
+    assert catalog.decide_ifs_many(s, [(r["id"], r["request"]) for r in catalog.pending_ifs(s)], True)[1] == []
+
+
 def issue(res):
     return {r["row"]: r["note"] for r in res["issues"]}
 
@@ -62,7 +66,7 @@ def test_check_writes_nothing_and_apply_is_repeatable(s):
     assert [s.scalar(select(func.count()).select_from(m)) for m in (Product, Category, PickValue)] == [0, 0, 0]
     assert xs.apply(s, "products", data, "admin")["saved"] == 2
     p = s.scalar(select(Product).where(Product.code == "K-2"))
-    assert p.specs == {"uzunluk": 12.5, "tip": "A"} and p.ifs == IFS.format(2) and p.sku == "KYS-0002" and p.category.name == "Kayış"
+    assert p.specs == {"uzunluk": 12.5, "tip": "A"} and (p.ifs, p.ifs_request) == ("", IFS.format(2)) and p.sku == "KYS-0002" and p.category.name == "Kayış"
     assert [(f["label"], f["type"], f["unit"]) for f in p.category.fields] == [("Uzunluk", "number", "mm"), ("Tip", "text", "")]
     again = xs.check(s, "products", data)
     assert (again["new"], again["update"], again["same"]) == (0, 0, 2)
@@ -72,6 +76,7 @@ def test_check_writes_nothing_and_apply_is_repeatable(s):
 def test_update_keeps_empty_fields_stock_price_and_unit(s):
     xs.apply(s, "products", book([row(1)]), "admin")
     p = s.scalar(select(Product))
+    approve_all(s)
     stock.receive(s, p.id, 5, "ANA", user="admin")
     p.price, p.description, p.active = 12.0, "eski", False
     s.flush()
@@ -91,6 +96,7 @@ def test_update_keeps_empty_fields_stock_price_and_unit(s):
 
 def test_a_doubtful_ifs_code_is_left_out_but_the_product_is_saved(s):
     xs.apply(s, "products", book([row(1), row(2)]), "admin")
+    approve_all(s)
     data = book([
         row(1, ifs=IFS.format(2), name="Yeni ad"),   # K-2's code
         row(9, ifs=IFS.format(1)),                   # a new product with K-1's code: never becomes K-1
@@ -107,13 +113,22 @@ def test_a_doubtful_ifs_code_is_left_out_but_the_product_is_saved(s):
     assert got == {"K-1": IFS.format(1), "K-2": IFS.format(2), **{f"K-{n}": "" for n in (5, 6, 7, 8, 9)}}
 
 
-def test_ifs_codes_from_an_engineer_wait_for_approval(s):
-    with authz.acting("ENGINEER", "muh"):
-        xs.apply(s, "products", book([row(1)]), "muh")
+@pytest.mark.parametrize("role", ["ADMIN", "ENGINEER"])
+def test_ifs_codes_from_a_file_wait_for_approval(s, role):
+    with authz.acting(role, "kisi"):
+        xs.apply(s, "products", book([row(1)]), "kisi")
     p = s.scalar(select(Product))
-    assert (p.ifs, p.ifs_request, p.ifs_request_by) == ("", IFS.format(1), "muh")
-    with authz.acting("ENGINEER", "muh"):
+    assert (p.ifs, p.ifs_request, p.ifs_request_by) == ("", IFS.format(1), "kisi")
+    with authz.acting(role, "kisi"):
         assert xs.check(s, "products", book([row(1)]))["same"] == 1
+        xs.apply(s, "products", book([row(1, name="Yeni ad")]), "kisi")                 # neither approved nor withdrawn
+    assert (p.name, p.ifs, p.ifs_request) == ("Yeni ad", "", IFS.format(1))
+    approve_all(s)
+    with authz.acting("ENGINEER", "muh"):
+        catalog._enter_ifs(s, p, IFS.format(9))
+    with authz.acting(role, "kisi"):                                                    # the file has the approved code
+        xs.apply(s, "products", book([row(1, name="Son ad")]), "kisi")
+    assert (p.name, p.ifs, p.ifs_request) == ("Son ad", IFS.format(1), IFS.format(9))
 
 
 def test_stock_code_finds_the_product_and_brand_is_completed(s):
@@ -121,7 +136,7 @@ def test_stock_code_finds_the_product_and_brand_is_completed(s):
     p = s.scalar(select(Product))
     sku = p.sku
     assert xs.apply(s, "products", book([row(1)]), "admin")["saved"] == 1         # the same product, completed
-    assert (p.sku, p.ifs, p.brand) == (sku, IFS.format(1), "ABC") and s.scalar(select(func.count(Product.id))) == 1
+    assert (p.sku, p.ifs_request, p.brand) == (sku, IFS.format(1), "ABC") and s.scalar(select(func.count(Product.id))) == 1
     q = catalog.save_product(s, None, {"name": "Modelsiz", "category_id": p.category_id})     # no model: only its stock code
     head = HEAD + ["Stok kodu"]
     blank = [None, "Modelsiz yeni", "", "", "", "", None, None, None, None]
@@ -407,15 +422,17 @@ def test_products_are_downloaded_corrected_and_imported_again(s, tmp_path):
         xs.template(s, "machines", path, filled=True)
 
 
-def test_only_the_administrators_download_has_ifs_codes(s, tmp_path):
-    xs.apply(s, "products", book([row(1)]), "admin")
-    for role, shown in (("ADMIN", True), ("ENGINEER", False)):
+def test_the_download_has_the_ifs_codes(s, tmp_path):
+    xs.apply(s, "products", book([row(1), row(2)]), "admin")                            # one approved, one waiting
+    p = s.scalar(select(Product).where(Product.code == "K-1"))
+    catalog.decide_ifs(s, p.id, p.ifs_request, True)
+    for role in ("ADMIN", "ENGINEER"):
         path = str(tmp_path / f"{role}.xlsx")
         with authz.acting(role, "x"):
             xs.template(s, "products", path, filled=True)
             res = xs.check(s, "products", path)
         text = str([c.value for r in load_workbook(path)["Veri Girişi"].iter_rows() for c in r])
-        assert (IFS.format(1) in text) == shown and res["same"] == 1
+        assert IFS.format(1) in text and IFS.format(2) in text and res["same"] == 2
     with authz.acting("OPERATOR", "op"), pytest.raises(xs.ExcelSetupError):
         xs.template(s, "products", str(tmp_path / "op.xlsx"), filled=True)
 

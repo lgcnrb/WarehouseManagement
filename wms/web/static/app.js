@@ -808,6 +808,8 @@ async function productInfo(id) {
   const dd = dialog(`${t("productInfo")} · ${p.sku}`, h("div", { class: "pinfo" },
     h("div", { class: "row" }, h("div", { class: "w2" }, h("h1", { text: p.sku }), h("h3", { text: p.name }),
       h("div", { class: "muted", text: [`${p.brand} ${modelOf(p)}`.trim(), tr(p.category || "Kategorisiz"), `${t("unitW")} ${unit}`].join(" · ") }),
+      h("div", {}, h("b", { text: t("ifsL") + ": " }), h("span", { class: p.ifs_state === "approved" ? "" : "tone-danger",
+        text: p.ifs_state === "pending" ? `${p.ifs_code} · ${t("ifsWait")}` : p.ifs_code || t("ifsYok") })),
       d.tech.length ? [h("b", { text: t("techInfo") }), tech] : null, p.description ? h("div", { text: p.description }) : null,
       p.supplier ? h("div", {}, h("b", { text: t("supplier") + " " }), p.supplier) : null), photoPanel),
     h("div", { class: "kpis" }, k1, k2, k3, k4), tabSeg, tabs,

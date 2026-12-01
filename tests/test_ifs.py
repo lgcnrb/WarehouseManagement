@@ -1,8 +1,8 @@
 # Copyright (c) 2026 Selim Birincioğlu. MIT License.
 # Depo Yönetimi (WarehouseManagement): https://github.com/lgcnrb — see LICENSE.
 # SPDX-License-Identifier: MIT
-"""IFS code: optional, approved by the administrator, only for the administrator and the order list;
-everyone works with the system's stock code (KNV-0001). All codes here are invented."""
+"""IFS code: optional, seen by everyone, approved by the administrator; without an approved code operations only warn.
+Everyone works with the system's stock code (KNV-0001). All codes here are invented."""
 import pytest
 from openpyxl import load_workbook
 
@@ -82,24 +82,90 @@ def test_rejected_and_conflicting_requests_change_nothing(eng):
         assert (p.ifs, q.ifs, q.ifs_request) == (IFS2, "", IFS2)
 
 
-def test_only_the_administrator_sees_the_code(eng):
+def test_everyone_sees_the_code_but_only_the_administrator_approves(eng):
     from wms.services import product_sheet, web_pages, web_views
     with session_scope(eng) as s:
-        p = _new(s, "Gizli", ifs=IFS)
-        pid = p.id
-    users = {r: {"username": r.lower(), "role": r} for r in ("ADMIN", "ENGINEER", "OPERATOR", "VIEWER")}
-    for role, user in users.items():
+        a = _new(s, "Onaylı", ifs=IFS)
+        with authz.acting("ENGINEER", "muh"):
+            b = _new(s, "Bekleyen", ifs=IFS2)
+        ids = a.id, b.id
+    for role in ("ADMIN", "ENGINEER", "OPERATOR", "VIEWER"):
+        user = {"username": role.lower(), "role": role}
         with authz.acting(role, user["username"]), session_scope(eng) as s:
-            form = web_pages.call(s, user, "product_form", "r", {"id": pid})
-            assert (IFS in str(form)) == (role == "ADMIN")
-            everything = [catalog.list_products(s), product_sheet.sheet(s, pid), web_views.products(s),
-                          stock.search_stock(s, "", "", None), web_pages.export_file(s, "products", {}, user)]
-            assert IFS not in str(everything)
-            assert catalog.list_products(s, IFS) == [] and catalog.by_code(s, IFS) is None     # cannot be looked up
+            for pid, code, state in ((ids[0], IFS, "approved"), (ids[1], IFS2, "pending")):
+                d = product_sheet.sheet(s, pid)["product"]
+                assert (d["ifs_code"], d["ifs_state"]) == (code, state)
+                assert code in str(web_views.products(s)) and [p["id"] for p in catalog.list_products(s, code)] == [pid]
+                assert catalog.ifs_info(s, pid)["state"] == state
             if role != "ADMIN":
                 for name, mode in (("ifs_pending", "r"), ("ifs_decide", "w")):
-                    with pytest.raises(web_pages.PageError):
-                        web_pages.call(s, user, name, mode, {"id": pid, "code": IFS, "approve": True})
+                    for body in ({"id": ids[1], "code": IFS2}, {"items": [{"id": ids[1], "code": IFS2}]}):
+                        with pytest.raises(web_pages.PageError):
+                            web_pages.call(s, user, name, mode, {**body, "approve": True})
+                assert s.get(Product, ids[1]).ifs == ""
+
+
+def test_saving_a_product_never_approves_the_waiting_code(eng):
+    """The dict that the screens show is also what they save."""
+    with session_scope(eng) as s:
+        with authz.acting("ENGINEER", "muh"):
+            p = _new(s, "P", ifs=IFS)
+        with authz.acting("ADMIN", "yon"):
+            catalog.save_product(s, p.id, {**catalog.product_dict(p), "name": "Yeni ad"})
+        assert (p.name, p.ifs, p.ifs_request) == ("Yeni ad", "", IFS)
+
+
+def test_the_critical_warning_never_stops_an_operation(eng):
+    from wms.services import field_ops, op_warnings, web_pages
+    with session_scope(eng) as s:
+        none, approved = _new(s, "Yok"), _new(s, "Onaylı", ifs=IFS)
+        with authz.acting("ENGINEER", "muh"):
+            waiting = _new(s, "Bekleyen", ifs=IFS2)
+        stock.add_location(s, "KUCUK:B1-1")
+        for p, text in ((none, "IFS kodu yok"), (waiting, IFS2), (approved, "")):
+            stock.set_product_addresses(s, p.id, ["KUCUK:B1-1"])
+            for op in ("receive", "putaway", "transfer", "area_out", "issue"):
+                first = (op_warnings.warnings(s, op, p.id, 1) or [""])[0]
+                assert (first.startswith("KRİTİK") and text in first) if text else "IFS" not in first
+            lot = stock.receive(s, p.id, 5, "KUCUK", to_addr="KUCUK:B1-1").batch            # allowed
+            assert bool(field_ops.scan(s, lot, "area_out")["product"]["ifs_warning"]) == bool(text)
+            stock.to_area(s, p.id, 2, "KUCUK:B1-1", batch=lot)
+        rows = web_pages.call(s, {"username": "a", "role": "ADMIN"}, "addr_contents", "r", {"addr": "KUCUK:B1-1"})["rows"]
+        assert sorted(bool(r["ifs_warning"]) for r in rows) == [False, True, True]
+        assert stock.verify_balances(s) == []
+
+
+def test_several_codes_are_decided_at_once(eng):
+    with session_scope(eng) as s:
+        with authz.acting("ENGINEER", "muh"):
+            a, b, c = _new(s, "A", ifs=IFS), _new(s, "B", ifs=IFS2), _new(s, "C", ifs="1-02-03-00000-00003")
+        with authz.acting("ADMIN", "yon"):
+            catalog.save_product(s, _new(s, "D").id, {"name": "D", "ifs": IFS2})              # B's code is taken meanwhile
+            done, problems = catalog.decide_ifs_many(s, [(a.id, IFS), (b.id, IFS2), (c.id, "1-02-03-00000-00009")], True)
+            assert done == [a.sku] and len(problems) == 2 and problems[0].startswith(b.sku) and "değişti" in problems[1]
+            assert (a.ifs, b.ifs, b.ifs_request, c.ifs) == (IFS, "", IFS2, "")               # the others stay waiting
+            assert catalog.decide_ifs_many(s, [(b.id, IFS2), (c.id, c.ifs_request)], False)[1] == []
+            assert catalog.pending_ifs(s) == []
+
+
+def test_approval_window_with_several_rows(eng, monkeypatch):
+    from PyQt6.QtWidgets import QMessageBox
+    from wms.ui.base import Context
+    from wms.ui.ifs_dialog import IfsDialog
+    with session_scope(eng) as s, authz.acting("ENGINEER", "muh"):
+        ids = [_new(s, n, ifs=c).id for n, c in (("A", IFS), ("B", IFS2))]
+    dlg = IfsDialog(Context(eng, {"username": "yon", "role": "ADMIN"}))
+    dlg.table.selectAll()
+    assert dlg.ok.text() == "Onayla (2)"
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.No)
+    dlg.decide(True)
+    with session_scope(eng) as s:
+        assert len(catalog.pending_ifs(s)) == 2
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes)
+    dlg.decide(True)
+    with session_scope(eng) as s:
+        assert [s.get(Product, i).ifs for i in ids] == [IFS, IFS2]
+    assert dlg.table.rowCount() == 0 and not dlg.ok.isEnabled()
 
 
 def test_old_database_gets_its_own_codes_and_old_labels_still_work(eng):
@@ -207,3 +273,38 @@ def test_unapproved_codes_are_critical(eng):
         assert not tasks("OPERATOR") and IFS not in str((admin, engineer))
         catalog.decide_ifs(s, pid, IFS, True)
         assert alerts() == {"pending": 0, "order": 0} and not tasks("ADMIN")
+
+
+def test_the_warning_is_on_the_terminal_and_the_address_transfer(eng):
+    """The real screens: the warning is shown, and the operation is saved."""
+    from wms.ui.base import Context
+    from wms.ui.pages.address_ops import AddressTransferPage
+    from wms.ui.pages.terminal import TerminalPage
+    with session_scope(eng) as s:
+        with authz.acting("ENGINEER", "muh"):
+            p = _new(s, "Bekleyen", ifs=IFS)
+        for addr in ("KUCUK:B1-1", "KUCUK:B1-2"):
+            stock.add_location(s, addr)
+        stock.set_product_addresses(s, p.id, ["KUCUK:B1-1", "KUCUK:B1-2"])
+        pid, lot = p.id, stock.receive(s, p.id, 5, "KUCUK", to_addr="KUCUK:B1-1").batch
+    ctx = Context(eng, {"username": "yon", "role": "ADMIN", "full_name": "Yönetici"})
+    page = TerminalPage(ctx)
+    page.refresh()
+    page.scan.setText(lot)
+    page.on_scan()
+    assert page.item is not None and IFS in page.info.text() and "KRİTİK" in page.info.text()
+    page.f_qty.setValue(1)
+    page.submit()
+    with session_scope(eng) as s:
+        assert sum(q for (_l, _p), q in stock.totals(s, pid).items()) == 5 and stock.batches_at(
+            s, pid, stock.get_location(s, "KUCUK:B1-1").id)[0][1] == 4
+    move = AddressTransferPage(ctx)
+    move.refresh()
+    move.scan.setText(lot)
+    move.on_scan()
+    move.f_dst.setCurrentIndex(move._find(move.f_dst, "KUCUK:B1-2"))
+    assert IFS in move.summary.text() and move.go.isEnabled()
+    move.submit()
+    with session_scope(eng) as s:
+        assert stock.batches_at(s, pid, stock.get_location(s, "KUCUK:B1-2").id)[0][1] == 4
+        assert stock.verify_balances(s) == []

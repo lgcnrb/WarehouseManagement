@@ -12,7 +12,8 @@ from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import (QDialog, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QScrollArea, QSizePolicy,
                              QTabWidget, QVBoxLayout, QWidget)
 
-from ..services import product_sheet
+from ..i18n import t as _tr
+from ..services import catalog, product_sheet
 from ..units import fmt
 from . import icons
 from .base import Cell, make_table, set_rows
@@ -211,7 +212,9 @@ class ProductInfoDialog(QDialog):
                           if not p["active"] else "Yalnızca görüntüleme · değiştirmek için Düzenle")
 
         e = lambda x: escape(x) if x else f"<span style='color:{muted}'>—</span>"           # noqa: E731
-        basic = [("Marka", e(p["brand"])), ("Üretici kodu", e("" if p["code"] == p["sku"] else p["code"])), ("Ürün adı", e(p.get("raw_name") or p["name"])),
+        red = f"<span style='color:{T.c['danger']}'>"
+        ifs = escape(_tr(catalog.ifs_text(p) or "IFS yok"))
+        basic = [("IFS kodu", ifs if p["ifs_state"] == "approved" else f"{red}{ifs}</span>"), ("Marka", e(p["brand"])), ("Üretici kodu", e("" if p["code"] == p["sku"] else p["code"])), ("Ürün adı", e(p.get("raw_name") or p["name"])),
                  ("Kategori", e(p["category"] or "Kategorisiz")), ("Birim", e(u)), ("Tedarikçi", e(p.get("supplier"))),
                  ("Kullanım yeri / açıklama", e(p.get("description"))), ("Sarf malzeme türü", e(p.get("consumable")))]
         if "price" in d:                                  # cost permission only

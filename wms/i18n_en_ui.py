@@ -1406,7 +1406,6 @@ Excel'deki resimler okunamadı. Hiçbir şey aktarılmadı. || The pictures in t
 Dosya çok büyük (en çok 800 MB). Excel'de resimleri sıkıştırıp yeniden kaydedin. || The file is too large (at most 800 MB). Compress the pictures in Excel and save it again.
 {} resim alınmadı: resim sütununda değil ya da hücrede birden çok resim var || {} pictures not taken: not in a picture column, or more than one picture in the cell
 Yönetici onayı bekleyen IFS kodları || IFS codes waiting for the administrator's approval
-Onaylanan kod yalnız yöneticiye ve sipariş listesine görünür. || An approved code is shown only to the administrator and on the order list.
 Onay bekleyen IFS kodu yok || No IFS code is waiting for approval
 Kayıtlı IFS || Saved IFS
 Yeni IFS || New IFS
@@ -1416,7 +1415,6 @@ Onayla || Approve
 {} IFS kodu reddedildi || {} IFS code rejected
 {}: IFS kodu onaylandı || {}: IFS code approved
 {}: IFS kodu reddedildi || {}: IFS code rejected
-IFS kodunu görme ve onaylama || Seeing and approving IFS codes
 '{}' geçerli bir IFS kodu değil (rakam ve tire, ör. {}) || '{}' is not a valid IFS code (digits and dashes, e.g. {})
 Bu IFS kodu başka üründe kayıtlı: {} || Another product has this IFS code: {}
 Bu IFS kodu kullanılamıyor; yöneticiye sorun || This IFS code cannot be used; ask the administrator
@@ -3207,4 +3205,15 @@ Dosyada yüklenecek miktar yok: stok YÜKLENMEZ, yalnız raflar ve bilgiler kayd
 {} stok kaydı yüklenir. Stok yalnız bir kez yüklenebilir. || {} stock records will be loaded. Stock can be loaded only once.
 Önce prova yapılır ve iki yere tam yedek alınır. || A rehearsal and a full backup in two places come first.
 Raflar ve bilgiler kaydedildi, stok YÜKLENMEDİ. Miktarları yazıp yeniden yükleyin || The shelves and the data were saved, stock was NOT loaded. Enter the quantities and load again
+Kodları karşılaştırıp onaylayın. Onaylanan kod sipariş listesine girer. Birden çok satır seçebilirsiniz. || Compare the codes and approve them. An approved code is used on the order list. You can select several rows.
+IFS kodunu onaylama || Approving IFS codes
+IFS yok || No IFS
+onay bekliyor || waiting for approval
+{} · onay bekliyor || {} · waiting for approval
+KRİTİK: IFS kodu onaylanmadı ({}). Yönetici onaylamalı. || CRITICAL: the IFS code is not approved ({}). The administrator has to approve it.
+KRİTİK: IFS kodu yok. Sipariş için onaylı IFS kodu gerekir. || CRITICAL: there is no IFS code. Ordering needs an approved IFS code.
+Onayla ({}) || Approve ({})
+Reddet ({}) || Reject ({})
+{} IFS kodu onaylansın mı? || Approve {} IFS codes?
+{} IFS kodu reddedilsin mi? Reddedilen kodlar silinir. || Reject {} IFS codes? Rejected codes are removed.
 """

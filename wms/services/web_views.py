@@ -188,6 +188,7 @@ def products(s: Session, text: str = "", category_id: int | None = None, inactiv
                 x = stock.status_for(q.get(key, 0), r[0], factor)
                 st = x if x == "KRİTİK" or (x == "UYARI" and st != "KRİTİK") else (st or x)
         rows.append({"id": p["id"], "sku": p["sku"], "brand": p["brand"], "code": p["model"], "name": p["name"],
+                     "ifs_code": p["ifs_code"], "ifs_state": p["ifs_state"],
                      "category": p["category"], "unit": p["unit"], "ana": q.get("ANA", 0), "kucuk": q.get("KUCUK", 0),
                      "area": q.get("area", 0), "specs": catalog.specs_summary(p, cat_fields), "active": p["active"],
                      "status": st if p["active"] else "PASİF",

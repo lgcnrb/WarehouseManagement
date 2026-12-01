@@ -6,7 +6,7 @@ import os
 
 APP_NAME = "Depo Yönetimi"
 APP_ORG = os.environ.get("WMS_SETTINGS_ORG", "WarehouseManagement")   # tests use a separate settings key
-VERSION = "1.9.1"
+VERSION = "1.9.2"
 AUTHOR = "Selim Birincioğlu"                  # copyright holder (LICENSE)
 AUTHOR_URL = "https://github.com/lgcnrb"
 
@@ -43,7 +43,7 @@ PERMISSIONS = {
     "plan": _STAFF,                               # order, reservation, count plan settings
     "audit": _STAFF,                              # audit log screen
     "cost": _STAFF,                               # see prices, usage cost and stock value (desktop)
-    "ifs": {"ADMIN"},                             # see and approve the company's IFS codes
+    "ifs": {"ADMIN"},                             # approve the company's IFS codes (everyone sees them)
     "users": {"ADMIN"},
     "settings": {"ADMIN"},
 }
@@ -70,7 +70,7 @@ PERMISSION_LABELS = {
     "plan": "Sipariş, rezervasyon, sayım planı",
     "audit": "Denetim kaydı",
     "cost": "Maliyet ve fiyat görme",
-    "ifs": "IFS kodunu görme ve onaylama",
+    "ifs": "IFS kodunu onaylama",
     "users": "Kullanıcı yönetimi",
     "settings": "Ayarlar ve yedekleme",
 }

@@ -620,7 +620,7 @@ def test_operations_summary_guides_user(tmp_path):
     init_db(eng)
     with session_scope(eng) as s:
         auth.create_user(s, "admin", "Admin", "ADMIN", "admin12345")
-        pid = catalog.save_product(s, None, {"brand": "X", "code": "P"}).id
+        pid = catalog.save_product(s, None, {"brand": "X", "code": "P", "ifs": "1-02-03-00000-00001"}).id
         stock.add_location(s, "ANA:A1-1")
         stock.receive(s, pid, 5)
     with session_scope(eng) as s:

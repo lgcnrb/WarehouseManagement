@@ -15,6 +15,11 @@ from ..dialogs import ProductDialog
 from ..widgets import Card, button, label, search_edit
 
 
+def ifs_cell(p: dict) -> Cell:
+    """Red while there is no approved code."""
+    return Cell(catalog.ifs_text(p) or "IFS yok", None if p["ifs_state"] == "approved" else "danger")
+
+
 class ProductsPage(Page):
     title = "Ürünler"
     subtitle = "Tüm ekipman kataloğu: servo motor, motor, kayış, rulman, sensör…"
@@ -74,10 +79,10 @@ class ProductsPage(Page):
         bar.addWidget(self.count)
         self.body.addLayout(bar)
         card = Card()
-        self.table = make_table(["Stok kodu", "Marka", "Üretici kodu", "Ürün", "Kategori", "Özellikler", "Ana",
-                                 "Küçük", "Alanda", "Durum", "SKT", "Sarf"], stretch=[3], keep=[0, 9])
+        self.table = make_table(["Stok kodu", "IFS kodu", "Marka", "Üretici kodu", "Ürün", "Kategori", "Özellikler",
+                                 "Ana", "Küçük", "Alanda", "Durum", "SKT", "Sarf"], stretch=[4], keep=[0, 1, 10])
         self.table.empty_text = "Eşleşen ürün yok. Aramayı temizleyin veya başka bir kategori seçin."
-        for c, tip in ((6, "Ana depoda kullanılabilir"), (7, "Küçük depoda kullanılabilir"), (8, "Ekipman alanında")):
+        for c, tip in ((7, "Ana depoda kullanılabilir"), (8, "Küçük depoda kullanılabilir"), (9, "Ekipman alanında")):
             self.table.horizontalHeaderItem(c).setToolTip(tip)
         self.table.doubleClicked.connect(lambda _: self.show_info(selected_key(self.table)))   # info page; edit from there
         self.table.itemSelectionChanged.connect(self._sync_toggle)
@@ -130,7 +135,7 @@ class ProductsPage(Page):
             ar = tot.get(p["id"], {}).get("area", 0)
             expiry = p["has_expiry"]
             expiry_status = "SKT var" if expiry is True or p["shelf_life_months"] else "SKT'siz" if expiry is False else "—"
-            rows.append([Cell(p["sku"], bold=True), p["brand"], p["model"], p["name"], p["category"] or "—",
+            rows.append([Cell(p["sku"], bold=True), ifs_cell(p), p["brand"], p["model"], p["name"], p["category"] or "—",
                          catalog.specs_summary(p, self.cat_fields) or "—", a, k, ar, st, expiry_status,
                          p.get("consumable") or "—"])
         self.active_of = {p["id"]: p["active"] for p in prods}

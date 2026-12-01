@@ -17,7 +17,7 @@ from wms.services import excel_setup as xs
 
 PASSWORD = "Yonetici1234"
 NAMES = {"main": "Ana depo rafı", "main_qty": "Ana depo miktarı", "small": "Küçük depo rafı", "small_qty": "Küçük depo miktarı",
-         "low": "Ana depo min", "high": "Ana depo hedef", "code": "Ürün kodu", "name": "Ürün adı *", "brand": "Marka",
+         "low": "Ana depo min", "high": "Ana depo hedef", "code": "Ürün kodu", "ifs": "IFS kodu", "name": "Ürün adı *", "brand": "Marka",
          "cat": "Kategori *", "unit": "Birim", "sku": "Stok kodu"}
 
 

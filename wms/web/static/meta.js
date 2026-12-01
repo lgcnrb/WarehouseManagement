@@ -835,7 +835,7 @@ const META = {
   "Herkesin işlemini iptal etme",
   "Hesap kilitlendi",
   "Hiç sayılmadı",
-  "IFS kodunu görme ve onaylama",
+  "IFS kodunu onaylama",
   "KRİTİK",
   "Karantina",
   "Katalog, makineler, kurallar, sipariş ve rezervasyon, açık sayım ve sayım farkı onayı, raporlar, denetim kaydı, her işlemin iptali ve tüm depo işlemleri.",
