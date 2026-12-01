@@ -11,7 +11,7 @@ from pathlib import Path
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session
 
-from .config import DATA_DIR, DEFAULT_DB_URL, LOAD_ACTION, LOAD_REF
+from .config import DATA_DIR, DEFAULT_DB_URL, EMPTY_LOAD, LOAD_ACTION, LOAD_REF
 from .models import Base, Location, Setting, Warehouse
 from .paths import PRE_MIGRATION, PRE_RESTORE
 
@@ -263,19 +263,24 @@ GUARDS = {
              AND EXISTS (SELECT 1 FROM stock_balance b WHERE b.product_id = NEW.product_id AND b.batch = NEW.batch
                          AND b.location_id <> NEW.location_id AND b.qty > 0.0005)
         BEGIN SELECT RAISE(ABORT, 'WMS: Aynı parti aynı anda iki adreste olamaz'); END""",
-    # --- the first load happens once: its audit record (which nobody can delete) closes it. The stock is written
-    #     before that record, in the same transaction ---
+    # --- the stock is loaded once: the audit record of the load (which nobody can delete) closes it. The stock is
+    #     written before that record, in the same transaction. A load without stock closes nothing ---
     "trg_movement_load_once": f"""
         CREATE TRIGGER IF NOT EXISTS trg_movement_load_once BEFORE INSERT ON movement
         WHEN NEW.ref = '{LOAD_REF}' AND NEW.type = 'RECEIVE'
-         AND EXISTS (SELECT 1 FROM audit_log WHERE action = '{LOAD_ACTION}')
+         AND EXISTS (SELECT 1 FROM audit_log WHERE action = '{LOAD_ACTION}' AND detail NOT LIKE '{EMPTY_LOAD}%')
         BEGIN SELECT RAISE(ABORT, 'WMS: İlk yükleme yalnız bir kez yapılabilir'); END""",
     "trg_audit_load_once": f"""
         CREATE TRIGGER IF NOT EXISTS trg_audit_load_once BEFORE INSERT ON audit_log
         WHEN NEW.action = '{LOAD_ACTION}'
-         AND (EXISTS (SELECT 1 FROM audit_log WHERE action = '{LOAD_ACTION}')
+         AND (EXISTS (SELECT 1 FROM audit_log WHERE action = '{LOAD_ACTION}' AND detail NOT LIKE '{EMPTY_LOAD}%')
               OR EXISTS (SELECT 1 FROM movement WHERE ref <> '{LOAD_REF}' OR type <> 'RECEIVE'))
         BEGIN SELECT RAISE(ABORT, 'WMS: İlk yükleme yalnız hiç stok hareketi yokken, bir kez yapılabilir'); END""",
+    "trg_audit_load_has_stock": f"""
+        CREATE TRIGGER IF NOT EXISTS trg_audit_load_has_stock BEFORE INSERT ON audit_log
+        WHEN NEW.action = '{LOAD_ACTION}'
+         AND (NEW.detail LIKE '{EMPTY_LOAD}%' OR NOT EXISTS (SELECT 1 FROM movement))
+        BEGIN SELECT RAISE(ABORT, 'WMS: Stok yüklenmeden ilk yükleme yapılmış sayılamaz'); END""",
     "trg_audit_no_update": """
         CREATE TRIGGER IF NOT EXISTS trg_audit_no_update BEFORE UPDATE ON audit_log
         BEGIN SELECT RAISE(ABORT, 'WMS: Denetim kaydı değiştirilemez'); END""",
@@ -517,7 +522,19 @@ def _ifs_separate(engine):
 MIGRATIONS.append((28, "IFS code separate from the stock code (optional, approved by the administrator)", _ifs_separate))
 MIGRATIONS.append((29, "Shelves can be taken out of use", lambda e: [_add_missing_columns(e), install_guards(e)]))
 MIGRATIONS.append((30, "Third product photo", lambda e: _add_missing_columns(e)))
+
+
+def _load_guards_by_stock(engine):
+    """The guards of step 31 also closed the load after a workbook without quantities: they are made again."""
+    if engine.url.get_backend_name() == "sqlite":
+        with engine.begin() as c:
+            for name in ("trg_movement_load_once", "trg_audit_load_once"):
+                c.exec_driver_sql(f"DROP TRIGGER IF EXISTS {name}")
+    install_guards(engine)
+
+
 MIGRATIONS.append((31, "The first load can be done only once (guards)", lambda e: install_guards(e)))
+MIGRATIONS.append((32, "A load without stock does not use up the first load (guards)", _load_guards_by_stock))
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 

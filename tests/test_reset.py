@@ -82,6 +82,19 @@ def test_undo_brings_back_the_photos_from_before_the_load(e, tmp_path):
     assert photos() == ["before.jpg"]
 
 
+def test_each_load_is_taken_back_to_the_state_before_it(e, tmp_path):
+    load(e, form(e, tmp_path, [{"main": "A-1"}]))                     # no stock
+    load(e, form(e, tmp_path, [{"main": "A-1", "main_qty": 5}]))
+    do(e, reset.UNDO)
+    assert content(e) == {} and counts(e)[0] == 1                     # the data of the first one is still there
+    load(e, form(e, tmp_path, [{"main": "A-1", "main_qty": 6}]))
+    assert list(content(e).values()) == [6]
+    do(e, reset.UNDO)
+    do(e, reset.UNDO)
+    assert counts(e)[0] == 0
+    sound(e)
+
+
 def test_everything_keeps_only_administrators_and_basic_settings(e, tmp_path):
     loaded(e, tmp_path)
     with session_scope(e) as s:

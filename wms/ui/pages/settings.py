@@ -314,7 +314,7 @@ class SettingsPage(Page):
         hr.addStretch(1)
         health.body.addLayout(hr)
         self.health_lbl = label("Veritabanı uygulama dışından değiştirilmedikçe defter ve anlık stok tablosu her zaman "
-                                "aynıdır; yanlış kayıt 18 veritabanı koruması tarafından engellenir.", muted=True, wrap=True)
+                                "aynıdır; yanlış kayıt 19 veritabanı koruması tarafından engellenir.", muted=True, wrap=True)
         health.body.addWidget(self.health_lbl)
         lay.addWidget(health)
 
@@ -346,8 +346,7 @@ class SettingsPage(Page):
                 grid.addWidget(b, r, c)
         grid.setColumnStretch(4, 1)
         data.body.addLayout(grid)
-        first = Card("Toplu yükleme", "Raflar, ürünler, resimler ve stok tek Excel'den, kurulumdan sonra yalnız bir kez "
-                                      "yüklenir")
+        first = Card("Toplu yükleme", "Raflar, ürünler, resimler ve stok tek Excel'den; stok yalnız bir kez yüklenir")
         from .. import first_load
         fr = QHBoxLayout()
         self.load_btn = button("Excel'i yükle…", "upload", variant="primary", tip="Önce kontrol edilir; yönetici parolası gerekir")

@@ -1144,7 +1144,8 @@ Uygulamayı yeni kurduysanız şu sırayı izleyin; her adım bir sonrakinin ön
 ### Toplu yükleme (kurulumdan sonra bir kez)
 
 **Ayarlar → Veri ve yedek → Toplu yükleme.** Raflar, ürünler, resimler, başlangıç stoğu, min / hedef miktarlar ve
-makineler tek Excel'den yüklenir. Yalnız yönetici, **yalnız bir kez** ve hiç stok hareketi yokken yapabilir.
+makineler tek Excel'den yüklenir. Yalnız yönetici, hiç stok hareketi yokken yapabilir. **Stok yalnız bir kez yüklenir.**
+Hiç miktar yazılmamış dosya yalnız rafları ve bilgileri kaydeder; toplu yükleme **açık kalır**.
 
 1. **Yükleme Excel'ini indir**'e basın. Uygulamada kayıtlı ürünler varsa dosya onlarla dolu gelir.
 2. Dosyayı doldurun:
@@ -1164,6 +1165,7 @@ makineler tek Excel'den yüklenir. Yalnız yönetici, **yalnız bir kez** ve hi�
 6. Bitince **Etiketler → Stoktaki partiler** ve **Adres etiketleri**'nden etiketleri toplu basın.
 
 > - **Boş miktar 0 değildir:** "bilinmiyor" demektir, stok girilmez ve ürün listelenir. Stok yoksa `0` yazın.
+>   Stok yüklendikten sonra kalanlar yalnız *Mal geldi* ile girilir; yüklemeden önce miktarları tamamlayın.
 > - Rafı boş, miktarı dolu ürün **giriş alanına** konur (uyarı çıkar); sonra *Rafa koy* ile yerleştirin.
 > - **Parti kodu:** farklı ürünler farklı kod alır. Aynı ürün başka raftaysa aynı kodun alt partisi olur (`…01`);
 >   SKT'si farklıysa ayrı kod alır. Aynı ürün, raf ve SKT iki kez yazılamaz; toplamı tek satıra yazın.

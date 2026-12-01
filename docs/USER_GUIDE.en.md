@@ -1153,8 +1153,8 @@ If you have just installed the app, follow this order; each step is a prerequisi
 ### Bulk load (once, after installation)
 
 **Settings → Data and backup → Bulk load.** Shelves, products, pictures, opening stock, min / target quantities and
-machines come from one Excel file. Only an administrator can do it, **only once**, and only while there is no stock
-movement.
+machines come from one Excel file. Only an administrator can do it, and only while there is no stock movement. **Stock
+is loaded only once.** A file without any quantity saves the shelves and the data only; the load **stays open**.
 
 1. Press **Download the load workbook**. Products already stored are in it. The workbook's sheet and column names are
    Turkish; do not change them.
@@ -1175,7 +1175,7 @@ movement.
 6. Then print the labels in one go: **Labels → Lots in stock** and **Location labels**.
 
 > - **An empty quantity is not 0:** it means "not known"; no stock is entered and the product is listed. Enter `0` if
->   there is none.
+>   there is none. After the stock load the rest can only be entered with *Goods arrived*: complete the quantities first.
 > - A product with a quantity but no shelf goes to the **receiving area** (with a warning); put it on a shelf later.
 > - **Lot codes:** different products get different codes. The same product on another shelf gets a sub-lot of the same
 >   code (`…01`); with another expiry date it gets its own code. The same product, shelf and expiry date cannot be

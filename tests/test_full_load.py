@@ -13,9 +13,9 @@ from sqlalchemy import select
 from load_helpers import PASSWORD, check, content, counts, database, errors, form, new_db, picture_file, run, sound
 from wms import authz
 from wms.config import LOAD_ACTION, LOAD_REF
-from wms.db import session_scope
+from wms.db import init_db, session_scope
 from wms.errors import DomainError
-from wms.models import Location, Movement, Product, StockBalance
+from wms.models import AuditLog, Location, Movement, Product, StockBalance
 from wms.services import auth, catalog, full_load, maintenance, snapshot, stock
 
 @pytest.fixture
@@ -165,6 +165,65 @@ def test_only_once(e, tmp_path):
             s.flush()
     assert content(e) == before and counts(e)[2] == n
     sound(e)
+
+
+def test_a_load_without_stock_does_not_use_up_the_load(e, tmp_path):
+    """1.9.0: a workbook without quantities closed the load, and no stock could be loaded any more."""
+    rows = [{"main": "A-1"}, {"main": "A-2", "main_qty": 0}]
+    for _ in range(2):                                                 # as often as needed
+        out = run(e, form(e, tmp_path, rows))
+        assert out["records"] == 0
+        with session_scope(e) as s:
+            assert full_load.status(s)["open"] and s.scalar(select(Movement.id)) is None
+            assert s.scalar(select(AuditLog.id).where(AuditLog.action == LOAD_ACTION)) is None
+            assert full_load.record(s)["name"] == out["backup"]["name"]
+    run(e, form(e, tmp_path, [{"main": "A-1", "main_qty": 5}, {"main": "A-2", "main_qty": 7}]))
+    assert sorted(content(e).values()) == [5, 7]
+    with session_scope(e) as s:
+        assert not full_load.status(s)["open"]
+    with pytest.raises(full_load.FullLoadError, match="tarihinde yapıldı"):
+        run(e, form(e, tmp_path, rows))
+    sound(e)
+
+
+def old_empty_load(engine):
+    """A database of 1.9.0 (schema 31) whose only load had no quantities: the audit record cannot be deleted."""
+    with engine.begin() as c:
+        for name in ("trg_audit_load_has_stock", "trg_movement_load_once", "trg_audit_load_once"):
+            c.exec_driver_sql(f"DROP TRIGGER {name}")
+        c.exec_driver_sql("CREATE TRIGGER trg_movement_load_once BEFORE INSERT ON movement WHEN EXISTS (SELECT 1 FROM "
+                          f"audit_log WHERE action = '{LOAD_ACTION}') BEGIN SELECT RAISE(ABORT, 'WMS: old guard'); END")
+        c.exec_driver_sql("CREATE TRIGGER trg_audit_load_once BEFORE INSERT ON audit_log WHEN NEW.action = "
+                          f"'{LOAD_ACTION}' AND EXISTS (SELECT 1 FROM audit_log WHERE action = '{LOAD_ACTION}') "
+                          "BEGIN SELECT RAISE(ABORT, 'WMS: old guard'); END")
+        c.exec_driver_sql("PRAGMA user_version = 31")
+    with session_scope(engine) as s:
+        auth.audit(s, "yonetici", LOAD_ACTION, "0 stok kaydı, 20 yeni raf, 0 yeni ürün · yedek=x.zip sha=" + "0" * 64)
+
+
+def test_stock_can_be_loaded_after_an_empty_load_of_1_9_0(e, tmp_path):
+    old_empty_load(e)
+    init_db(e)                                                         # the update
+    with session_scope(e) as s:
+        assert full_load.status(s)["open"]
+    out = run(e, form(e, tmp_path, [{"main": "A-1", "main_qty": 5}]))
+    assert list(content(e).values()) == [5]
+    with session_scope(e) as s:
+        assert full_load.record(s)["name"] == out["backup"]["name"] and not full_load.status(s)["open"]
+        pid = s.scalar(select(Product.id))
+    for write in (lambda s: stock.receive(s, pid, 1, ref=LOAD_REF),
+                  lambda s: auth.audit(s, "x", LOAD_ACTION, "1 stok kaydı, ikinci")):
+        with pytest.raises(Exception, match="yalnız"), session_scope(e) as s:
+            write(s)
+            s.flush()
+    sound(e)
+
+
+def test_the_database_refuses_a_load_record_without_stock(e):
+    for detail in ("0 stok kaydı, 5 yeni raf", "10 stok kaydı, 5 yeni raf"):
+        with pytest.raises(Exception, match="Stok yüklenmeden"), session_scope(e) as s:
+            auth.audit(s, "x", LOAD_ACTION, detail)
+            s.flush()
 
 
 def test_closed_after_a_normal_receipt(e, tmp_path):

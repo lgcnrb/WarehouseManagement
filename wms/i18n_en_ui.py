@@ -2290,7 +2290,7 @@ Veri tutarlılığı || Data consistency
 Stok, hareket defterinden hesaplanır; anlık stok tablosu defterle karşılaştırılır. Arka planda saatte bir kendiliğinden de denetlenir. || Stock is calculated from the movement ledger; the stock table is compared with the ledger. It is also checked automatically every hour in the background.
 Stok tutarlılığını kontrol et || Check stock consistency
 Olası hataları denetle || Audit for possible errors
-Veritabanı uygulama dışından değiştirilmedikçe defter ve anlık stok tablosu her zaman aynıdır; yanlış kayıt 18 veritabanı koruması tarafından engellenir. || Unless the database is changed outside the app, the ledger and stock table are always identical; wrong entries are blocked by 18 database guards.
+Veritabanı uygulama dışından değiştirilmedikçe defter ve anlık stok tablosu her zaman aynıdır; yanlış kayıt 19 veritabanı koruması tarafından engellenir. || Unless the database is changed outside the app, the ledger and stock table are always identical; wrong entries are blocked by 19 database guards.
 Veri aktarımı || Data import
 Excel'den ürün + stok aktar || Import products + stock from Excel
 Yedekleme || Backup
@@ -2402,7 +2402,7 @@ Min altındakiler, önerilen miktar ve tahmini bitiş || Items below min, sugges
 Tablet / el terminali için okut → kaydet || Scan → save for tablets / handhelds
 Excel / PDF; kullanım, eksik, yaşlanan stok || Excel / PDF; usage, shortages, ageing stock
 Güvence || Safeguards
-Silinemez defter, 18 veritabanı koruması, saatlik nöbet || Permanent ledger, 18 database guards, hourly watch
+Silinemez defter, 19 veritabanı koruması, saatlik nöbet || Permanent ledger, 19 database guards, hourly watch
 Kör sayım, A/B/C planı, büyük farka iki kişi onayı || Blind count, A/B/C plan, two-person approval for large differences
 Rezervasyon ve raf ömrü || Reservations and shelf life
 İş emrine parça ayırma, son kullanma uyarısı || Reserving parts for work orders, expiry warnings
@@ -3084,7 +3084,6 @@ Sayım farkları, Geri alma nedenleri. || Count differences, Undo reasons.
 © 2026 {}. MIT lisansı ile sunulur. || © 2026 {}. Released under the MIT License.
 Stok, hareket defterinden hesaplanır; hareketler silinemez, yanlış kayıt ters kayıtla düzeltilir. || Stock is calculated from the movement ledger; movements cannot be deleted, a wrong entry is corrected with a reversing entry.
 Toplu yükleme || Bulk load
-Raflar, ürünler, resimler ve stok tek Excel'den, kurulumdan sonra yalnız bir kez yüklenir || Shelves, products, pictures and stock from one Excel file, loaded only once after installation
 Yükleme Excel'ini indir || Download the load workbook
 Excel'i yükle… || Load the Excel file…
 Yükleme klasörünü aç || Open the load folder
@@ -3120,7 +3119,6 @@ Yükleme Excel'ini kaydet || Save the load workbook
 Yükleme Excel'i kaydedildi || The load workbook was saved
 Yükleme Excel'ini seç || Choose the load workbook
 Dosya kontrol ediliyor… || Checking the file…
-Yükleme yalnız bir kez yapılabilir. Sonrasında stok yalnız işlemlerle ve sayımla değişir. Önce prova yapılır ve iki yere tam yedek alınır. || The load can be done only once. After that, stock changes only by operations and counts. A rehearsal and a full backup in two places come first.
 Prova yapılıyor… || Rehearsing…
 Geri yükle || Restore
 Yüklemeyi geri al || Undo the load
@@ -3198,4 +3196,15 @@ Yedek alınamadı, hiçbir şey değişmedi: {} || The backup could not be taken
 Geçersiz yedek adı || Invalid backup name
 Yükleme öncesi yedek bulunamadı veya değişmiş: {} || The backup from before the load is missing or was changed: {}
 Yedekteki veritabanı bozuk || The database in the backup is damaged
+Raflar, ürünler, resimler ve stok tek Excel'den; stok yalnız bir kez yüklenir || Shelves, products, pictures and stock from one Excel file; stock is loaded only once
+Stok henüz yüklenmedi; toplu yükleme açık || Stock has not been loaded yet; the bulk load is open
+Stok yüklenmeden ilk yükleme yapılmış sayılamaz || Without stock the first load cannot count as done
+Stoksuz yükleme yaptı || Did a load without stock
+Yalnız bilgileri kaydet… || Save the data only…
+Yalnız bilgileri kaydet || Save the data only
+Dosyada yüklenecek miktar yok: stok YÜKLENMEZ, yalnız raflar ve bilgiler kaydedilir. Toplu yükleme açık kalır; miktarları yazıp yeniden yükleyebilirsiniz. || The file has no quantity to load: stock is NOT loaded, only the shelves and the data are saved. The bulk load stays open; enter the quantities and load again.
+{} stok kaydı yüklenir. {} üründe miktar boş: bu yüklemeden sonra onların stoğu yalnız Mal geldi ile girilebilir. Hepsini yüklemek için önce miktarları tamamlayın. || {} stock records will be loaded. {} products have no quantity: after this load their stock can only be entered with Goods arrived. To load everything, complete the quantities first.
+{} stok kaydı yüklenir. Stok yalnız bir kez yüklenebilir. || {} stock records will be loaded. Stock can be loaded only once.
+Önce prova yapılır ve iki yere tam yedek alınır. || A rehearsal and a full backup in two places come first.
+Raflar ve bilgiler kaydedildi, stok YÜKLENMEDİ. Miktarları yazıp yeniden yükleyin || The shelves and the data were saved, stock was NOT loaded. Enter the quantities and load again
 """

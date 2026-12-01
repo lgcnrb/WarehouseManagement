@@ -79,6 +79,17 @@ class ConfirmDialog(QDialog):
         self.ok.setEnabled(bool(self.password.text()) and self.typed.text() == self.word)
 
 
+def scope_text(res: dict) -> str:
+    """What happens to the one stock load: said before the password is asked."""
+    if not res["records"]:
+        return ("Dosyada yüklenecek miktar yok: stok YÜKLENMEZ, yalnız raflar ve bilgiler kaydedilir. Toplu yükleme açık "
+                "kalır; miktarları yazıp yeniden yükleyebilirsiniz.")
+    if res["unknown"]:
+        return (f"{res['records']} stok kaydı yüklenir. {len(res['unknown'])} üründe miktar boş: bu yüklemeden sonra "
+                "onların stoğu yalnız Mal geldi ile girilebilir. Hepsini yüklemek için önce miktarları tamamlayın.")
+    return f"{res['records']} stok kaydı yüklenir. Stok yalnız bir kez yüklenebilir."
+
+
 class CheckDialog(QDialog):
     """What the workbook would do. Nothing has been written when it opens."""
 
@@ -114,6 +125,7 @@ class CheckDialog(QDialog):
                 row.addWidget(label(", ".join(names[:14]) + (f" … (+{len(names) - 14})" if len(names) > 14 else ""),
                                     wrap=True), 1)
                 lay.addLayout(row)
+        lay.addWidget(label(scope_text(res), wrap=True))
         rows = []
         for i in sorted(res["issues"], key=lambda i: (i["state"] != full_load.ERROR, i["sheet"], i["row"])):
             bad = i["state"] == full_load.ERROR
@@ -137,7 +149,7 @@ class CheckDialog(QDialog):
         cancel = button("Vazgeç")
         cancel.clicked.connect(self.reject)
         ready = not res["errors"] and bool(res["records"] or res["shelves"] or res["assigned"])
-        self.ok = button("Yükle…" if ready else "Önce hataları düzeltin" if res["errors"] else "Yüklenecek raf veya stok yok",
+        self.ok = button("Yalnız bilgileri kaydet…" if ready and not res["records"] else "Yükle…" if ready else "Önce hataları düzeltin" if res["errors"] else "Yüklenecek raf veya stok yok",
                          "check", variant="primary")
         self.ok.setEnabled(ready)
         self.ok.clicked.connect(self.accept)
@@ -234,8 +246,8 @@ def run_load(parent, ctx):
         res = _wait(parent, "Dosya kontrol ediliyor…", check)
         if CheckDialog(res, parent).exec() != QDialog.DialogCode.Accepted:
             return
-        ask = ConfirmDialog(TITLE, "Yükleme yalnız bir kez yapılabilir. Sonrasında stok yalnız işlemlerle ve sayımla "
-                            "değişir. Önce prova yapılır ve iki yere tam yedek alınır.", "Yükle", parent=parent)
+        ask = ConfirmDialog(TITLE, scope_text(res) + "\n\nÖnce prova yapılır ve iki yere tam yedek alınır.",
+                            "Yükle" if res["records"] else "Yalnız bilgileri kaydet", parent=parent)
         if ask.exec() != QDialog.DialogCode.Accepted:
             return
         password = ask.password.text()
@@ -248,9 +260,12 @@ def run_load(parent, ctx):
         ctx.data_changed.emit()
         return ctx.fail(f"Yükleme tamamlanamadı: {e}. Bu sayfadaki yükleme durumunu kontrol edin")
     ctx.data_changed.emit()
-    ctx.ok(f"{res['records']} stok kaydı, {len(res['shelves'])} yeni raf, {res['new']} yeni ürün ve "
-           f"{res['photos_saved']} resim yüklendi", "Yükleme tamamlandı",
-           ("Etiketler", lambda: ctx.navigate.emit("labels", {})))
+    if not res["records"]:
+        ctx.warn("Raflar ve bilgiler kaydedildi, stok YÜKLENMEDİ. Miktarları yazıp yeniden yükleyin")
+    else:
+        ctx.ok(f"{res['records']} stok kaydı, {len(res['shelves'])} yeni raf, {res['new']} yeni ürün ve "
+               f"{res['photos_saved']} resim yüklendi", "Yükleme tamamlandı",
+               ("Etiketler", lambda: ctx.navigate.emit("labels", {})))
     if res["photo_errors"]:
         rows = ", ".join(map(str, res["photo_errors"][:20])) + (" …" if len(res["photo_errors"]) > 20 else "")
         ctx.warn(f"Açılamayan resimler alınmadı. Excel satırları: {rows}")

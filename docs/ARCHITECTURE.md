@@ -39,7 +39,7 @@ Rule: UI → services → models. Services never import the UI. Every user opera
 | The movement ledger is append-only; a correction = a counter-entry (REVERSE) | undo: `reverse_movement` | `trg_movement_no_update`, `trg_movement_no_delete` |
 | Quantity > 0, a movement has a source or a target | validation | `trg_movement_qty_positive`, `trg_movement_has_side` |
 | Stock never goes negative | insufficient-stock check | `trg_balance_*_non_negative` |
-| The first load happens once, before any other movement | `full_load.status` | `trg_movement_load_once`, `trg_audit_load_once` |
+| Stock is loaded once, before any other movement; a load without stock closes nothing | `full_load.status` | `trg_movement_load_once`, `trg_audit_load_once`, `trg_audit_load_has_stock` |
 | A lot code is in one location at a time | one-location rule, sub-lots | `trg_balance_lot_one_place_ins/_upd` |
 | The movement type is known and matches its direction (receipt only in, issue only out, a move between two different locations) | one type per function | `trg_movement_type_known`, `trg_movement_direction` |
 | Machine area rules (give to area → area only; bring back ← area only; no direct receipt into an area / in transit) | `to_area`, `close_area` | `trg_movement_area_kinds` |

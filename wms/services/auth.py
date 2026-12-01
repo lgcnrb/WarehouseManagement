@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import log as applog
-from ..config import LEGACY_ROLES, LOAD_ACTION, LOCK_MINUTES, MAX_FAILED_LOGINS, MIN_PASSWORD, ROLES
+from ..config import LEGACY_ROLES, LOAD_ACTION, LOAD_INFO_ACTION, LOCK_MINUTES, MAX_FAILED_LOGINS, MIN_PASSWORD, ROLES
 from ..errors import DomainError
 from ..models import AuditLog, User
 from ..security import hash_password, verify_password
@@ -276,7 +276,7 @@ AUDIT_LABELS = {
     "PASSWORD_CHANGE": "Parola değişti", "PASSWORD_RESET": "Parola sıfırladı", "PRODUCT_SAVE": "Ürün kaydetti", "LOCATION_SAVE": "Adres değiştirdi",
     "PRODUCT_ACTIVE": "Ürün durumu", "MACHINE_SAVE": "Makine değiştirdi", "PICKLIST": "Liste değiştirdi", "SETTING": "Ayar değiştirdi", "IMPORT": "Excel aktardı",
     "DEMO_SEED": "Demo verisi yüklendi", "UPDATE_START": "Güncelleme başlattı",
-    LOAD_ACTION: "İlk yükleme yaptı", "RESET": "Sıfırlama yaptı",
+    LOAD_ACTION: "İlk yükleme yaptı", LOAD_INFO_ACTION: "Stoksuz yükleme yaptı", "RESET": "Sıfırlama yaptı",
     "UPDATE_REJECTED": "Güncelleme reddedildi (imza)",
     "WEB_LOGIN": "Web girişi", "WEB_LOGIN_DENIED": "Web girişi reddedildi", "WEB_SERVER": "Web sunucusu",
     "WEB_SESSION_END": "Web oturumu kapatıldı",

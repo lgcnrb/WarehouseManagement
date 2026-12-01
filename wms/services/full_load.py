@@ -6,8 +6,9 @@ ONE workbook, ONCE. The same workbook can be downloaded at any time with everyth
 
 Order of `run`: password → rehearsal on a temporary copy → full backup in two places → photos → one transaction.
 Rules:
-- Only while there is no movement and no load record. The record is an audit row that cannot be deleted, and the
-  database refuses a second load as well (db.GUARDS). After the load stock changes only by operations and counts.
+- The stock is loaded once, while there is no movement. The load's record is an audit row that cannot be deleted, and
+  the database refuses a second one as well (db.GUARDS). After it stock changes only by operations and counts.
+- A workbook without any quantity saves the shelves and the product data only. That does not use up the load.
 - One error anywhere in the file: nothing is loaded. Nothing is guessed and nothing is dropped silently.
 - An empty quantity is "not known": no stock is entered and the product is listed. It is never read as 0.
 - If there is no product yet, the file's stock codes are kept: printed labels keep pointing to the same product.
@@ -29,7 +30,7 @@ from sqlalchemy.orm import Session
 
 from .. import authz, seal, units
 from .. import log as applog
-from ..config import LOAD_ACTION, LOAD_REF
+from ..config import EMPTY_LOAD, LOAD_ACTION, LOAD_INFO_ACTION, LOAD_REF
 from ..db import DATA_REV, backup_database, get_setting, make_engine, session_scope
 from ..errors import DomainError
 from ..models import AuditLog, Location, Movement, Product, StockBalance, Warehouse
@@ -60,17 +61,19 @@ class FullLoadError(DomainError):
 # ================================================================ may it run?
 def status(s: Session) -> dict:
     """{open, reason, done (date of the load or None)}"""
-    row = s.execute(select(AuditLog.ts).where(AuditLog.action == LOAD_ACTION)).first()
+    row = s.execute(select(AuditLog.ts).where(AuditLog.action == LOAD_ACTION,
+                                              AuditLog.detail.not_like(EMPTY_LOAD + "%"))).first()
     if row:
         return {"open": False, "done": row[0], "reason": f"İlk yükleme {row[0]:%d.%m.%Y %H:%M} tarihinde yapıldı"}
     if s.scalar(select(Movement.id).limit(1)) is not None:
         return {"open": False, "done": None, "reason": "Stok hareketi olduğu için ilk yükleme kapalı"}
-    return {"open": True, "done": None, "reason": ""}
+    return {"open": True, "done": None, "reason": "Stok henüz yüklenmedi; toplu yükleme açık"}
 
 
 def record(s: Session) -> dict | None:
-    """The load's audit record: {ts, name, sha} of the backup taken just before it."""
-    row = s.execute(select(AuditLog.ts, AuditLog.detail).where(AuditLog.action == LOAD_ACTION)).first()
+    """The last load, with or without stock: {ts, name, sha} of the backup taken just before it."""
+    row = s.execute(select(AuditLog.ts, AuditLog.detail).where(AuditLog.action.in_((LOAD_ACTION, LOAD_INFO_ACTION)))
+                    .order_by(AuditLog.id.desc())).first()
     m = re.search(r"yedek=(\S+) sha=([0-9a-f]{64})", row[1]) if row else None
     return {"ts": row[0], "name": m[1], "sha": m[2]} if m else None
 
@@ -400,7 +403,7 @@ def _apply(s: Session, plan: dict, actor: str, staged: dict, backup: dict) -> di
             expected[m.to_loc_id, product, lot] = (e["qty"], expiry)
     s.flush()
     _verify(s, expected)
-    auth.audit(s, actor, LOAD_ACTION, f"{out['records']} stok kaydı, {len(out['shelves'])} yeni raf, "
+    auth.audit(s, actor, LOAD_ACTION if out["records"] else LOAD_INFO_ACTION, f"{out['records']} stok kaydı, {len(out['shelves'])} yeni raf, "
                f"{out['new']} yeni ürün · yedek={backup['name']} sha={backup['sha']}")
     s.flush()
     if not seal.verify(s, seal.AUDIT)["ok"]:
@@ -429,7 +432,7 @@ def rehearse(engine, source: bytes, folder: Path | None, actor: str) -> dict:
             with session_scope(copy) as s:
                 out = _apply(s, _plan(s, source, folder), actor, {}, {"name": "prova", "sha": "0" * 64})
             with session_scope(copy) as s:
-                if status(s)["open"] or stock.verify_balances(s):
+                if status(s)["open"] == bool(out["records"]) or stock.verify_balances(s):
                     raise FullLoadError("Prova doğrulanamadı; hiçbir şey yüklenmedi")
         finally:
             copy.dispose()

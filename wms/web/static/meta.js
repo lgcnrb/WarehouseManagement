@@ -924,6 +924,7 @@ const META = {
   "Son kullanma",
   "Stok durumu",
   "Stok ekle, adresleme, çıkış, transfer, alan işlemleri, kör sayım, etiket basma; yalnız kendi bugünkü işlemlerini iptal eder. Büyük sayım farkları mühendis onayına gider.",
+  "Stoksuz yükleme yaptı",
   "Sıfırlama yaptı",
   "Taşı / transfer",
   "Teknik bilgileriyle ürün tanımla",

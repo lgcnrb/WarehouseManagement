@@ -6,7 +6,7 @@ import os
 
 APP_NAME = "Depo Yönetimi"
 APP_ORG = os.environ.get("WMS_SETTINGS_ORG", "WarehouseManagement")   # tests use a separate settings key
-VERSION = "1.9.0"
+VERSION = "1.9.1"
 AUTHOR = "Selim Birincioğlu"                  # copyright holder (LICENSE)
 AUTHOR_URL = "https://github.com/lgcnrb"
 
@@ -78,6 +78,8 @@ PERMISSION_LABELS = {
 
 # the one-time load of shelves, products and opening stock (services/full_load.py); the database guards use them too
 LOAD_REF, LOAD_ACTION = "İLK YÜKLEME", "INITIAL_LOAD"
+LOAD_INFO_ACTION = "LOAD_INFO"                 # a load without any stock (shelves and product data): it closes nothing
+EMPTY_LOAD = "0 stok kaydı,"                   # 1.9.0 wrote LOAD_ACTION for such a load too: its text starts with this
 
 
 def can(role: str, perm: str) -> bool:

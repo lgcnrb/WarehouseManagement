@@ -389,7 +389,7 @@ Ayarları yalnız **Yönetici** değiştirir (Genel'deki kişisel ayarlar herkes
 | Öğe | Ne yapar |
 |---|---|
 | **Toplu yükleme → Yükleme Excel'ini indir** | Raflar, ürünler, stok ve makineler tek dosyada; *Resimlerle* seçilirse resimler de. Her zaman indirilebilir. (Y) |
-| **Toplu yükleme → Excel'i yükle…** | Dosyayı kontrol eder, parola ister ve **yalnız bir kez** yükler. Tek hata varsa hiçbir şey yüklenmez. Stok hareketi varsa kapalıdır. (Y) |
+| **Toplu yükleme → Excel'i yükle…** | Dosyayı kontrol eder, parola ister ve yükler. **Stok yalnız bir kez yüklenir**; miktarsız dosya yalnız bilgileri kaydeder, yükleme açık kalır. Tek hata varsa hiçbir şey yüklenmez. Stok hareketi varsa kapalıdır. (Y) |
 | **Yükleme klasörünü aç** | Excel ve *Resimler* klasörünün yeri; tam yedeklerin ikinci kopyası da buradadır. |
 | **Excel'den ürün aktar** | Yalnız ürün bilgileri, kategoriler ve teknik özellikler. Stok değişmez. Dosya önce kontrol edilir; hatalı satırlar satır numarasıyla gösterilir. |
 | **Excel'den makine aktar** | Makine adı, hat, istasyon ve plaka bilgileri. Önce kontrol edilir. |

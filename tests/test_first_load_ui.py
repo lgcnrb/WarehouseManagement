@@ -72,6 +72,24 @@ def test_load_from_the_window(e, tmp_path, monkeypatch, quiet):
     sound(e)
 
 
+def test_the_window_says_that_no_stock_will_be_loaded(e, tmp_path, monkeypatch, quiet):
+    ctx, path = context(e), tmp_path / "x.xlsx"
+    page = SettingsPage(ctx)
+    path.write_bytes(form(e, tmp_path, [{"main": "A-1"}]))
+    with session_scope(e) as s:
+        res = full_load.check(s, path.read_bytes())
+    dlg = first_load.CheckDialog(res)
+    assert dlg.ok.isEnabled() and "Yalnız bilgileri" in dlg.ok.text() and "YÜKLENMEZ" in first_load.scope_text(res)
+    assert "2 üründe miktar boş" in first_load.scope_text({**res, "records": 3, "unknown": [1, 2]})
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(path), ""))
+    monkeypatch.setattr(first_load.CheckDialog, "exec", lambda self: QDialog.DialogCode.Accepted)
+    answer(monkeypatch)
+    first_load.run_load(page, ctx)
+    assert ctx.messages[-1][0] == "warning" and "YÜKLENMEDİ" in ctx.messages[-1][1]
+    page.refresh()
+    assert page.load_btn.isEnabled() and "açık" in page.load_lbl.text()
+
+
 def test_a_file_with_errors_cannot_be_confirmed(e, tmp_path):
     data = form(e, tmp_path, [{"main": "A-1", "main_qty": -5}])
     with session_scope(e) as s:
