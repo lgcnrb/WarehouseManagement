@@ -167,6 +167,9 @@ def _add_missing_columns(engine):
         c.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_movement_type_ts ON movement(type, ts)")
         c.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_movement_user_ts ON movement(user, ts)")
         c.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_movement_ref ON movement(ref)")
+        # only the few records with an expiry date: the alerts look for them after every save
+        c.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_movement_expiry ON movement(batch, expiry, product_id) "
+                          "WHERE expiry IS NOT NULL")
 
 
 # ---------------- database-level guards ----------------
@@ -535,6 +538,7 @@ def _load_guards_by_stock(engine):
 
 MIGRATIONS.append((31, "The first load can be done only once (guards)", lambda e: install_guards(e)))
 MIGRATIONS.append((32, "A load without stock does not use up the first load (guards)", _load_guards_by_stock))
+MIGRATIONS.append((33, "Index for the records with an expiry date", lambda e: _add_missing_columns(e)))
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 
@@ -786,21 +790,66 @@ def restore_database(engine, src: str | Path) -> Path:
     return safety
 
 
-MIRROR_KEEP = 30
+MIRROR_KEEP, MIRROR_MONTHS = 30, 12
+PHOTO_DIR = DATA_DIR / "foto"                 # = maintenance.PHOTO_DIR (this layer does not import the services)
 
 
 def mirror_backup(engine, target: str | Path, keep: int = MIRROR_KEEP) -> Path:
     """Copies the backup to a second place (network folder, USB…): a backup on the same disk is lost with the disk.
-    A 'WarehouseManagement_backups' folder is created at the target, the newest `keep` backups are kept. Raises OSError on failure."""
+    A 'WarehouseManagement_backups' folder is created at the target. The newest `keep` backups stay, and the last one of
+    each of the latest months. The ledger only grows: a backup with more records than the newest one means that data was
+    lost, so the fullest one stays too and empty backups cannot push out every good one. The photos are copied as well.
+    Raises OSError on failure."""
     target = Path(target)
     if not target.exists():
         raise OSError(f"Yedek kopyası klasörüne ulaşılamıyor: {target}")
     from . import paths
     folder = target / paths.MIRROR_FOLDER
     dest = backup_database(engine, folder)
-    for old in paths.backup_files(folder)[:-keep]:
-        old.unlink(missing_ok=True)
+    files = paths.backup_files(folder)
+    monthly = {paths._stamp(f)[:6]: f for f in files}              # oldest first: the last one of each month stays here
+    stay = {*files[-keep:], *(monthly[m] for m in sorted(monthly)[-MIRROR_MONTHS:])}
+    extra = [f for f in files if f not in stay]
+    if extra:
+        fullest = max(extra, key=lambda f: (_backup_content(f), paths._stamp(f)))
+        if _backup_content(fullest) > _backup_content(dest):
+            stay.add(fullest)
+    for old in extra:
+        if old not in stay:
+            old.unlink(missing_ok=True)
+    _mirror_photos(folder / "foto")
     return dest
+
+
+def _backup_content(path: Path) -> tuple[int, int]:
+    """(movements, products) of a backup; (-1, -1) if it cannot be read."""
+    try:
+        info = inspect_backup(path)
+    except (OSError, ValueError, sqlite3.Error):
+        return -1, -1
+    return info["movements"], info["products"]
+
+
+def _mirror_photos(folder: Path) -> int:
+    """Copies the photos that are not in the second place yet. A copied photo is never replaced or deleted there (names
+    are unique), so a damaged or lost photo here cannot destroy the good copy. Returns the number copied."""
+    import os
+    import shutil
+    if not PHOTO_DIR.is_dir():
+        return 0
+    folder.mkdir(parents=True, exist_ok=True)
+    have, n = {f.name for f in folder.iterdir()}, 0
+    for src in PHOTO_DIR.iterdir():
+        if not src.is_file() or src.name in have or not src.stat().st_size:
+            continue
+        part = folder / (src.name + ".part")
+        try:
+            shutil.copyfile(src, part)
+            os.replace(part, folder / src.name)              # whole or not at all
+        finally:
+            part.unlink(missing_ok=True)
+        n += 1
+    return n
 
 
 def auto_mirror(engine, force: bool = False) -> tuple[bool | None, str]:

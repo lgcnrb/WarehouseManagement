@@ -322,7 +322,7 @@ Yetkiniz olmayan menü ve düğmeler size hiç görünmez ya da soluk görünür
 | **Giriş alanı (GIRIS)** | Gelen malın rafa konmadan önce beklediği yer (`ANA:GIRIS`). Buradaki stok henüz adreslenmemiştir ve kullanılamaz. |
 | **Ekipman alanı (ALAN)** | Makineye / hatta verilmiş ama henüz "kullanıldı" sayılmamış parçalar. Buradaki parça ya tüketilir ya depoya iade edilir. |
 | **Parti kodu** | Sistemin her mal kabul kaydına verdiği benzersiz kod. Tiresiz 14 rakamdır: tarih-saat + o günün sıra numarası (ör. `26111012320001` = 10.11.2026 12:32, günün 1. kaydı). Etiketteki barkod bu kodu taşır; **işlemler parti koduyla yürür**. Çıkışta varsayılan **en eski parti önce**dir. |
-| **Alt parti** | Bir partinin yalnız bir kısmı başka yere giderse ayrılan kısım, koda iki hane eklenmiş yeni bir kod alır (ör. `…000101`, `…000102`) ve yeni etiketi basılır. |
+| **Alt parti** | Bir partinin yalnız bir kısmı başka yere giderse ayrılan kısım, koda parça numarası eklenmiş yeni bir kod alır (ör. `…000101`, `…000102`; 99. parçadan sonra `00` ve altı hane) ve yeni etiketi basılır. |
 | **Tanımlı raf** | Her ürün yalnız kendisine tanımlı rafa konabilir. Yeni ürünün rafı Mal geldi'de tanımlanır; sonra başka rafa konamaz. Aynı parti iki adreste bulunamaz. |
 | **Hareket defteri** | Her işlem silinmez bir kayıt olarak yazılır. Yanlış işlem silinmez, **geri alınır** (ters kayıt). Stok her zaman bu defterden hesaplanır. |
 | **Min / max (hedef)** | Stok kuralı. Kullanılabilir miktar *min*'e inince ürün **kritik** olur, *min × çarpan* altında **uyarı** verir. *Max* önerilen sipariş miktarının hedefidir. |
@@ -1115,7 +1115,8 @@ Yalnız bilgi amaçlıdır; **stoğu ve hareketleri etkilemez**.
 | **Destek** | Sistem bilgisini kopyala, destek paketi oluştur, işlem günlüğünü aç |
 | **Hakkında** | Sürüm; **Cihaz kilidi:** bu bilgisayarın durumu, **Kayıtlı** (koddaki ad), cihaz kodu, *Etkinleştirme kodu gir…*; **Güncelleme:** ağ klasöründeki yeni sürümü denetler, **Güncelle** düğmesi önce yedek alır, kurulum dosyasının imzasını denetler ve kurulumu başlatır (imzasız ya da değiştirilmiş dosya çalıştırılmaz); **Lisans ve sözleşmeler** (MIT lisansı, kullanım bilgileri ve KVKK metni) |
 
-> **Yedek kopyası mutlaka ayarlanmalı.** Ayarlanmazsa yedekler yalnız bu bilgisayarda durur; disk bozulursa veri
+> **Yedek kopyası mutlaka ayarlanmalı.** Resimler de kopyalanır; son 30 yedek ve son 12 ayın birer yedeği saklanır.
+> Geri yüklerken resimleri kopyadaki `foto` klasöründen veri klasöründeki `foto` klasörüne kopyalayın. Ayarlanmazsa yedekler yalnız bu bilgisayarda durur; disk bozulursa veri
 > kaybolur. Uygulama bu konuda bildirimle uyarır.
 >
 > **Veri güvenliği:** Her hareket bir öncekine bağlı bir mühürle kaydedilir. Veritabanı uygulama dışından
@@ -1247,7 +1248,7 @@ Sorun sürerse **Ayarlar → Destek → Destek paketi oluştur** ile oluşan dos
 |---|---|
 | **Rafa koy (adresleme)** | Giriş alanındaki paketi rafa yerleştirme. |
 | **Alan** | Makineye verilmiş, henüz tüketilmemiş parçaların tutulduğu yer. |
-| **Alt parti** | Bölünen partinin ayrılan kısmı; koda iki hane eklenir (`…01`, `…02`). |
+| **Alt parti** | Bölünen partinin ayrılan kısmı; koda parça numarası eklenir (`…01`, `…02`; 99'dan sonra `…00000100`). |
 | **Kör sayım** | Sayan kişiye sistemdeki miktarın gösterilmediği sayım. |
 | **Kritik stok** | Kullanılabilir miktarın min seviyesine indiği durum. |
 | **Parti kodu** | Her mal kabul kaydına verilen 14 haneli benzersiz kod. |

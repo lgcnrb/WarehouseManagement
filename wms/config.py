@@ -6,7 +6,7 @@ import os
 
 APP_NAME = "Depo Yönetimi"
 APP_ORG = os.environ.get("WMS_SETTINGS_ORG", "WarehouseManagement")   # tests use a separate settings key
-VERSION = "1.9.4"
+VERSION = "1.9.5"
 AUTHOR = "Selim Birincioğlu"                  # copyright holder (LICENSE)
 AUTHOR_URL = "https://github.com/lgcnrb"
 

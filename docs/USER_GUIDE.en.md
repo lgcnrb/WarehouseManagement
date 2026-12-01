@@ -326,7 +326,7 @@ Menus and buttons you have no permission for are hidden or greyed out. The admin
 | **Receiving area (GIRIS)** | Where incoming goods wait before being shelved (`ANA:GIRIS`). Stock here is not yet put away and cannot be used. |
 | **Equipment area (ALAN)** | Parts handed to a machine / line but not yet counted as "used". A part here is either consumed or returned to the store. |
 | **Lot code** | The unique code the system gives every goods receipt record: 14 digits without dashes, date-time + that day's sequence number (e.g. `26111012320001` = 10 Nov 2026 12:32, 1st record of the day). The barcode on the label carries it; **operations are driven by the lot code**. Issues default to **oldest lot first**. |
-| **Sub-lot** | When only part of a lot goes elsewhere, that part gets a new code with two digits appended (e.g. `…000101`, `…000102`) and a new label is printed. |
+| **Sub-lot** | When only part of a lot goes elsewhere, that part gets a new code with its number appended (e.g. `…000101`, `…000102`; after part 99 `00` and six digits) and a new label is printed. |
 | **Assigned shelf** | Each product can only be placed on its assigned shelf. A new product gets its shelf at Goods arrived; after that the product cannot go to another shelf. The same lot cannot be in two locations. |
 | **Movement ledger** | Every operation is written as a permanent record. A wrong operation is not deleted, it is **reversed** (counter-entry). Stock is always calculated from this ledger. |
 | **Min / max (target)** | Stock rule. When the available quantity drops to *min* the product becomes **critical**; below *min × multiplier* it raises a **warning**. *Max* is the target for the suggested order quantity. |
@@ -1124,7 +1124,8 @@ is where** at a glance. Information only; it **does not affect stock or movement
 | **Support** | Copy system info, create support pack, open operation log |
 | **About** | Version; **Device lock:** this computer's status, **licensed to**, device code, *Enter activation code…*; **Update:** checks the network folder for a new version, the **Update** button takes a backup, checks the setup file's signature and starts setup (an unsigned or modified file is never run); **Licence and agreements** (MIT License, usage information and the KVKK text) |
 
-> **Always set up a backup copy.** Otherwise backups stay only on this computer; if the disk fails, data is lost.
+> **Always set up a backup copy.** The pictures are copied too; the last 30 backups and one for each of the last 12
+> months are kept. After a restore, copy the pictures from the copy's `foto` folder to `foto` in the data folder. Otherwise backups stay only on this computer; if the disk fails, data is lost.
 > The app reminds you with a notification.
 >
 > **Data security:** every movement is recorded with a seal linked to the previous one. If the database is changed
@@ -1263,7 +1264,7 @@ If a problem persists, send the file created by **Settings → Support → Creat
 | **Assigned shelf** | The shelf (or shelves) a product may be placed on. |
 | **Lot code** | The unique 14-digit code given to each goods receipt record. |
 | **Put on shelf (putaway)** | Placing a package from the receiving area onto a shelf. |
-| **Sub-lot** | The split-off part of a lot; two digits are appended to the code (`…01`, `…02`). |
+| **Sub-lot** | The split-off part of a lot; its number is appended to the code (`…01`, `…02`; after 99 `…00000100`). |
 
 ---
 

@@ -2298,7 +2298,6 @@ Yedekten geri yükle… || Restore from backup…
 Veri klasörünü aç || Open data folder
 Veri klasörü: {} || Data folder: {}
 Yedek kopyası (ikinci konum) || Backup copy (second location)
-Günlük yedek ayrıca ağ klasörüne / USB'ye kopyalanır — disk bozulursa veri kaybolmaz. Son 30 kopya tutulur. || The daily backup is also copied to a network folder / USB — no data is lost if the disk fails. The last 30 copies are kept.
 Günlük e-posta özeti || Daily email summary
 Siparişsiz kritik stok, geciken sipariş, yaklaşan değişimler, giriş alanında bekleyenler — her gün bir kez || Unordered critical stock, overdue orders, upcoming replacements, items waiting in receiving — once a day
 Etkin (ayarlanan saatten sonra gönderilir; pencere kapalıyken arka planda da) || Enabled (sent after the set time; also in the background when the window is closed)
@@ -3238,4 +3237,7 @@ Değişiklikleriniz bırakılıp yeni hâli yüklensin mi? || Discard your chang
 {} · {} ürün || {} · {} products
 Metin || Text
 Sayı || Number
+Günlük yedek ve resimler ağ klasörüne / USB'ye de kopyalanır. Son 30 yedek ve son 12 ayın birer yedeği tutulur; kopyalanan resimler silinmez. || The daily backup and the pictures are also copied to a network folder / USB. The last 30 backups and one for each of the last 12 months are kept; copied pictures are never deleted.
+Bugün verilebilecek parti kodu sayısı doldu ({}). Yarın devam edin || The number of lot codes that can be given in one day is used up ({}). Continue tomorrow
+{} partisi en çok {} kez bölünebilir || Lot {} can be divided at most {} times
 """

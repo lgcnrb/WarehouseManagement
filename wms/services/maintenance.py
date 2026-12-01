@@ -170,6 +170,8 @@ def set_part_interval(s: Session, machine_id: int, product_id: int, days: int | 
 
 def due_replacements(s: Session, today: date | None = None) -> list[dict]:
     """Planned replacements that are approaching or overdue, on all active machines (most urgent first)."""
+    if s.scalar(select(MachinePart.id).where(MachinePart.interval_days > 0).limit(1)) is None:
+        return []                                            # nothing is planned: the history need not be read
     last: dict[tuple[str, int], datetime] = {}
     q = (select(Movement.ref, Movement.product_id, func.max(Movement.ts))
          .where(Movement.type == "ISSUE", Movement.ref != "", Movement.id.not_in(_undone()))

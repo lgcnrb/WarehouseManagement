@@ -40,9 +40,13 @@ def norm_batch(batch: str | None) -> str:
 
 
 # Lot code format (no dashes): YYMMDDHHMM + the day's sequence number (4 digits) = 14 digits, e.g. 26111012320001
-# (2026-11-10 12:32, the day's 1st package). Sub-lot: 2 digits appended to the code (2611101232000101, …01 → …0102).
+# (2026-11-10 12:32, the day's 1st record). Sub-lot: its number appended to the code (2611101232000101, …01 → …0102).
 # The old format (261110-1232-01, sub-lot -1) is still read / traced.
-NEW_LOT = re.compile(r"^\d{14}(\d{2})*$")
+# A part of a lot adds its number to the code: 01 … 99, after that "00" and six digits (00000100 … 00999999). "00" is
+# never a number itself, so the code can always be split again and every code printed so far keeps its meaning.
+PART = r"(?:00\d{6}|(?!00)\d{2})"
+MAX_SHORT, MAX_PARTS, MAX_LOTS_A_DAY = 99, 999_999, 9999
+NEW_LOT = re.compile(rf"^\d{{14}}{PART}*$")
 OLD_LOT = re.compile(r"^\d{6}-\d{4}-\d{2}(-\d+)*$")
 
 
@@ -64,7 +68,8 @@ def is_lot_code(code: str) -> bool:
 def parent_batch(b: str) -> str | None:
     """The parent of a sub-lot (None for a root lot)."""
     if NEW_LOT.match(b or ""):
-        return b[:-2] if len(b) > 14 else None
+        parts = re.findall(PART, b[14:])
+        return b[:-len(parts[-1])] if parts else None
     return b.rsplit("-", 1)[0] if b and "-" in b else None
 
 
@@ -77,27 +82,48 @@ def root_batch(b: str) -> str:
     return "-".join(b.split("-")[:3])
 
 
+def lot_order(b: str) -> tuple:
+    """Sorting key of a lot code: parts by their number (…99 before …00000100), not by their letters."""
+    if NEW_LOT.match(b or ""):
+        return b[:14], tuple(int(x) for x in re.findall(PART, b[14:]))
+    return b or "", ()
+
+
 def next_batch(s: Session, day: datetime | None = None) -> str:
     """System lot code (cannot be given / changed by the user): YYMMDDHHMM + the day's sequence number (0001, 0002…).
     The last 4 digits show how many packages (lots) have been issued that day; since it is computed under the write
     lock, two computers cannot get the same code."""
     now = day or datetime.now()
     d = f"{now:%y%m%d}"
-    nums = [int(b[10:14]) for b in s.scalars(select(Movement.batch).where(Movement.batch.like(f"{d}%")).distinct())
-            if b and len(b) == 14 and b.isdigit()]
-    return f"{now:%y%m%d%H%M}{(max(nums) + 1 if nums else 1):04d}"
+    nums = [int(b[10:14]) for b in _codes_after(s, d, 14) if b.isdigit()]
+    n = max(nums) + 1 if nums else 1
+    if n > MAX_LOTS_A_DAY:
+        raise StockError(f"Bugün verilebilecek parti kodu sayısı doldu ({MAX_LOTS_A_DAY}). Yarın devam edin")
+    return f"{now:%y%m%d%H%M}{n:04d}"
+
+
+def _codes_after(s: Session, prefix: str, *lengths: int) -> list[str]:
+    """Lot codes of these lengths that start with prefix (digits, "-"). A range, not LIKE: SQLite cannot use the index
+    for LIKE and would read the whole ledger at every save."""
+    end = prefix[:-1] + chr(ord(prefix[-1]) + 1)
+    q = select(Movement.batch).where(Movement.batch >= prefix, Movement.batch < end)
+    if lengths:
+        q = q.where(func.length(Movement.batch).in_(lengths))
+    return list(s.scalars(q.distinct()))
 
 
 def child_batch(s: Session, parent: str) -> str:
-    """Sub-lot code given when part of a lot goes to another location: in the new format 2 digits appended (…01, …02), in
+    """Sub-lot code given when part of a lot goes to another location: in the new format its number (PART) is appended, in
     the old format LOT-1, LOT-2… (a lot code is in only one location at a time; the root stays traceable)."""
     if NEW_LOT.match(parent):
-        n = len(parent) + 2
-        nums = [int(b[-2:]) for b in s.scalars(select(Movement.batch).where(Movement.batch.like(f"{parent}__")).distinct())
-                if b and len(b) == n and b.isdigit()]
-        return f"{parent}{(max(nums) + 1 if nums else 1):02d}"
+        size = len(parent)
+        nums = [int(b[size:]) for b in _codes_after(s, parent, size + 2, size + 8) if re.fullmatch(PART, b[size:])]
+        n = max(nums) + 1 if nums else 1
+        if n > MAX_PARTS:
+            raise StockError(f"{parent} partisi en çok {MAX_PARTS} kez bölünebilir")
+        return f"{parent}{n:02d}" if n <= MAX_SHORT else f"{parent}00{n:06d}"
     pat = re.compile(rf"^{re.escape(parent)}-(\d+)$")
-    nums = [int(m.group(1)) for b in s.scalars(select(Movement.batch).where(Movement.batch.like(f"{parent}-%")).distinct())
+    nums = [int(m.group(1)) for b in _codes_after(s, f"{parent}-")
             if (m := pat.match(b or ""))]
     return f"{parent}-{(max(nums) + 1 if nums else 1)}"
 
@@ -432,7 +458,7 @@ def _fifo_key(age: dict[str, datetime]):
         while (parent := parent_batch(b)) and parent in age:
             b, t = parent, min(t, age[parent] or datetime.max)
         return t
-    return lambda b: (b != "", first(b), b)
+    return lambda b: (b != "", first(b), lot_order(b))
 
 
 def batches_at(s: Session, product_id: int, location_id: int) -> list[tuple[str, float]]:
@@ -812,7 +838,7 @@ def set_product_addresses(s: Session, product_id: int, addrs: list[str], user: s
 
 
 # ---------------- finding by lot code ----------------
-LOT_CODE = re.compile(r"^(\d{14}(\d{2})*|\d{6}-\d{4}-\d{2}(-\d+)*)$")
+LOT_CODE = re.compile(rf"^(\d{{14}}{PART}*|\d{{6}}-\d{{4}}-\d{{2}}(-\d+)*)$")
 
 
 def find_lot(s: Session, code: str) -> dict | None:

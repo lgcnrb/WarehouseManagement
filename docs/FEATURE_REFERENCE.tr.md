@@ -397,7 +397,7 @@ Ayarları yalnız **Yönetici** değiştirir (Genel'deki kişisel ayarlar herkes
 | **Şimdi yedek al…** | Veritabanının anlık yedeği. |
 | **Yedekten geri yükle…** | Yedeği doğrulayıp yerine koyar (önce güvenlik yedeği alınır). Yönetici parolası gerekir. |
 | **Veri klasörünü aç** | `%USERPROFILE%\.wms` klasörünü açar. |
-| **Yedek kopyası → Klasör seç… / Şimdi kopyala** | Günlük yedeğin ağ klasörüne / USB'ye ikinci kopyası (mutlaka ayarlayın). |
+| **Yedek kopyası → Klasör seç… / Şimdi kopyala** | Günlük yedeğin ve resimlerin ağ klasörüne / USB'ye ikinci kopyası (mutlaka ayarlayın). Son 30 yedek ve son 12 ayın birer yedeği tutulur. |
 
 **Bildirim ve arka plan**
 

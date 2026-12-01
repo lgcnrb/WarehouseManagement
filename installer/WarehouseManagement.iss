@@ -1,5 +1,5 @@
 ﻿; Depo Yonetimi — Windows installer (Inno Setup 6)
-; Build:  build.ps1 (automatic)  or  ISCC.exe /DAppVersion=1.9.4 installer\WarehouseManagement.iss
+; Build:  build.ps1 (automatic)  or  ISCC.exe /DAppVersion=1.9.5 installer\WarehouseManagement.iss
 ; Input:  dist\WarehouseManagement\ (PyInstaller output)   Output: dist\WarehouseManagement-Setup-<version>.exe
 ;
 ; - No admin rights needed: installs for the current user by default; if an admin chooses "all users" it goes
@@ -15,7 +15,7 @@
 ; - If the app runs in the background (notification area) during an update it is asked to close (AppMutex).
 
 #ifndef AppVersion
-  #define AppVersion "1.9.4"
+  #define AppVersion "1.9.5"
 #endif
 #define AppName "Depo Yönetimi"
 #define AppExe "WarehouseManagement.exe"

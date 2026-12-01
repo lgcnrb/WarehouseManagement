@@ -388,8 +388,9 @@ class SettingsPage(Page):
         bk.body.addWidget(self.auto_lbl)
         lay.addWidget(bk)
 
-        mir = Card("Yedek kopyası (ikinci konum)", "Günlük yedek ayrıca ağ klasörüne / USB'ye kopyalanır — disk "
-                                                   "bozulursa veri kaybolmaz. Son 30 kopya tutulur.")
+        mir = Card("Yedek kopyası (ikinci konum)", "Günlük yedek ve resimler ağ klasörüne / USB'ye de kopyalanır. "
+                                                   "Son 30 yedek ve son 12 ayın birer yedeği tutulur; kopyalanan "
+                                                   "resimler silinmez.")
         self.mirror_lbl = label("", wrap=True)
         mir.body.addWidget(self.mirror_lbl)
         mr = QHBoxLayout()
