@@ -75,6 +75,7 @@ nav a .badge { flex: none; background: var(--primary); color: var(--on-primary);
 @keyframes wms-spin { to { transform: rotate(360deg); } }
 .alerts { display: flex; gap: 10px; padding: 6px 24px 6px 28px; flex-wrap: wrap; }
 .alerts:empty { display: none; }
+.alerts .ifs-alert { flex-basis: 100%; }
 .alert { flex: 1 1 360px; display: flex; align-items: center; gap: 10px; padding: 5px 6px 5px 12px; border-radius: 6px; border: 1px solid; border-left-width: 4px; }
 .alert.warning { background: var(--warning-soft); border-color: var(--warning); }
 .alert.danger { background: var(--danger-soft); border-color: var(--danger); }
@@ -354,7 +355,8 @@ select:not([multiple]) { height: 34px; padding-top: 4px; padding-bottom: 4px; }
 /* ---------------------------------------------------------------- phone / tablet (field use) */
 @media (max-width: 900px) {
   /* warnings (dashboard only): stacked, each one whole — a half-visible banner looks broken */
-  .alerts { flex-direction: column; gap: 6px; }
+  .alerts { flex-direction: column; flex-wrap: nowrap; gap: 6px; }
+  .alerts .ifs-alert { flex-basis: auto; }
   .alert { flex: 0 0 auto; font-size: 13px; }
   /* page header: icon buttons first, text buttons share the rows evenly (no lone icons on a line) */
   .ph { position: relative; }

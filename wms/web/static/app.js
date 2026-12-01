@@ -21,7 +21,7 @@ const L = {
   takeoverOk: "Kapat ve gir",
   searchPh: "Ara: menü, işlem, rapor, ürün, adres…", collapse: "Menüyü daralt", expand: "Menüyü genişlet",
   themeDark: "Koyu tema", themeLight: "Açık tema", notes: "Bildirimler", noNotes: "Bekleyen iş yok",
-  smallLow: "Küçük depo:", smallLowT: "ürün düşük — transfer edin", mainCrit: "Ana depo:", mainCritT: "ürün kritik — satın alma gerekli",
+  smallLow: "Küçük depo:", smallLowT: "ürün düşük — transfer edin", ifsTop: "IFS kodu:", ifsTopNone: "üründe yok", ifsTopWait: "kod onay bekliyor", ifsTopShow: "Eksikleri göster", mainCrit: "Ana depo:", mainCritT: "ürün kritik — satın alma gerekli",
   transferBtn: "Transfer et", shortage: "Eksik listesi", hideToday: "Bugün gizle", help: "Bu sayfa nasıl kullanılır?",
   close: "Kapat", ok: "Tamam", cancel: "Vazgeç", sure: "Emin misiniz?", save: "Kaydet", loading: "Yükleniyor…",
   noResults: "Sonuç yok", conn: "Bağlantı hatası — sunucuya ulaşılamıyor", pages: "Sayfalar", products: "Ürünler",
@@ -453,6 +453,11 @@ async function refreshShell() {
   const today = iso(new Date());
   const hidden = k => hideKey(k) === today + "|" + SHELL.alerts["sig_" + k];
   const hide = k => { try { localStorage.setItem("wms-hide-" + k, today + "|" + SHELL.alerts["sig_" + k]); } catch (e) { /* ignore */ } refreshShell(); };
+  const gaps = SHELL.alerts.ifs;                          // only the administrator gets numbers; stays until complete
+  if (can("ifs") && (gaps.missing || gaps.pending))
+    al.append(h("div", { class: "alert danger ifs-alert" }, h("span", { class: "t" }, h("b", { text: "⛔ " + t("ifsTop") + " " }),
+      [gaps.missing ? `${fmt(gaps.missing)} ${t("ifsTopNone")}` : "", gaps.pending ? `${fmt(gaps.pending)} ${t("ifsTopWait")}` : ""].filter(Boolean).join(" · ")),
+      gaps.missing ? linkBtn(t("ifsTopShow"), "list", "#/picklists/quality/ifs") : linkBtn(t("ifsApproval"), "check", "#/products/ifs")));
   if (SHELL.alerts.small && !hidden("small") && can("operate"))     // who acts on it sees it
     al.append(h("div", { class: "alert warning", title: SHELL.alerts.small_tip.join("\n") }, h("span", { class: "t" },
       h("b", { text: "⚠ " + t("smallLow") }), " ", h("b", { text: SHELL.alerts.small }), " " + t("smallLowT")),

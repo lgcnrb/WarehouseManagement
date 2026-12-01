@@ -281,7 +281,7 @@ class DashboardPage(Page):
             (extra.get("ifs_pending", 0), "IFS kodu onaylanmadı, sipariş listesine girmez", "danger", "products",
              {"ifs": True}, self.ctx.can("ifs") and "products" in mine),
             (extra.get("ifs_order", 0), "sipariş gereken üründe onaylı IFS kodu yok", "danger", "reports",
-             {"report": "shortage"}, rep and self.ctx.can("catalog")),
+             {"report": "shortage"}, rep and self.ctx.can("ifs")),
             (len(main), "ürün kritik seviyede — satın alma gerekli", "danger", "reports", {"report": "shortage"},
              rep and self.ctx.can("catalog")),
             (len(entry), "ürün adreslenmeyi bekliyor", "warning", "operations", {"op": "putaway"}, op),
@@ -299,6 +299,8 @@ class DashboardPage(Page):
             (extra.get("cal_due", 0), "ekipmanın kalibrasyonu yaklaştı / geçti", "warning", "equipment", {"view": "cal"},
              "equipment" in mine),
         ]
+        if not self.ctx.can("ifs"):                       # IFS work is only the administrator's: not even greyed out
+            tasks = tasks[2:]
         clear_layout(self.todo_row)
         shown = 0
         for n, text, tone, page, params, allowed in tasks:

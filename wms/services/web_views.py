@@ -79,7 +79,7 @@ def todo(s: Session, role, crit: list | None = None) -> list[dict]:
     tasks = [(ifs["pending"], "IFS kodu onaylanmadı, sipariş listesine girmez", "danger", "#/products/ifs",
               "products" in mine and can(role, "ifs")),
              (ifs["order"], "sipariş gereken üründe onaylı IFS kodu yok", "danger", "#/report/shortage",
-              rep and can(role, "catalog")),
+              rep and can(role, "ifs")),
              (len(main), "ürün kritik seviyede — satın alma gerekli", "danger", "#/report/shortage",
               rep and can(role, "catalog")),
              (len(entry), "ürün adreslenmeyi bekliyor", "warning", "#/op/putaway", op),
@@ -92,19 +92,23 @@ def todo(s: Session, role, crit: list | None = None) -> list[dict]:
              (cs["open"], "raf sayılmayı bekliyor", "primary", "#/stock_adjust/count", cnt and can(role, "count")),
              (len(equipment.calibration_due(s)), "ekipmanın kalibrasyonu yaklaştı / geçti", "warning", "#/equipment/cal",
               "equipment" in mine)]
+    if not can(role, "ifs"):                            # IFS work is only the administrator's: not even greyed out
+        tasks = tasks[2:]
     simple = role == "OPERATOR"                         # operators: only work they can do
     return [{"n": n, "text": x, "tone": tone, "href": href, "allowed": ok} for n, x, tone, href, ok in tasks
             if n and (ok or not simple)]
 
 
 def shell(s: Session, role) -> dict:
-    """Menu badge (packages waiting for putaway) and the two alert banners of the desktop."""
+    """Menu badge (lots waiting for putaway) and the alert banners of the desktop."""
     crit = reports.critical_items(s, _factor(s))
     small = [c for c in crit if c["wh"] == "KUCUK" and c["status"] != "YETERLİ"]
     main = [c for c in crit if c["wh"] == "ANA" and c["status"] == "KRİTİK"]
+    who = role["role"] if isinstance(role, dict) else role
+    ifs = catalog.ifs_gaps(s) if can(who, "ifs") else {"missing": 0, "pending": 0}
     tip = lambda lst: [f"{c['code']} · {c['name']}: {units.fmt(c['qty'])} / min {units.fmt(c['min'])}" for c in lst[:15]]
     return {"badges": {"operations": len(stock.receiving_lots(s))},
-            "alerts": {"small": len(small), "small_tip": tip(small), "main": len(main), "main_tip": tip(main),
+            "alerts": {"ifs": ifs, "small": len(small), "small_tip": tip(small), "main": len(main), "main_tip": tip(main),
                        "sig_small": ",".join(sorted(str(c["product_id"]) for c in small)),
                        "sig_main": ",".join(sorted(str(c["product_id"]) for c in main))},
             "todo": todo(s, role, crit)}

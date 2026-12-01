@@ -973,8 +973,8 @@ The most used page, *Products*, is at the top of the menu. During initial setup 
   - The **Other data** button opens the shelf, stock limits, photo, supplier, barcode and expiry fields.
 - **IFS code (optional):** everyone sees it. A code entered by anyone but the administrator, or coming from an Excel
   file, waits for the **administrator's approval** in **Products → IFS approval**. On the order list the cell of a
-  product without an IFS code is yellow. A product without an approved code gets a **critical warning** on every
-  operation, which can still be saved. The administrator can approve several codes at once. Old labels with an IFS code can still be scanned.
+  product without an IFS code is yellow. Only the **administrator** sees the number of missing and waiting codes
+  at the top of the Dashboard and a **critical warning** on operations, which can still be saved. The administrator can approve several codes at once. Old labels with an IFS code can still be scanned.
 - **Supplier barcode and shelf life:** a product can have several barcodes; a barcode belongs to one product only.
   Shelf life is entered in months; it raises expiry warnings for products like oil, grease and adhesive.
 - **Assigned locations:** the shelves the product can be placed on. Update this when a product's shelf changes.

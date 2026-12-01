@@ -415,16 +415,21 @@ class MainWindow(QMainWindow):
 
     # ---------- critical stock banner ----------
     def _alertbar(self) -> QWidget:
-        """Warning / critical in the line-side store → transfer; critical in the main warehouse → purchase. Refreshed on
-        every data change."""
+        """Products without an approved IFS code (administrator) on top; below it warning / critical in the line-side store
+        → transfer, critical in the main warehouse → purchase. Refreshed on every data change."""
         self.alert = QWidget()
         self.alert.setObjectName("alertBar")
-        lay = QHBoxLayout(self.alert)                # single row: the two alerts side by side (no vertical space taken on every page)
-        lay.setContentsMargins(28, 6, 24, 6)
+        rows = QVBoxLayout(self.alert)
+        rows.setContentsMargins(28, 6, 24, 6)
+        rows.setSpacing(6)
+        top, lay = QHBoxLayout(), QHBoxLayout()      # the two stock alerts side by side (less height)
         lay.setSpacing(8)
+        rows.addLayout(top)
+        rows.addLayout(lay)
         self.alert_rows = {}
         self.alert_boxes = {}
-        for key, btn_text, icon in (("small", "Transfer et", "truck"), ("main", "Eksik listesi", "list")):
+        for key, btn_text, icon in (("ifs", "Eksikleri göster", "list"), ("small", "Transfer et", "truck"),
+                                    ("main", "Eksik listesi", "list")):
             box = QWidget()                              # each alert in its own thin box (coloured left edge)
             box.setObjectName(f"alert_{key}")
             box.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -446,7 +451,8 @@ class MainWindow(QMainWindow):
             row.addWidget(lb, 1)
             row.addWidget(b)
             row.addWidget(x)
-            lay.addWidget(box, 1)
+            x.setVisible(key != "ifs")                   # stays until the codes are complete
+            (top if key == "ifs" else lay).addWidget(box, 1)
             self.alert_rows[key] = (lb, b)
             self.alert_boxes[key] = box
         self._alert_sig = {"small": "", "main": ""}
@@ -484,8 +490,7 @@ class MainWindow(QMainWindow):
 
     def _show_alerts(self):
         """The banners belong to the dashboard: on other pages they would only take room and be ignored."""
-        small_on, main_on = getattr(self, "_alert_on", (False, False))
-        self.alert.setVisible((small_on or main_on) and getattr(self, "current", "dashboard") == "dashboard")
+        self.alert.setVisible(any(getattr(self, "_alert_on", ())) and getattr(self, "current", "dashboard") == "dashboard")
 
     def _refresh_alerts(self):
         from ..config import WARNING_FACTOR
@@ -497,6 +502,8 @@ class MainWindow(QMainWindow):
             sugg = {g["product_id"]: g for g in reports.transfer_suggestions(s, factor)}
             from ..services import stock as _stock
             waiting = _stock.receiving_lots(s)
+            from ..services import catalog as _catalog
+            self._ifs_gaps = _catalog.ifs_gaps(s) if self.ctx.can("ifs") else {"missing": 0, "pending": 0}
         self.set_nav_badge("operations", len(waiting), "parti giriş alanında adreslenmeyi bekliyor")
         small = [c for c in crit if c["wh"] == "KUCUK" and c["status"] != "YETERLİ"]
         main = [c for c in crit if c["wh"] == "ANA" and c["status"] == "KRİTİK"]
@@ -517,7 +524,16 @@ class MainWindow(QMainWindow):
         # who acts on it: the line-side store → whoever moves stock; purchasing → engineers / administrators
         small_on = bool(small) and not hidden["small"] and self.ctx.can("operate")
         main_on = bool(main) and not hidden["main"] and self.ctx.can("catalog")
-        self._alert_on = (small_on, main_on)
+        missing, waiting_ifs = self._ifs_gaps["missing"], self._ifs_gaps["pending"]
+        lb_ifs, b_ifs = self.alert_rows["ifs"]
+        lb_ifs.setText(f"<span style='color:{fg_d}; font-weight:700'>⛔ IFS kodu:</span> "
+                       + " · ".join(x for x in (f"<b>{missing}</b> üründe yok" if missing else "",
+                                                f"<b>{waiting_ifs}</b> kod onay bekliyor" if waiting_ifs else "") if x))
+        lb_ifs.setToolTip("Onaylı IFS kodu olmayan ürün sipariş listesinde eksik görünür. Yalnız yöneticiye gösterilir.")
+        b_ifs.setText("Eksikleri göster" if missing else "IFS onayı")
+        ifs_on = bool(missing or waiting_ifs)
+        self.alert_boxes["ifs"].setVisible(ifs_on)
+        self._alert_on = (ifs_on, small_on, main_on)
         self.alert_boxes["small"].setVisible(small_on)
         b.setVisible(bool(small) and self.ctx.can("operate"))
         lb, b = self.alert_rows["main"]
@@ -534,6 +550,8 @@ class MainWindow(QMainWindow):
             f"#alertBar {{ background:{c['bg']}; border-bottom:1px solid {c['border']}; }}"
             f"#alert_small {{ background:{bg_w}; border:1px solid {c['border']}; border-left:4px solid {fg_w};"
             f" border-radius:8px; }}"
+            f"#alert_ifs {{ background:{bg_d}; border:1px solid {c['border']}; border-left:4px solid {fg_d};"
+            f" border-radius:8px; }}"
             f"#alert_main {{ background:{bg_d}; border:1px solid {c['border']}; border-left:4px solid {fg_d};"
             f" border-radius:8px; }}")
 
@@ -542,6 +560,9 @@ class MainWindow(QMainWindow):
         self._refresh_alerts()
 
     def _alert_action(self, key: str):
+        if key == "ifs":
+            return (self.go("picklists", {"section": "quality", "check": "ifs"}) if self._ifs_gaps["missing"]
+                    else self.go("products", {"ifs": True}))
         if key == "small":
             first = next((c for c in self._alert_data["small"] if c.get("sugg") and c["sugg"]["qty"] > 0), None)
             if first is None:

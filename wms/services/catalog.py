@@ -226,7 +226,10 @@ def ifs_text(d: dict) -> str:
 
 
 def ifs_warning(p: Product) -> str:
-    """The critical warning on operations; it never stops one. "" with an approved code."""
+    """The critical warning on operations; it never stops one. "" with an approved code, and for everyone who cannot
+    approve codes: only the administrator can act on it, and it would hide the warnings about stock."""
+    if not authz.allowed("ifs"):
+        return ""
     return {"pending": f"KRİTİK: IFS kodu onaylanmadı ({p.ifs_request}). Yönetici onaylamalı.",
             "none": "KRİTİK: IFS kodu yok. Sipariş için onaylı IFS kodu gerekir."}.get(ifs_state(p), "")
 
@@ -396,6 +399,12 @@ def ifs_alerts(s: Session, critical: list[dict]) -> dict:
     active = Product.active.is_(True)
     return {"pending": len(s.scalars(select(Product.id).where(active, Product.ifs_request != "")).all()),
             "order": len(must & set(s.scalars(select(Product.id).where(active, Product.ifs == ""))))}
+
+
+def ifs_gaps(s: Session) -> dict:
+    """The administrator's banner: active products without any code, and with a code that waits for approval."""
+    count = lambda *where: s.scalar(select(func.count()).select_from(Product).where(Product.active.is_(True), *where))
+    return {"missing": count(Product.ifs == "", Product.ifs_request == ""), "pending": count(Product.ifs_request != "")}
 
 
 @authz.needs("ifs", CatalogError)

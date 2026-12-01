@@ -9,7 +9,8 @@ services/      business rules — know nothing about Qt, only take an SQLAlchemy
   stock          movement ledger, lots, FIFO, transfers, machine area, undo, counting, balance table
   catalog        categories, products, stock code (SKU, given by the system), technical properties; the factory's IFS
                  code is separate (Product.ifs): optional, approved by the administrator (permission "ifs"), seen by everyone.
-                 Without an approved code every operation shows a critical warning but is not stopped. product_dict has
+                 Without an approved code the administrator (nobody else) gets a banner and a critical warning on operations;
+                 nothing is stopped. product_dict has
                  ifs_code / ifs_state (never "ifs": it goes back to save_product and would approve a waiting code)
   auth           users, permissions, audit log
   reports / report_builder   dashboard and maintenance reports (read only)

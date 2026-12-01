@@ -788,7 +788,7 @@ def picklist_view(s, user, p):
     if tab == "quality":
         groups = data_quality.scan(s)
         return {"total": data_quality.active_count(s), "rows": [
-            {"name": title, "tone": tone, "hint": hint, "products": groups[key]}
+            {"key": key, "name": title, "tone": tone, "hint": hint, "products": groups[key]}
             for key, title, tone, hint in data_quality.CHECKS if key != "price"]}
     first_spec = next((k for k, _ in options if k.startswith("spec:")), "brand")
     kind = p.get("kind") or (tab if tab in ("brand", "supplier", "consumable") else first_spec if tab == "spec"

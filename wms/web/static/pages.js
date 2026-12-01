@@ -1806,6 +1806,8 @@ ROUTES.picklists = async (root, tab = "categories", selectedKind = "") => {
   root.append(seg(tabs, tab, key => go("#/picklists/" + key)), intro, h("div", { class: "bar" }, kind, search, actions),
     h("div", { class: "row fill" }, h("div", { class: "w2" }, card(null, null, [], tableBox)), h("div", { class: "w3" }, right)));
   filterRows();
+  const wanted = quality ? currentRows.findIndex(row => row.key === selectedKind) : -1;     // #/picklists/quality/ifs
+  if (wanted >= 0) listing.select(wanted, true);
 };
 ROUTES.rules = root => {
   let rows = [];

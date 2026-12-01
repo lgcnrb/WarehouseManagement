@@ -269,7 +269,7 @@ def test_unapproved_codes_are_critical(eng):
         assert data_quality.product_issues(s, pid)[0] == "ifs_pending" and data_quality.SEVERITY["ifs_pending"] == "danger"
         admin, engineer = tasks("ADMIN"), tasks("ENGINEER")
         assert len(admin) == 2 and all(x["tone"] == "danger" and x["allowed"] for x in admin.values())
-        assert [x["allowed"] for x in engineer.values()] == [False, True]        # only the administrator can approve
+        assert engineer == {}                                                    # IFS work is only the administrator's
         assert not tasks("OPERATOR") and IFS not in str((admin, engineer))
         catalog.decide_ifs(s, pid, IFS, True)
         assert alerts() == {"pending": 0, "order": 0} and not tasks("ADMIN")
@@ -308,3 +308,61 @@ def test_the_warning_is_on_the_terminal_and_the_address_transfer(eng):
     with session_scope(eng) as s:
         assert stock.batches_at(s, pid, stock.get_location(s, "KUCUK:B1-2").id)[0][1] == 4
         assert stock.verify_balances(s) == []
+
+
+def test_only_the_administrator_is_warned(eng):
+    from wms.services import field_ops, op_warnings, web_pages, web_views
+    with session_scope(eng) as s:
+        p = _new(s, "Yok")
+        stock.add_location(s, "KUCUK:B1-1")
+        stock.set_product_addresses(s, p.id, ["KUCUK:B1-1"])
+        lot = stock.receive(s, p.id, 5, "KUCUK", to_addr="KUCUK:B1-1").batch
+        pid = p.id
+    for role in ("ADMIN", "ENGINEER", "OPERATOR", "VIEWER"):
+        user, admin = {"username": "x", "role": role, "pages": None}, role == "ADMIN"
+        with authz.acting(role, "x"), session_scope(eng) as s:
+            assert any("IFS" in w for w in op_warnings.warnings(s, "issue", pid, 1)) == admin
+            assert bool(field_ops.scan(s, lot, "area_out")["product"]["ifs_warning"]) == admin
+            shell = web_views.shell(s, user)
+            assert shell["alerts"]["ifs"] == {"missing": int(admin), "pending": 0}
+            assert any("IFS" in x["text"] for x in shell["todo"]) is False or admin
+            if role in ("ADMIN", "ENGINEER", "OPERATOR"):
+                rows = web_pages.call(s, user, "addr_contents", "r", {"addr": "KUCUK:B1-1"})["rows"]
+                assert bool(rows[0]["ifs_warning"]) == admin
+
+
+@pytest.mark.parametrize("role", ["ADMIN", "ENGINEER", "OPERATOR"])
+def test_banner_at_the_top_of_the_dashboard(eng, role):
+    from PyQt6.QtWidgets import QApplication
+    from wms.models import User
+    from wms.services import auth
+    from wms.ui.base import Context
+    from wms.ui.main_window import MainWindow
+    with session_scope(eng) as s:
+        auth.create_user(s, "kisi", "Kişi", role, "parola12345")
+        a, b = _new(s, "A"), _new(s, "B")
+        _new(s, "Pasif", active=False)
+        with authz.acting("ENGINEER", "muh"):
+            catalog._enter_ifs(s, b, IFS)
+        assert catalog.ifs_gaps(s) == {"missing": 1, "pending": 1}
+        user = auth.user_dict(s.query(User).one())
+        ids = a.id, b.id
+    w = MainWindow(Context(eng, user), QApplication.instance())
+    w.show()
+    box, (text, btn) = w.alert_boxes["ifs"], w.alert_rows["ifs"]
+    w.go("dashboard")
+    assert box.isVisibleTo(w) == (role == "ADMIN")
+    if role == "ADMIN":
+        assert "<b>1</b> üründe yok" in text.text() and "<b>1</b> kod onay" in text.text()
+        assert w.alert.layout().itemAt(0).layout().itemAt(0).widget() is box          # on top
+        btn.click()                                                                   # the products without a code
+        page = w.pages["picklists"]
+        assert w.current == "picklists" and [d["id"] for d in page._prods] == [ids[0]]
+        assert not w.alert.isVisibleTo(w)                                             # only on the dashboard
+        with session_scope(eng) as s:
+            catalog._enter_ifs(s, s.get(Product, ids[0]), IFS2)
+            catalog.decide_ifs(s, ids[1], IFS, True)
+        w.ctx.data_changed.emit()
+        w.go("dashboard")
+        assert not box.isVisibleTo(w)                                                 # complete: gone
+    w.close()

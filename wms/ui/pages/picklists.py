@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import (QComboBox, QHBoxLayout, QInputDialog, QListWidget, 
 
 from ...config import APP_ORG
 from ...services import picklists
-from ..base import Cell, Page, make_table, selected_key, set_rows
+from ..base import Cell, Page, key_at, make_table, selected_key, set_rows
 from ..widgets import Card, button, label, search_edit
 
 # (key, title, icon, what it is + where it is used); key None = group heading: what the lists below are for
@@ -229,10 +229,15 @@ class PickListsPage(Page):
         QSettings(APP_ORG, "WMS").setValue("lists/section", key)
         self.refresh()
 
-    def open_with(self, section: str | None = None, **kw):
+    def open_with(self, section: str | None = None, check: str | None = None, **kw):
         super().open_with(**kw)
+        self._check = check                              # the data quality check to show (once)
         if section:
             self.tabs.set_current(section)
+        if check and self.tabs.current == "quality":
+            self.search.clear()
+            self.refresh()
+            self._check = None
 
     def refresh(self, *_, keep_prop: bool = False):
         super().refresh()
@@ -310,7 +315,9 @@ class PickListsPage(Page):
                               for r in self._rows], keys=list(range(len(self._rows))))
         self.table.empty_text = "Kontrol yok"
         if self._rows:
-            self.table.selectRow(next((i for i, r in enumerate(self._rows) if r["uses"]), 0))
+            first = next((i for i, r in enumerate(self._rows) if r["uses"]), 0)
+            want = next((i for i, r in enumerate(self._rows) if r["key"] == getattr(self, "_check", None)), first)
+            self.table.selectRow(next((n for n in range(self.table.rowCount()) if key_at(self.table, n) == want), 0))
         self._show_products()
 
     def _show_products(self):

@@ -62,6 +62,15 @@ def test_exact_patterns_and_composites(en):
     assert t("Sayım") == "Counting" and t("Sayım:") == "Counting:" and t("No.") == "No."
 
 
+def test_ifs_banner_is_translated_as_a_whole(en):
+    head = "<span style='color:#b42318; font-weight:700'>⛔ IFS {}:</span> "
+    for tr, english in (("<b>3</b> üründe yok", "<b>3</b> products have none"),
+                        ("<b>2</b> kod onay bekliyor", "<b>2</b> codes wait for approval"),
+                        ("<b>3</b> üründe yok · <b>2</b> kod onay bekliyor",
+                         "<b>3</b> products have none · <b>2</b> codes wait for approval")):
+        assert en(head.format("kodu") + tr) == head.format("code") + english
+
+
 def test_data_is_not_translated(en):
     t, tc = en, i18n.tc
     for data in ("RLM-0001", "ANA:A1-1", "260717-1026-01", "Pres 3 hidrolik ünite", "Sistem Yöneticisi"):

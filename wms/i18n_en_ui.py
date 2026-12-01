@@ -3216,4 +3216,12 @@ Onayla ({}) || Approve ({})
 Reddet ({}) || Reject ({})
 {} IFS kodu onaylansın mı? || Approve {} IFS codes?
 {} IFS kodu reddedilsin mi? Reddedilen kodlar silinir. || Reject {} IFS codes? Rejected codes are removed.
+IFS kodu: || IFS code:
+üründe yok || products have none
+kod onay bekliyor || codes wait for approval
+Eksikleri göster || Show the missing ones
+Onaylı IFS kodu olmayan ürün sipariş listesinde eksik görünür. Yalnız yöneticiye gösterilir. || A product without an approved IFS code is incomplete on the order list. Shown only to the administrator.
+<span style='color:{}; font-weight:700'>⛔ IFS kodu:</span> <b>{}</b> üründe yok · <b>{}</b> kod onay bekliyor || <span style='color:{}; font-weight:700'>⛔ IFS code:</span> <b>{}</b> products have none · <b>{}</b> codes wait for approval
+<span style='color:{}; font-weight:700'>⛔ IFS kodu:</span> <b>{}</b> üründe yok || <span style='color:{}; font-weight:700'>⛔ IFS code:</span> <b>{}</b> products have none
+<span style='color:{}; font-weight:700'>⛔ IFS kodu:</span> <b>{}</b> kod onay bekliyor || <span style='color:{}; font-weight:700'>⛔ IFS code:</span> <b>{}</b> codes wait for approval
 """
