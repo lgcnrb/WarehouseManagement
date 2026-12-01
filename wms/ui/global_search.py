@@ -34,9 +34,9 @@ KINDS = {0: ("Menü", "muted"), 1: ("İşlem", "primary"), 2: ("Rapor", "success
 
 # (title, description, icon, permission, target page, parameters, extra search words, kind)
 ACTIONS = [
-    ("Mal geldi", "Gelen paketi giriş alanına al, parti etiketini bas", "download", "operate", "operations",
+    ("Mal geldi", "Gelen ürünü giriş alanına al, parti etiketini bas", "download", "operate", "operations",
      {"op": "receive"}, "mal geldi kabul giris irsaliye etiket yeni urun teslim stok ekle", 1),
-    ("Rafa koy", "Giriş alanındaki paketi rafına yerleştir", "pin", "operate", "operations",
+    ("Rafa koy", "Giriş alanındaki ürünü rafına yerleştir", "pin", "operate", "operations",
      {"op": "putaway"}, "rafa koy adresleme yerlestirme raf giris alani", 1),
     ("Küçük depoya gönder", "Ana depodan küçük depoya; geri alma, raf değiştirme", "truck", "operate", "operations",
      {"op": "transfer"}, "kucuk depoya gonder transfer tasima adres degistir raf", 1),

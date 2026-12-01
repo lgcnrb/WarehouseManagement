@@ -252,7 +252,9 @@ def receive_lookup(s, user, p):
 @write("receive", "operate")
 def receive(s, user, p):
     pid, wh = _i(p, "product_id"), (p.get("wh") or "ANA")
-    qty, packs = _f(p, "qty"), max(1, int(p.get("packages") or 1))
+    if str(p.get("packages") or "1") != "1":                         # a page opened before the update: never store less
+        raise PageError("Paket sayısı kaldırıldı, kayıt yapılmadı. Sayfayı yenileyin ve gelen toplam miktarı yazın")
+    qty = _f(p, "qty")
     expiry = date.fromisoformat(p["expiry"]) if p.get("expiry") else None
     shelf = (p.get("shelf") or "").strip().upper()
     if shelf and stock.allowed_targets(s, pid, wh) is None:          # the product has no shelf yet: define it now
@@ -266,13 +268,10 @@ def receive(s, user, p):
             stock.add_location(s, shelf)
         stock.assign_first_address(s, pid, shelf, user=user["username"])
     kw = _kw(user, expiry=expiry)
-    if packs > 1:
-        stock.receive_packages(s, pid, qty, packs, wh, **kw)
-    else:
-        stock.receive(s, pid, qty, wh, batch=None, **kw)
+    stock.receive(s, pid, qty, wh, batch=None, **kw)
     lots = stock.new_lots_of_op(s, kw["op_id"])
     return {"movement_id": _first_mid(s, kw["op_id"]), "lots": lots,
-            "text": f"Stok eklendi · {wh}:GIRIS · {packs} paket × {units.fmt(qty)}"}
+            "text": f"Stok eklendi · {wh}:GIRIS · {units.fmt(qty)}"}
 
 
 @read("receiving", "operate")
@@ -960,21 +959,6 @@ def category_delete(s, user, p):
 @read("categories")
 def category_list(s, user, p):
     return [{**c, "fields_text": catalog.fields_to_text(c["fields"])} for c in catalog.list_categories(s)]
-
-
-@write("import_products", "catalog")
-def import_products(s, user, p):
-    """Excel import (products + opening stock) — the same importer as the desktop."""
-    from . import importer
-    raw = base64.b64decode(str(p.get("data", "")).split(",", 1)[-1], validate=False)
-    if not raw or len(raw) > 20 * 1024 * 1024:
-        raise PageError("Excel dosyası boş veya 20 MB'tan büyük")
-    with tempfile.TemporaryDirectory() as tmp:
-        f = Path(tmp) / "import.xlsx"
-        f.write_bytes(raw)
-        res = importer.import_excel(s, str(f), p.get("wh") or "ANA", actor=user["username"])
-    auth.audit(s, user["username"], "IMPORT", "Excel (web)")
-    return {k: v for k, v in res.items() if isinstance(v, (int, float, str, list))}
 
 
 @write("excel_setup", "catalog")

@@ -497,7 +497,7 @@ class MainWindow(QMainWindow):
             sugg = {g["product_id"]: g for g in reports.transfer_suggestions(s, factor)}
             from ..services import stock as _stock
             waiting = _stock.receiving_lots(s)
-        self.set_nav_badge("operations", len(waiting), "paket giriş alanında adreslenmeyi bekliyor")
+        self.set_nav_badge("operations", len(waiting), "parti giriş alanında adreslenmeyi bekliyor")
         small = [c for c in crit if c["wh"] == "KUCUK" and c["status"] != "YETERLİ"]
         main = [c for c in crit if c["wh"] == "ANA" and c["status"] == "KRİTİK"]
         self._alert_data = {"small": [dict(c, sugg=sugg.get(c["product_id"])) for c in small], "main": main}

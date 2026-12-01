@@ -29,7 +29,7 @@ Object.assign(L, {
   similarTab: "Benzer adlar", listUsed: "Kullanan ürün", listBuiltin: "Hazır seçenek",
   listAdd: "Yeni ekle", listRename: "Düzelt", listMerge: "Birleştir…", listKeep: "Korunacak ad", listSimilarWarning: "Benzer kayıtlar",
   enterDate: "Tarih gir…", shelfDefNote: "Ürünün tanımlı rafı. Değiştirmek için: Ürünler → ürün kartı → Tanımlı adresler.", defined: "tanımlı",
-  entryArea: "giriş alanı", willEnter: "girecek", lotNow: "bu paket için parti kodu şimdi verilir, etiketini basıp pakete yapıştırın.", shelfW: "Raf", addrT: "Adres transferi",
+  entryArea: "giriş alanı", willEnter: "girecek", lotNow: "bu kayıt için parti kodu şimdi verilir, etiketini basıp ürüne yapıştırın.", shelfW: "Raf", addrT: "Adres transferi",
   usage: "Kullanım", count: "Sayım", refresh: "Yenile", kItems: "Kalem sayısı", kQty: "Toplam adet", kCrit: "Kritik stok",
   kSmall: "Küçük depo", kArea: "Alanda", kToday: "Bugün işlem", kUse: "Kullanım", activeItems: "aktif kalem", available: "kullanılabilir",
   inWarning: "uyarıda", transferNeeded: "transfer gerekli", levelsOk: "seviyeler yeterli", waitUse: "kullanım bekliyor",
@@ -50,17 +50,17 @@ Object.assign(L, {
   transfer: "Küçük depoya gönder", saveOp: "İşlemi kaydet", scanRecv: "Tedarikçi barkodunu veya ürün etiketini okutun, sonra Enter",
   transferShelfStock: "Raflardaki stok", transferShelfSearch: "Ara: Stok kodu, ürün, parti, adres…",
   transferShelfHelp: "Satıra tıklayın: ürün, kaynak raf ve parti seçilir; sonra nereye gideceğini seçin. Arama yazdıkça süzer.",
-  scanLot: "Paketin PARTİ etiketini okutun, sonra Enter", scanAny: "Parti barkodunu okutun (veya raf / ürün etiketi), sonra Enter",
-  fProduct: "Ürün", fPackQty: "Paketteki miktar", fPacks: "Paket sayısı", fShelf: "Raf (tanımlı adres)", fExpiry: "Son kullanma (SKT)",
-  fLot: "Parti (paket etiketi)", fEntry: "Giriş alanı", fToShelf: "Hangi rafa", fFrom: "Nereden", fTo: "Nereye", fArea: "Hangi alana",
+  scanLot: "PARTİ etiketini okutun, sonra Enter", scanAny: "Parti barkodunu okutun (veya raf / ürün etiketi), sonra Enter",
+  fProduct: "Ürün", fShelf: "Raf (tanımlı adres)", fExpiry: "Son kullanma (SKT)",
+  fLot: "Parti", fEntry: "Giriş alanı", fToShelf: "Hangi rafa", fFrom: "Nereden", fTo: "Nereye", fArea: "Hangi alana",
   fBatch: "Parti", fQtyMove: "Taşınan miktar", fQtyGive: "Verilen miktar", fQtyUse: "Tüketilen miktar", fQtyBack: "İade edilen miktar",
   fEqArea: "Ekipman alanı", fRetWh: "Hangi depoya iade", fMachine: "Makine · ne için", autoLot: "Otomatik — en eski parti önce",
   choose: "Seçin", chooseProduct: "Ürünü seçin veya etiketini okutun", newLots: "Yeni partiler", printLabels: "Etiketleri yazdır (PDF)",
   giveLot: "Parti kodu ver", undo: "Geri al", saved: "Kaydedildi", shelfNew: "Ürünün bu depoda rafı yok: boş raf önerildi, değiştirilebilir",
   firstShelf: "Ürünün tanımlı rafı yok: ilk adresleme rafı tanımlar", chooseMachine: "Makineyi seçin", noWaiting: "Giriş alanında adreslenecek ürün yok",
   noAreaItems: "Alanda parça yok", noSmallStock: "Küçük depoda stoğu olan ürün yok",
-  whenReceive: "Tedarikçiden paket geldiğinde: ürünü ve paketteki adedi girin (her paket ayrı kayıt); kutuda son kullanma tarihi varsa SKT'yi yazın. Kaydedince paketin PARTİ KODU verilir: etiketini basıp pakete yapıştırın.",
-  whenPutaway: "Paketi rafa koyarken: önce paketin PARTİ ETİKETİNİ okutun (ya da yandaki listeden partiyi seçin), sonra rafı seçin / okutun. Miktar partinin tamamıdır, değiştirilemez. Parti kodu olmadan adresleme yapılmaz.",
+  whenReceive: "Tedarikçiden ürün geldiğinde: ürünü ve gelen toplam miktarı girin; kutuda son kullanma tarihi varsa SKT'yi yazın. Kaydedince PARTİ KODU verilir: etiketini basıp ürüne yapıştırın.",
+  whenPutaway: "Ürünü rafa koyarken: önce PARTİ ETİKETİNİ okutun (ya da yandaki listeden partiyi seçin), sonra rafı seçin / okutun. Miktar partinin tamamıdır, değiştirilemez. Parti kodu olmadan adresleme yapılmaz.",
   whenTransfer: "Akışın 3. adımı: ana depodaki ürünü küçük depoya gönderin (alana yalnızca küçük depodan verilir). Küçük depodan ana depoya geri almak veya rafını değiştirmek için de kullanılır. Tek adımda tamamlanır.",
   whenAreaOut: "1) Parçayı makineye / hatta verirken. Küçük depodan alınır, ekipman alanına geçer; henüz tüketilmiş sayılmaz. Ürün ana depodaysa önce 'Küçük depo' adımında Taşı ile gönderin.",
   whenIssue: "2) Parça kullanıldığında: alandaki (veya doğrudan raftaki) miktar stoktan düşer. Alandakiler listenin başındadır.",
@@ -385,11 +385,10 @@ const ST = {
  "sShelfNew": "Raf: {s} — kaydedince ürünün tanımlı rafı olur.",
  "sNeedShelf": "Ürünün rafı yok: Raf listesinden boş bir raf seçin (zorunlu).",
  "sExp": "Üretici SKT: {d} (partiye geçer).",
- "sRecvN": "{n} paket × {q} = {tot} {p} → ANA:GIRIS (giriş alanı) girecek · her paket ayrı parti kodu alır: {n} etiket basıp paketlere yapıştırın.",
- "sRecv1": "{q} {p} → ANA:GIRIS (giriş alanı) girecek · bu paket için parti kodu şimdi verilir; etiketini basıp pakete yapıştırın.",
- "sNeedLot": "Önce paketin parti etiketini okutun veya yandaki listeden partiyi seçin. Parti kodu olmadan adresleme yapılmaz.",
+ "sRecv1": "{q} {p} → ANA:GIRIS (giriş alanı) girecek · bu kayıt için parti kodu şimdi verilir; etiketini basıp ürüne yapıştırın.",
+ "sNeedLot": "Önce parti etiketini okutun veya yandaki listeden partiyi seçin. Parti kodu olmadan adresleme yapılmaz.",
  "sNeedTo": "Nereye konacağını seçin.",
- "sPut": "{frm} → {to}: {what} (parti {lot}) — paketin tamamı rafa yerleştirilecek; giriş alanından düşer.",
+ "sPut": "{frm} → {to}: {what} (parti {lot}) — partinin tamamı rafa yerleştirilecek; giriş alanından düşer.",
  "sNeedFrom": "Nereden alınacağını seçin.",
  "sSame": "{sku} zaten {to} adresinde; aynı adrese ikinci kez adreslenemez. Başka bir hedef adres seçin.",
  "sNeedMach": "Hangi makine / hat için kullanılacağını seçin — kullanım raporları bu bilgiyle hazırlanır.",
@@ -483,7 +482,7 @@ L.everyDays = "her {n} gün"; L.daysLate = "{n} gün gecikti"; L.daysLeft = "{n}
 L.otherDays = "ya da gün sayısı yazın"; L.replaceQ = "Bu parça kaç günde bir değişmeli?";
 L.reasonOpt = "Neden (isteğe bağlı)"; L.typeCol = "Tür"; L.stockSearch = "Stok kodu, parti, ürün veya adres ara…"; L.labelSearch = "Stok kodu, ürün, parti, adres veya ekipman ara…";
 L.waitSearch = "Ara: Stok kodu, ürün, parti, adres…";
-L.waitingSub = "Her satır bir paket (parti). Satıra tıklayın: parti seçilir, sonra rafı seçin. Partisiz satıra önce parti kodu verilir.";
+L.waitingSub = "Her satır bir parti. Satıra tıklayın: parti seçilir, sonra rafı seçin. Partisiz satıra önce parti kodu verilir.";
 L.definedShelf = "Tanımlı raf"; L.firstPutaway = "— ilk adresleme"; L.inReceiving = "girişte"; L.lots = "parti";
 function withUnit(input, unit) {          // "2 adet" like the desktop spin box suffix
   const u_ = h("span", { class: "suffix", text: unit || "" });
@@ -495,8 +494,8 @@ async function opReceive(left, side, out, showInfo, done) {
   let P = null, D = null;
   const combo = productCombo("receive", p => look({ id: p.id }));
   const newB = can("catalog") ? btn(t("newProduct"), "plus", "", () => productEdit(null)) : null;
-  const qty = inp("number", 1, { min: 0, step: "any" }), packs = inp("number", 1, { min: 1, max: 200 });
-  const qtyBox = withUnit(qty, tr("adet")), packBox = withUnit(packs, tr("paket"));
+  const qty = inp("number", 1, { min: 0, step: "any" });
+  const qtyBox = withUnit(qty, tr("adet"));
   const expSel = sel([["", t("noExpiry")], ["d", t("enterDate")]]), exp = inp("date", "", { hidden: true });
   const noExpiry = h("span", { class: "muted", text: t("expiryFree"), hidden: true });
   let lookupVersion = 0, previousId, saving = false;
@@ -507,28 +506,27 @@ async function opReceive(left, side, out, showInfo, done) {
   let summary;
   const sum = () => {
     if (!P) return summary.set(tf("sNeedProd"), "need");
-    const n = Number(packs.value) || 1, q = Number(qty.value) || 0, unit = tr(P.unit);
+    const q = Number(qty.value) || 0, unit = tr(P.unit);
     if (q <= 0) return summary.set(tf("sNeedQty"), "need");
     const raf = D.defined.length ? " " + tf("sShelfDef", { s: D.defined.join(", ") }) : shelf.value.trim()
       ? " " + tf("sShelfNew", { s: shelf.value.trim().toUpperCase() }) : null;
     if (raf === null) return summary.set(tf("sNeedShelf"), "need");
     const skt = expSel.value === "d" && exp.value ? " " + tf("sExp", { d: day(exp.value) }) : "";
     const pr = `${P.sku} · ${P.name}`;
-    const text = (n > 1 ? tf("sRecvN", { n, q: `${fmt(q)} ${unit}`, tot: `${fmt(n * q)} ${unit}`, p: pr })
-      : tf("sRecv1", { q: `${fmt(q)} ${unit}`, p: pr })) + skt + raf;
+    const text = tf("sRecv1", { q: `${fmt(q)} ${unit}`, p: pr }) + skt + raf;
     const past = skt && exp.value < iso(new Date());
     summary.set(text + (past ? " · " + t("pastExpiry") : ""), past ? "warn" : "ok",
       { op: "receive", id: P.id, qty: q, expiry: expSel.value === "d" ? exp.value : "" });
     if (saving) save.disabled = true;
   };
-  [qty, packs, exp].forEach(x => x.addEventListener("input", sum)); shelf.addEventListener("change", sum);
+  [qty, exp].forEach(x => x.addEventListener("input", sum)); shelf.addEventListener("change", sum);
   const save = btn(t("saveOp"), "check", "primary big", async () => {
     if (saving || !P) return;
     saving = true;
     save.disabled = true;
-    try { const r = await act("receive", { product_id: P.id, wh: "ANA", qty: qty.value, packages: packs.value,
+    try { const r = await act("receive", { product_id: P.id, wh: "ANA", qty: qty.value,
         expiry: expSel.value === "d" ? exp.value : "", shelf: D.defined.length ? "" : shelf.value });
-      done(r, lotsBox(r.lots)); packs.value = 1; resetExpiry(); await look({ id: P.id }, false); } catch (e) { out.replaceChildren(msg("err", e.message)); }
+      done(r, lotsBox(r.lots)); resetExpiry(); await look({ id: P.id }, false); } catch (e) { out.replaceChildren(msg("err", e.message)); }
     saving = false; sum();
   });
   summary = summaryBox(save);
@@ -563,7 +561,7 @@ async function opReceive(left, side, out, showInfo, done) {
   };
   sum();
   left.append(scanInput(t("scanRecv"), code => look({ code })), numRows([[t("fProduct"), h("div", { class: "bar nowrap" }, h("div", { class: "grow" }, combo), newB)],
-    [t("fPackQty"), qtyBox], [t("fPacks"), packBox], [t("fShelf"), h("div", {}, shelfSel, shelf, dl, shelfNote)], [t("fExpiry"), h("div", {}, expSel, exp, noExpiry)]]),
+    [t("qty"), qtyBox], [t("fShelf"), h("div", {}, shelfSel, shelf, dl, shelfNote)], [t("fExpiry"), h("div", {}, expSel, exp, noExpiry)]]),
     summary, out, save);
   side.remove();                                     // the desktop shows only the product info on the right here
 }

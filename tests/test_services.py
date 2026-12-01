@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import func, select
 
 from wms.models import Movement, Product, StockBalance
-from wms.services import auth, catalog, importer, labels, reports, stock
+from wms.services import auth, catalog, labels, reports, stock
 
 
 def prod(s, code="P1", brand="ABC", **kw):
@@ -86,20 +86,6 @@ def test_labels_roundtrip(s):
     assert labels.parse_scan(labels.location_payload("ana:a1-1")) == ("location", "ANA:A1-1")
     p = prod(s, code="X-1")
     assert catalog.resolve_product(s, labels.product_payload("ABC", "X-1")).id == p.id
-
-
-def test_importer_no_double_receive(s, tmp_path):
-    from openpyxl import Workbook
-    wb = Workbook()
-    ws = wb.active
-    ws.append(["Marka", "Ürün Kodu", "Kategori", "Adet"])
-    ws.append(["ABC", "B-1", "Kayış", 7])
-    path = tmp_path / "i.xlsx"
-    wb.save(path)
-    r1 = importer.import_excel(s, str(path))
-    r2 = importer.import_excel(s, str(path))
-    assert r1["received"] == 7 and r2["received"] == 0
-    assert sum(stock.totals(s).values()) == 7
 
 
 def _mid(s, type_):
@@ -321,49 +307,6 @@ def test_transfer_and_return_need_depot_source(s):
 
 
 # ---------------- excel import ----------------
-def _xlsx(tmp_path, name, header, *rows):
-    from openpyxl import Workbook
-    wb = Workbook()
-    ws = wb.active
-    ws.append(header)
-    for r in rows:
-        ws.append(r)
-    path = tmp_path / name
-    wb.save(path)
-    return str(path)
-
-
-def test_import_keeps_existing_fields_and_inactive(s, tmp_path):
-    p = prod(s, code="B-1", category_id=None, price=12.5, supplier="Tedarik A", description="eski")
-    p.specs = {"genislik": 10}
-    stock.receive(s, p.id, 1)
-    catalog.deactivate_product(s, p.id)                              # has movements → inactive
-    path = _xlsx(tmp_path, "a.xlsx", ["Marka", "Ürün Kodu", "Ürün Adı", "Uzunluk (mm)"], ["ABC", "B-1", "Yeni ad", 500])
-    importer.import_excel(s, path)
-    s.refresh(p)
-    assert (p.name, p.price, p.supplier.name, p.description) == ("Yeni ad", 12.5, "Tedarik A", "eski")
-    assert p.specs == {"genislik": 10, "uzunluk_mm": 500}
-    assert p.active is False
-
-
-def test_import_no_double_receive_after_stock_used(s, tmp_path):
-    path = _xlsx(tmp_path, "b.xlsx", ["Marka", "Ürün Kodu", "Adet"], ["ABC", "C-1", 5])
-    assert importer.import_excel(s, path)["received"] == 5
-    pid = s.scalar(select(Product.id).where(Product.code == "C-1"))
-    stock.issue(s, pid, 5, "ANA:GIRIS")                              # stock ran out
-    r = importer.import_excel(s, path)
-    assert r["received"] == 0 and r["skipped"] == 1
-    assert stock.totals(s, pid) == {}
-
-
-def test_import_fractional_qty_by_unit(s, tmp_path):
-    path = _xlsx(tmp_path, "c.xlsx", ["Marka", "Ürün Kodu", "Birim", "Adet"],
-                 ["ABC", "K-1", "metre", 2.5], ["ABC", "K-2", "adet", 2.5])
-    r = importer.import_excel(s, path)
-    assert r["received"] == 2.5                       # metre takes decimals
-    assert len(r["warnings"]) == 1 and "K-2" in r["warnings"][0]   # pcs does not, a warning is given
-
-
 # ---------------- decimal quantities ----------------
 def test_decimal_quantities_for_measure_units(s):
     p = prod(s, code="YAG", unit="litre")
@@ -759,15 +702,6 @@ def test_assign_batches_to_unbatched_stock(s):
     m = s.scalar(select(Movement.id).where(Movement.type == "BATCH_ASSIGN"))
     assert len(stock.cancel_operation(s, m, "t")) == 2                  # undone as a single operation
     assert stock.batches_at(s, a.id, g.id) == [("", 4)]
-
-
-def test_import_with_batch_column(s, tmp_path):
-    path = _xlsx(tmp_path, "d.xlsx", ["Marka", "Ürün Kodu", "Adet", "Parti"], ["ABC", "Z-1", 4, "L77"])
-    r = importer.import_excel(s, path)
-    pid = s.scalar(select(Product.id).where(Product.code == "Z-1"))
-    [(code, q)] = stock.batches_at(s, pid, stock.get_location(s, "ANA:GIRIS").id)
-    assert q == 4 and re.match(r"^\d{14}$", code)        # into the receiving area with a system lot code (L77 ignored)
-    assert any("Parti" in w for w in r["warnings"])
 
 
 def test_balance_table_matches_ledger(s):

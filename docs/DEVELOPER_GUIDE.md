@@ -86,7 +86,7 @@ function. So the same rule works identically on the desktop screen, the field te
 | `PickValue`, `Supplier` | shared lists |
 | `Setting` | app settings (key → value) |
 
-The schema version is kept in `PRAGMA user_version` (currently 27). When a new version starts, `db.migrate()` adds
+The schema version is kept in `PRAGMA user_version` (currently 31). When a new version starts, `db.migrate()` adds
 missing columns and runs the migrations in order; **an automatic backup is taken before migrating**.
 
 ---
@@ -94,8 +94,8 @@ missing columns and runs the migrations in order; **an automatic backup is taken
 ## 4. Stock flow (the lot code drives everything)
 
 ```
-Goods arrived ──────────► ANA:GIRIS  every package = one LOT CODE (e.g. 26110308390001: date-time + the day's package
-                               │      number), its label is printed at receipt; several packages: receive_packages (one op_id)
+Goods arrived ──────────► ANA:GIRIS  every receipt record = one LOT CODE (e.g. 26110308390001: date-time + the
+                               │      day's sequence number), its label is printed at receipt
                                │
                         Put on shelf (putaway): ONLY with a lot code, and the WHOLE lot goes to the shelf
                                │      (old stock without a lot first gets a code with assign_lot)

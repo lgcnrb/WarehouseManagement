@@ -11,7 +11,7 @@ from pathlib import Path
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session
 
-from .config import DATA_DIR, DEFAULT_DB_URL
+from .config import DATA_DIR, DEFAULT_DB_URL, LOAD_ACTION, LOAD_REF
 from .models import Base, Location, Setting, Warehouse
 from .paths import PRE_MIGRATION, PRE_RESTORE
 
@@ -263,6 +263,19 @@ GUARDS = {
              AND EXISTS (SELECT 1 FROM stock_balance b WHERE b.product_id = NEW.product_id AND b.batch = NEW.batch
                          AND b.location_id <> NEW.location_id AND b.qty > 0.0005)
         BEGIN SELECT RAISE(ABORT, 'WMS: Aynı parti aynı anda iki adreste olamaz'); END""",
+    # --- the first load happens once: its audit record (which nobody can delete) closes it. The stock is written
+    #     before that record, in the same transaction ---
+    "trg_movement_load_once": f"""
+        CREATE TRIGGER IF NOT EXISTS trg_movement_load_once BEFORE INSERT ON movement
+        WHEN NEW.ref = '{LOAD_REF}' AND NEW.type = 'RECEIVE'
+         AND EXISTS (SELECT 1 FROM audit_log WHERE action = '{LOAD_ACTION}')
+        BEGIN SELECT RAISE(ABORT, 'WMS: İlk yükleme yalnız bir kez yapılabilir'); END""",
+    "trg_audit_load_once": f"""
+        CREATE TRIGGER IF NOT EXISTS trg_audit_load_once BEFORE INSERT ON audit_log
+        WHEN NEW.action = '{LOAD_ACTION}'
+         AND (EXISTS (SELECT 1 FROM audit_log WHERE action = '{LOAD_ACTION}')
+              OR EXISTS (SELECT 1 FROM movement WHERE ref <> '{LOAD_REF}' OR type <> 'RECEIVE'))
+        BEGIN SELECT RAISE(ABORT, 'WMS: İlk yükleme yalnız hiç stok hareketi yokken, bir kez yapılabilir'); END""",
     "trg_audit_no_update": """
         CREATE TRIGGER IF NOT EXISTS trg_audit_no_update BEFORE UPDATE ON audit_log
         BEGIN SELECT RAISE(ABORT, 'WMS: Denetim kaydı değiştirilemez'); END""",
@@ -504,6 +517,7 @@ def _ifs_separate(engine):
 MIGRATIONS.append((28, "IFS code separate from the stock code (optional, approved by the administrator)", _ifs_separate))
 MIGRATIONS.append((29, "Shelves can be taken out of use", lambda e: [_add_missing_columns(e), install_guards(e)]))
 MIGRATIONS.append((30, "Third product photo", lambda e: _add_missing_columns(e)))
+MIGRATIONS.append((31, "The first load can be done only once (guards)", lambda e: install_guards(e)))
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 
@@ -720,6 +734,24 @@ def inspect_backup(path: str | Path) -> dict:
         raise ValueError(f"Dosya okunamadı: {e}") from e
 
 
+REPLACE_TIMEOUT = 10.0
+
+
+def replace_content(engine, src: str | Path):
+    """Replaces the live database's content with `src` as ONE transaction: if it fails, the live content is unchanged.
+    sqlite3's backup() waits for a lock without any limit (its own timeout does not apply), so it is limited here."""
+    import time
+    end = time.monotonic() + REPLACE_TIMEOUT
+
+    def step(status, _remaining, _total):
+        if status in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) and time.monotonic() > end:
+            raise RuntimeError("Veritabanı başka bir program tarafından kullanılıyor; hiçbir şey değişmedi")
+    engine.dispose()                                   # release open connections
+    with closing(sqlite3.connect(str(src))) as a, closing(sqlite3.connect(engine.url.database, timeout=1)) as b:
+        a.backup(b, progress=step)                     # consistent copy including WAL
+    engine.dispose()
+
+
 def restore_database(engine, src: str | Path) -> Path:
     """Puts the backup in place of the live database. First takes a safety backup of the current state (to go back),
     then schema migrations and guards are applied. Returns the path of the safety backup."""
@@ -730,10 +762,7 @@ def restore_database(engine, src: str | Path) -> Path:
     if Path(src).resolve() == Path(dst).resolve():
         raise ValueError("Seçilen dosya zaten kullanılan veritabanı")
     safety = _kept_backup(engine, PRE_RESTORE)
-    engine.dispose()                                   # release open connections
-    with closing(sqlite3.connect(str(src))) as a, closing(sqlite3.connect(dst)) as b:
-        a.backup(b)                                    # consistent copy including WAL
-    engine.dispose()
+    replace_content(engine, src)
     init_db(engine)                                    # upgrades an old schema, installs the guards
     from . import log as applog
     applog.get("db").warning("RESTORE | %s → %s (previous state: %s)", src, dst, safety)

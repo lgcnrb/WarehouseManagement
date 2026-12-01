@@ -200,7 +200,7 @@ class AddressTransferPage(_AddressPage):
             if from_recv:
                 sp.setReadOnly(True)
                 sp.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
-                sp.setToolTip("Adreslemede paket bölünmez: partinin tamamı")
+                sp.setToolTip("Adreslemede parti bölünmez: partinin tamamı")
             sp.valueChanged.connect(lambda *_: self._update())
             self.table.setCellWidget(i, 5, sp)
             self.spins.append(sp)
@@ -266,7 +266,7 @@ class AddressTransferPage(_AddressPage):
             return (f"'{escape(dst)}' seçili ürünlerin tanımlı adresi değil (ya da raf değil). Listede yalnız "
                     "seçili ürünlerin konabileceği raflar var."), "bad"
         if self._from_receiving() and any(not r["batch"] or q != r["qty"] for r, q in sel):
-            return ("Giriş alanından rafa yalnız <b>parti kodlu paketler bütün olarak</b> gider. Partisiz stoğa önce "
+            return ("Giriş alanından rafa yalnız <b>parti kodlu stok bütün olarak</b> gider. Partisiz stoğa önce "
                     "İşlemler → Adresleme → <b>Parti kodu ver</b>."), "bad"
         partial = sum(1 for r, q in sel if q < r["qty"])
         full = len(sel) - partial

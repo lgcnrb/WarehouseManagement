@@ -542,20 +542,6 @@ def test_web_actions_use_the_same_service(tmp_path, monkeypatch):
     e.dispose()
 
 
-def test_stock_import_refuses_definition_and_template_files(s, tmp_path):
-    from wms.services import importer
-    files = [book([row(1)]), book([row(1)], sheet="Liste")]
-    for kind in ("products", "machines"):
-        xs.template(s, kind, str(tmp_path / "t.xlsx"))
-        files.append((tmp_path / "t.xlsx").read_bytes())
-    for i, data in enumerate(files):
-        path = tmp_path / f"f{i}.xlsx"
-        path.write_bytes(data)
-        with pytest.raises(importer.ImportError_, match="hiçbir şey kaydedilmedi"):
-            importer.import_excel(s, str(path))
-    assert s.scalar(select(func.count(Product.id))) == s.scalar(select(func.count(Movement.id))) == 0
-
-
 def test_standard_dialog_buttons_are_turkish():
     from PyQt6.QtWidgets import QApplication, QDialogButtonBox
     app = QApplication.instance() or QApplication([])

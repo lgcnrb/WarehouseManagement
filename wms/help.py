@@ -14,11 +14,11 @@ INTRO = [
     ("Programın amacı", "Bakım deposundaki her parçanın nerede ve ne kadar olduğunu hatasız takip etmek. Her hareket "
      "silinemez bir deftere yazılır; stok bu defterden hesaplanır. Yanlış işlem silinmez, 'Geri al' ile ters kayıt "
      "yazılır."),
-    ("Temel akış", "1) Stok ekle: her paket parti kodunu kabulde alır; etiketini basıp pakete yapıştırın. "
-     "2) Adresleme: paketin parti etiketini okutun, rafı seçin — paketin tamamı rafa gider. 3) Kullanım: alana "
+    ("Temel akış", "1) Stok ekle: her kayıt parti kodunu kabulde alır; etiketini basıp ürüne yapıştırın. "
+     "2) Adresleme: parti etiketini okutun, rafı seçin — partinin tamamı rafa gider. 3) Kullanım: alana "
      "verin, kullanılınca makineyi seçip tüketin, artanı iade edin. 4) Sayım: yöneticinin açtığı rafları sayın."),
-    ("Parti kodu", "Her paketin benzersiz kodu (ör. 26110809300001: tarih-saat + günün paket sıra numarası). "
-     "Okutunca ürün, raf ve miktar kendiliğinden dolar. Paketin bir kısmı başka yere giderse alt parti (+01, +02…) "
+    ("Parti kodu", "Her mal kabul kaydının benzersiz kodu (ör. 26110809300001: tarih-saat + günün sıra numarası). "
+     "Okutunca ürün, raf ve miktar kendiliğinden dolar. Partinin bir kısmı başka yere giderse alt parti (+01, +02…) "
      "oluşur ve yeni etiket basılır. Parti kodu olmadan adresleme yapılmaz."),
     ("Tanımlı adres", "Bir ürün yalnız tanımlı raflarına konabilir. İlk adresleme rafı tanımlar; değiştirmek için "
      "Ürünler → ürün kartı → Tanımlı adresler."),
@@ -41,14 +41,14 @@ HELP: dict[str, tuple[str, list[tuple[str, str]]]] = {
     ]),
     "OperationsPage": ("İşlemler", [
         ("Akış: dört adım", "Üstteki adımlar parçanın yolunu soldan sağa izler: 1 · Giriş (Stok ekle) → 2 · Adresleme "
-         "(pakete ana depoda rafına koyma — depoya yalnızca böyle girilir) → 3 · Depolar arası transfer (ana → küçük "
+         "(ürünü ana depoda rafına koyma — depoya yalnızca böyle girilir) → 3 · Depolar arası transfer (ana → küçük "
          "depo; sağdaki Ana depo / Küçük depo sekmelerinden raftaki stok seçilir) → 4 · Alan (Alana ver, Tüket, "
          "Alandan iade). Alana yalnızca küçük depodan verilir."),
-        ("Stok ekle", "Gelen paketi giriş alanına alır; her paket ayrı parti kodu ve etiket alır (paket sayısı "
-         "girilebilir). Tanınmayan barkod okutulursa seçili ürüne bağlayabilir veya yeni ürün tanımlayabilirsiniz."),
+        ("Stok ekle", "Gelen ürünü giriş alanına alır; her kayıt bir parti kodu ve etiket alır. "
+         "Tanınmayan barkod okutulursa seçili ürüne bağlayabilir veya yeni ürün tanımlayabilirsiniz."),
         ("Raf", "Ürünün rafı yoksa Stok ekle boş bir raf önerir; başka raf seçebilir veya yeni raf yazabilirsiniz "
-         "(zorunlu). Stok ekle rafa koymaz, yalnız rafı tanımlar; Adreslemede paket yalnız bu rafa konur."),
-        ("Adresleme", "Önce paketin parti etiketini okutun (veya yandaki listeden seçin), sonra rafı seçin. Miktar "
+         "(zorunlu). Stok ekle rafa koymaz, yalnız rafı tanımlar; Adreslemede ürün yalnız bu rafa konur."),
+        ("Adresleme", "Önce parti etiketini okutun (veya yandaki listeden seçin), sonra rafı seçin. Miktar "
          "partinin tamamıdır. Partisiz eski stoğa önce 'Parti kodu ver' ile kod verilir."),
         ("Kullanım: üç adım", "1) Alana ver: parça küçük depodan makineye / hatta verilir, henüz tüketilmez; teslim alan "
          "olarak sizin adınız yazılır. 2) Tüket: makine listeden seçilir (zorunlu), ne için isteğe bağlı; önce "

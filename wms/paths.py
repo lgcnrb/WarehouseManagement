@@ -36,6 +36,13 @@ PRE_IMPORT = "pre_import"                # before definitions are imported from 
 BACKUP_PREFIX = "wms_backup_"
 LEGACY_BACKUP_PREFIX = "depo_yedek_"
 MIRROR_FOLDER = "WarehouseManagement_backups"
+FULL = "full"                            # database + photos in one verified file (before the first load / a reset)
+LOAD_FOLDER = "Yükleme Dosyaları"        # the user's Excel files and the second copy of the full backups
+
+
+def load_dir(home: Path) -> Path:
+    """Beside the data folder (home), never inside it: deleting the data folder must not delete the second backup."""
+    return home.parent / (LOAD_FOLDER if home == DEFAULT_HOME else f"{LOAD_FOLDER} ({home.name})")
 
 LEGACY_FILES = {"depo.db": DB_NAME, "fabrika_ornek.db": SAMPLE_DB_NAME, "hata.log": ERROR_LOG}
 LEGACY_DIRS = {"yedekler": BACKUPS}

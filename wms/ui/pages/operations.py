@@ -231,7 +231,7 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         bb.setContentsMargins(0, 0, 0, 0)
         bb.setSpacing(8)
         bb.addWidget(self.f_batch, 1)
-        self.b_lot = button("Parti kodu ver", "tag", tip="Giriş alanındaki partisiz stoğa paket parti kodu ver ve "
+        self.b_lot = button("Parti kodu ver", "tag", tip="Giriş alanındaki partisiz stoğa parti kodu ver ve "
                                                           "etiketini bas; ardından adreslenebilir")
         self.b_lot.clicked.connect(self._assign_lot)
         self.b_lot.setVisible(False)
@@ -246,13 +246,6 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         for w in (self.f_product, self.f_wh, self.f_from, self.f_to, self.f_batch, self.f_ref, self.f_note,
                   self.f_receiver, self.f_wo):
             w.setMinimumHeight(36)               # dar ekranda bile ezilmesin
-        from PyQt6.QtWidgets import QSpinBox
-        self.f_packs = QSpinBox()                # goods receipt: how many packages of the same product (each package its own lot / label)
-        self.f_packs.setRange(1, stock.MAX_PACKAGES)
-        self.f_packs.setSuffix(" paket")
-        self.f_packs.setMinimumHeight(36)
-        self.f_packs.setToolTip("Aynı üründen birden çok paket geldiyse: her paket ayrı parti kodu ve etiket alır")
-        self.f_packs.valueChanged.connect(self._update_summary)
         # goods receipt: the product's shelf. Assigned → shown (fixed); none yet → a free shelf is suggested, the user
         # can pick another one or type a new code. It becomes the product's assigned shelf on save.
         self.f_shelf = QComboBox()
@@ -267,7 +260,7 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         sb.addWidget(self.shelf_note)
         for key, text, w in (("product", "Ürün", prod_box), ("wh", "Depo", self.f_wh), ("from", "Kaynak adres", self.f_from),
                              ("to", "Hedef adres", self.f_to), ("batch", "Parti", batch_box), ("qty", "Miktar", self.f_qty),
-                             ("packs", "Paket sayısı", self.f_packs), ("shelf", "Raf (tanımlı adres)", shelf_box),
+                             ("shelf", "Raf (tanımlı adres)", shelf_box),
                              ("expiry", "Son kullanma (SKT)", self.expiry_row),
                              ("damaged", "", self.f_damaged),
                              ("ref", "Referans / not", extra), ("who", "Teslim alan", who), ("note", "", QWidget())):
@@ -319,7 +312,7 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         self.wcard.body.addWidget(self.wsearch)
         self.b_all_lots = button("Partisizlerin hepsine kod ver", "tag",
                                  tip="Girişteki bütün partisiz kalemlere tek seferde parti kodu verir (her kalem tek "
-                                     "paket) ve etiketlerini hazırlar")
+                                     "parti) ve etiketlerini hazırlar")
         self.b_all_lots.clicked.connect(self._assign_all_lots)
         self.b_all_lots.setVisible(False)
         self.wcard.body.addWidget(self.b_all_lots)
@@ -665,7 +658,7 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         rcv = op == "receive"                  # goods receipt: product + qty in the package (+ manufacturer expiry); the lot code is assigned on save
         show = {"product": True, "wh": wh and not rcv, "from": frm is not None, "to": to is not None,
                 "batch": op not in INBOUND, "qty": op != "putaway",     # for putaway the quantity = the whole lot
-                "packs": rcv, "shelf": rcv, "expiry": rcv, "damaged": False,
+                "shelf": rcv, "expiry": rcv, "damaged": False,
                 "ref": op in MACHINE_OPS, "note": False, "who": False}     # no delivery note / work order / receiver
         prev_use = getattr(self, "_prev_use", None)
         if prev_use is not None and prev_use != (op in USE_OPS):   # the machine name must not leak into another operation's reference
@@ -676,7 +669,7 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         self.label_panel.set_lots([])
         self.scan.setPlaceholderText(
             "Tedarikçi barkodunu veya ürün etiketini okutun, sonra Enter" if rcv else
-            "Paketin PARTİ etiketini okutun, sonra Enter" if op == "putaway" else
+            "PARTİ etiketini okutun, sonra Enter" if op == "putaway" else
             "Parti barkodunu okutun (veya raf / ürün etiketi), sonra Enter")
         self.f_qty.setReadOnly(op == "putaway")   # for putaway the quantity = the whole lot (a package is not split)
         self.f_qty.setEnabled(True)
@@ -693,13 +686,11 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
                  "wh": {"area_close": "Hangi depoya iade", "receive": "Hangi depoya"}.get(op, "Depo")}
         n = 0
         texts["expiry"] = "Son kullanma (SKT)"
-        texts["packs"] = "Paket sayısı"
         texts["shelf"] = "Raf (tanımlı adres)"
-        self.f_packs.setValue(1)
-        order = ("product", "wh", "from", "to", "batch", "qty", "packs", "shelf", "expiry")
+        order = ("product", "wh", "from", "to", "batch", "qty", "shelf", "expiry")
         if op == "putaway":                       # for putaway the first step is the lot (the package's label); product / receiving come from it
-            texts["batch"] = "Parti (paket etiketi)"
-            order = ("batch", "product", "wh", "from", "to", "qty", "packs", "shelf", "expiry")
+            texts["batch"] = "Parti"
+            order = ("batch", "product", "wh", "from", "to", "qty", "shelf", "expiry")
         self._place_batch_row(first=op == "putaway")
         for k in order:                                                          # number the visible steps in order
             if show[k]:
@@ -834,7 +825,7 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
             self.pinfo.setText(
                 "QR okutun veya ürün seçin; ürünün stok, parti ve kural bilgileri burada görünür."
                 + ("<br><br><b>Ürün sistemde yok mu?</b> <b>Yeni ürün</b> ile tanımlayın (ya da tedarikçi barkodunu / "
-                   "üretici kodunu okutun). Kaydedince paketin parti kodu verilir; etiketini basıp pakete "
+                   "üretici kodunu okutun). Kaydedince parti kodu verilir; etiketini basıp ürüne "
                    "yapıştırın." if self.op == "receive" else ""))
             self._fill_batches()
             return

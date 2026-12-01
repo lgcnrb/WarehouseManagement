@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import log as applog
-from ..config import LEGACY_ROLES, LOCK_MINUTES, MAX_FAILED_LOGINS, MIN_PASSWORD, ROLES
+from ..config import LEGACY_ROLES, LOAD_ACTION, LOCK_MINUTES, MAX_FAILED_LOGINS, MIN_PASSWORD, ROLES
 from ..errors import DomainError
 from ..models import AuditLog, User
 from ..security import hash_password, verify_password
@@ -106,14 +106,8 @@ def create_user(s: Session, username: str, full_name: str, role: str, password: 
     return u
 
 
-def authenticate(s: Session, username: str, password: str) -> dict:
-    """Returns the user dict on success. Failed attempts are counted, the account is locked temporarily."""
-    u = s.scalar(select(User).where(User.username == username.strip().lower()))
-    generic = AuthError("Kullanıcı adı veya parola hatalı")
-    if not u:
-        verify_password(password, _DUMMY_HASH)   # same timing for a non-existent user: the name must not leak through timing
-        _log.warning("LOGIN FAILED | unknown username: %s", username.strip().lower()[:40])
-        raise generic
+def _check_password(s: Session, u: User, password: str, wrong: AuthError):
+    """Raises `wrong`; failed attempts are counted and lock the account for a while (sign-in and confirmation alike)."""
     now = datetime.now()
     if u.locked_until and u.locked_until > now:
         mins = int((u.locked_until - now).total_seconds() // 60) + 1
@@ -125,8 +119,33 @@ def authenticate(s: Session, username: str, password: str) -> dict:
             u.failed_count = 0
             audit(s, u.username, "LOGIN_LOCKED", "hatalı parola sınırı aşıldı")
         s.commit()   # the counter must persist even though an error is raised
-        _log.warning("LOGIN FAILED | %s | wrong password (attempt %s)", u.username, u.failed_count or MAX_FAILED_LOGINS)
+        _log.warning("WRONG PASSWORD | %s (attempt %s)", u.username, u.failed_count or MAX_FAILED_LOGINS)
+        raise wrong
+
+
+def confirm_admin(s: Session, username: str, password: str) -> dict:
+    """Before a step that cannot be taken back (first load, reset, restore): the signed-in administrator enters the
+    password again. The role is read from the database, not from the window."""
+    u = s.scalar(select(User).where(User.username == (username or "").strip().lower()))
+    if u is None or not u.active or u.role != "ADMIN":
+        verify_password(password, _DUMMY_HASH)
+        raise AuthError("Bu işlemi yalnız yönetici yapabilir")
+    _check_password(s, u, password, AuthError("Parola hatalı"))
+    u.failed_count, u.locked_until = 0, None
+    s.commit()
+    return user_dict(u)
+
+
+def authenticate(s: Session, username: str, password: str) -> dict:
+    """Returns the user dict on success. Failed attempts are counted, the account is locked temporarily."""
+    u = s.scalar(select(User).where(User.username == username.strip().lower()))
+    generic = AuthError("Kullanıcı adı veya parola hatalı")
+    if not u:
+        verify_password(password, _DUMMY_HASH)   # same timing for a non-existent user: the name must not leak through timing
+        _log.warning("LOGIN FAILED | unknown username: %s", username.strip().lower()[:40])
         raise generic
+    now = datetime.now()
+    _check_password(s, u, password, generic)
     if not u.active:   # only told when the password is correct; so the account state cannot be learned without the password
         raise AuthError("Bu hesap devre dışı. Yöneticinizle görüşün")
     u.failed_count, u.locked_until, u.last_login = 0, None, now
@@ -257,6 +276,7 @@ AUDIT_LABELS = {
     "PASSWORD_CHANGE": "Parola değişti", "PASSWORD_RESET": "Parola sıfırladı", "PRODUCT_SAVE": "Ürün kaydetti", "LOCATION_SAVE": "Adres değiştirdi",
     "PRODUCT_ACTIVE": "Ürün durumu", "MACHINE_SAVE": "Makine değiştirdi", "PICKLIST": "Liste değiştirdi", "SETTING": "Ayar değiştirdi", "IMPORT": "Excel aktardı",
     "DEMO_SEED": "Demo verisi yüklendi", "UPDATE_START": "Güncelleme başlattı",
+    LOAD_ACTION: "İlk yükleme yaptı", "RESET": "Sıfırlama yaptı",
     "UPDATE_REJECTED": "Güncelleme reddedildi (imza)",
     "WEB_LOGIN": "Web girişi", "WEB_LOGIN_DENIED": "Web girişi reddedildi", "WEB_SERVER": "Web sunucusu",
     "WEB_SESSION_END": "Web oturumu kapatıldı",

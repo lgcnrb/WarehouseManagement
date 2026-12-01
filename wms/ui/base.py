@@ -28,6 +28,8 @@ class Context(QObject):
     def __init__(self, engine, user: dict):
         super().__init__()
         self.engine, self.user = engine, user
+        self.session_id: int | None = None            # this window's signed-in session (sessions.start)
+        self.closing = False                          # the database was replaced: the app closes, no heartbeat
 
     def can(self, perm: str) -> bool:
         return can(self.user["role"], perm)

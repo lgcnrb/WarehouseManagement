@@ -4,13 +4,12 @@
 """IFS code: optional, approved by the administrator, only for the administrator and the order list;
 everyone works with the system's stock code (KNV-0001). All codes here are invented."""
 import pytest
-from openpyxl import Workbook, load_workbook
-from sqlalchemy import select
+from openpyxl import load_workbook
 
 from wms import authz
 from wms.db import _ifs_separate, init_db, make_engine, session_scope
 from wms.models import Product, ProductBarcode
-from wms.services import catalog, importer, labels, stock
+from wms.services import catalog, labels, stock
 
 IFS, IFS2 = "1-02-03-00000-00001", "1-02-03-00000-00002"
 
@@ -158,26 +157,6 @@ def test_labels_with_an_ifs_code_are_still_read():
     assert (val["sku"], val["maker"], val["batch"], val["qty"]) == ("KNV-0001", None, "26110401010001", 5)
 
 
-def test_excel_from_the_purchasing_table_fills_ifs_codes(eng, tmp_path):
-    with session_scope(eng) as s:
-        _new(s, "Örnek film", brand="ÖRNEK MARKA", code="ORN-FILM-01")
-    wb = Workbook()
-    ws = wb.active
-    ws.append(["NO", "IFS KODU", "MARKA", "TANIM", "MODEL", "Talep Miktarı", "BİRİM"])
-    ws.append([1, IFS2, "ÖRNEK MARKA", "ÖRNEK FİLM", "ORN-FILM-01", 100, "ADET"])
-    ws.append([2, "1-02-03-00000-00003", "ÖRNEK MARKA", "ÖRNEK KILAVUZ MİLİ", "ORN-MIL-01", 300, "ADET"])
-    f = tmp_path / "talep.xlsx"
-    wb.save(f)
-    with session_scope(eng) as s:
-        importer.import_excel(s, str(f))
-    with session_scope(eng) as s:
-        film = s.scalar(select(Product).where(Product.code == "ORN-FILM-01"))
-        mil = s.scalar(select(Product).where(Product.code == "ORN-MIL-01"))
-        assert film.ifs == IFS2 and not catalog.is_ifs(film.sku)                # existing product got its IFS code
-        assert mil.ifs == "1-02-03-00000-00003" and mil.name == "ÖRNEK KILAVUZ MİLİ"
-        assert "Talep Miktarı" not in (film.specs or {}) and not stock.totals(s, mil.id)   # request qty is not stock
-
-
 def test_order_list_has_the_approved_ifs_code_only(eng, tmp_path):
     from wms.services.report_export import purchase_request
     with session_scope(eng) as s:
@@ -199,10 +178,6 @@ def test_order_list_has_the_approved_ifs_code_only(eng, tmp_path):
     assert n == 2 and rows == [[IFS, "Örnek Marka", "ÖRNEK BURÇ 0", "ORN-BURC-01", 18, "ADET"],
                                ["ONAY BEKLİYOR", "Örnek Marka", "ÖRNEK BURÇ 1", "", 18, "ADET"]]      # never the code
     assert missing == 1 and IFS2 not in str(rows)
-    with session_scope(eng) as s:
-        importer.import_excel(s, path)                                          # read back: the text is not a code
-    with session_scope(eng) as s:
-        assert "ONAY" not in "".join(f"{p.ifs}{p.ifs_request}{p.sku}" for p in s.scalars(select(Product)))
 
 
 def test_unapproved_codes_are_critical(eng):

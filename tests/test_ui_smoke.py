@@ -638,7 +638,7 @@ def test_operations_summary_guides_user(tmp_path):
     assert page.f_to.findText("ANA:GIRIS") < 0
     assert page.f_to.count() == 1 and page.f_to.currentText() == "ANA:A1-1"   # the only shelf: selected automatically
     text, tone = page._summary()
-    assert tone == "ok" and "paketin tamamı" in text and page.go.isEnabled()
+    assert tone == "ok" and "partinin tamamı" in text and page.go.isEnabled()
     page.submit()
     assert page.done.isVisibleTo(page) and page._last_mid is not None
     page.close()

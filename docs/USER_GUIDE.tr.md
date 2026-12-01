@@ -140,8 +140,8 @@ soldan sağa izler: **Mal geldi → Rafa koy → Küçük depoya gönder → Mak
 
 | Adım | Ne zaman | Nerede | Sonuç |
 |---|---|---|---|
-| **1 · Mal geldi** | Tedarikçiden paket geldiğinde | İşlemler → 1 · Mal geldi | Her paket bir **parti kodu** alır; etiketini basıp pakete yapıştırırsınız. Paket giriş alanında bekler. |
-| **2 · Rafa koy** | Paketi rafa koyarken | İşlemler → 2 · Rafa koy | Etiketi okutup rafı seçersiniz; paketin tamamı rafa geçer. |
+| **1 · Mal geldi** | Tedarikçiden ürün geldiğinde | İşlemler → 1 · Mal geldi | Her kabul kaydı bir **parti kodu** alır; etiketini basıp ürüne yapıştırırsınız. Ürün giriş alanında bekler. |
+| **2 · Rafa koy** | Paketi rafa koyarken | İşlemler → 2 · Rafa koy | Etiketi okutup rafı seçersiniz; partinin tamamı rafa geçer. |
 | **3 · Küçük depoya gönder** | Hatta / makinede lazım olacak parçayı hazırlarken | İşlemler → 3 · Küçük depoya gönder | Parça ana depodan küçük depoya geçer. Gerekirse küçük depodan ana depoya geri alınır. |
 | **4 · Makine** | Parça makineye verilirken | İşlemler → 4 · Makine veya Saha terminali | *Alana ver* (yalnızca küçük depodan) → kullanılınca *Kullanıldı* (makine seçilir) → artanı *Kullanılmayanı geri getir*. |
 
@@ -150,7 +150,7 @@ mühendis onaylar.
 
 **Beş altın kural**
 
-1. **Her pakete etiket.** Mal kabulde basılan etiket pakete hemen yapıştırılır; sonraki bütün işlemler bu etiket
+1. **Her partiye etiket.** Mal kabulde basılan etiket ürüne hemen yapıştırılır; sonraki bütün işlemler bu etiket
    okutularak yapılır.
 2. **Önce adresle, sonra kullan.** Giriş alanında bekleyen (rafa konmamış) parça tüketime verilemez.
 3. **Her ürünün kendi rafı var.** Ürün yalnız tanımlı rafına konur; uygulama başka rafa izin vermez.
@@ -321,8 +321,8 @@ Yetkiniz olmayan menü ve düğmeler size hiç görünmez ya da soluk görünür
 | **Küçük depo (KUCUK)** | Hat başı / atölye deposu. Sık kullanılan parçalar burada da tutulur, ana depodan beslenir. |
 | **Giriş alanı (GIRIS)** | Gelen malın rafa konmadan önce beklediği yer (`ANA:GIRIS`). Buradaki stok henüz adreslenmemiştir ve kullanılamaz. |
 | **Ekipman alanı (ALAN)** | Makineye / hatta verilmiş ama henüz "kullanıldı" sayılmamış parçalar. Buradaki parça ya tüketilir ya depoya iade edilir. |
-| **Parti kodu** | Mal kabulde her pakete sistemin verdiği benzersiz kod. Tiresiz 14 rakamdır: tarih-saat + o günün paket sıra numarası (ör. `26111012320001` = 10.11.2026 12:32, günün 1. paketi). Etiketteki barkod bu kodu taşır; **işlemler parti koduyla yürür**. Çıkışta varsayılan **en eski parti önce**dir. |
-| **Alt parti** | Bir paketin yalnız bir kısmı başka yere giderse ayrılan kısım, koda iki hane eklenmiş yeni bir kod alır (ör. `…000101`, `…000102`) ve yeni etiketi basılır. |
+| **Parti kodu** | Sistemin her mal kabul kaydına verdiği benzersiz kod. Tiresiz 14 rakamdır: tarih-saat + o günün sıra numarası (ör. `26111012320001` = 10.11.2026 12:32, günün 1. kaydı). Etiketteki barkod bu kodu taşır; **işlemler parti koduyla yürür**. Çıkışta varsayılan **en eski parti önce**dir. |
+| **Alt parti** | Bir partinin yalnız bir kısmı başka yere giderse ayrılan kısım, koda iki hane eklenmiş yeni bir kod alır (ör. `…000101`, `…000102`) ve yeni etiketi basılır. |
 | **Tanımlı raf** | Her ürün yalnız kendisine tanımlı rafa konabilir. Yeni ürünün rafı Mal geldi'de tanımlanır; sonra başka rafa konamaz. Aynı parti iki adreste bulunamaz. |
 | **Hareket defteri** | Her işlem silinmez bir kayıt olarak yazılır. Yanlış işlem silinmez, **geri alınır** (ters kayıt). Stok her zaman bu defterden hesaplanır. |
 | **Min / max (hedef)** | Stok kuralı. Kullanılabilir miktar *min*'e inince ürün **kritik** olur, *min × çarpan* altında **uyarı** verir. *Max* önerilen sipariş miktarının hedefidir. |
@@ -341,7 +341,7 @@ değişeceği** yazıyor. Bir kez baştan sona uygulayın; diğer bütün işler
 > **Altın kural:** her adımda önce etiketi okutun. Uygulama paketin nerede olduğunu bilir; doğru adımı açar ve
 > formu doldurur. Siz yalnız miktarı kontrol edip **İşlemi kaydet**'e basarsınız.
 
-**Örnek:** bakım ekibi **6205 rulman** istedi; tedarikçiden 20'şer adetlik **3 paket** geldi.
+**Örnek:** bakım ekibi **6205 rulman** istedi; tedarikçiden toplam **60 adet** geldi.
 
 ### 1 · Mal geldi — paketi kabul edin
 
@@ -349,16 +349,16 @@ değişeceği** yazıyor. Bir kez baştan sona uygulayın; diğer bütün işler
 
 1. **İşlemler → 1 · Mal geldi** sekmesini açın.
 2. Ürünü seçin ya da kutudaki barkodu okutun. Ürün listede yoksa **Yeni ürün** ile tanımlayın.
-3. **Paketteki miktar** `20`, **paket sayısı** `3` yazın. Kutuda son kullanma tarihi varsa SKT'yi girin.
-4. **İşlemi kaydet**'e basın; 3 parti etiketi yazıcıya gider.
-5. Etiketleri paketlerin üzerine yapıştırın.
+3. **Miktar** alanına gelen toplamı yazın: `60`. Kutuda son kullanma tarihi varsa SKT'yi girin.
+4. **İşlemi kaydet**'e basın; parti etiketi yazıcıya gider.
+5. Etiketi ürünün üzerine yapıştırın.
 
-- **Ekranda:** 3 parti kodu oluşur (ör. `…0001`, `…0002`, `…0003`); menüdeki *İşlemler* rozeti **3** olur.
+- **Ekranda:** 1 parti kodu oluşur (ör. `…0001`); menüdeki *İşlemler* rozeti **1** olur.
 - **Stokta:** 60 adet **giriş alanında** (`ANA:GIRIS`) görünür. Henüz rafta değildir, kullanılamaz.
 
 ![Mal geldi](guide/tr/04_goods_receipt.png)
 
-> **Dikkat:** paket sayısını doğru girin; her paket ayrı bir parti kodu alır. Yanlış kaydettiyseniz
+> **Dikkat:** gelen toplam miktarı sayıp yazın. Yanlış kaydettiyseniz
 > *Hareketler* ekranından **Geri al** ile düzeltin ([bölüm 15](#15-yanlış-işlemi-geri-almak)).
 
 ### 2 · Rafa koy — paketi rafına yerleştirin
@@ -367,7 +367,7 @@ değişeceği** yazıyor. Bir kez baştan sona uygulayın; diğer bütün işler
 
 1. Paketi rafın başına götürün ve **etiketini okutun**; *2 · Rafa koy* kendiliğinden açılır.
 2. Ürün, miktar (`20`) ve ürünün **tanımlı rafı** (ör. `ANA:B2-3`) gelir; doğru olduğunu kontrol edin.
-3. **İşlemi kaydet**'e basın. Diğer iki paket için aynısını yapın.
+3. **İşlemi kaydet**'e basın.
 
 - **Stokta:** paket giriş alanından rafa geçer; artık **kullanılabilir stok**tur.
 
@@ -500,26 +500,24 @@ Yukarıdaki ekran görüntüsü gösterge panelidir. Güne buradan başlayın.
 
 ![Mal kabul](guide/tr/04_goods_receipt.png)
 
-**İşlemler → 1 · Mal geldi.** Tedarikçiden yeni ürün geldiğinde kullanılır. **Her paket ayrı bir partidir:**
-kaydedince paketin parti kodu verilir ve etiketi basılır.
+**İşlemler → 1 · Mal geldi.** Tedarikçiden yeni ürün geldiğinde kullanılır. **Her kayıt bir partidir:**
+kaydedince parti kodu verilir ve etiketi basılır.
 
 1. **Ürünü seçin:** stok kodu, üretici kodu veya adı yazın ya da tedarikçi barkodunu okutun.
-2. **Paketteki miktarı** girin (bir paketin içindeki adet).
-3. **Paket sayısı:** aynı üründen birden çok paket geldiyse sayısını yazın (ör. 5 paket × 20 adet). Her paket ayrı
-   parti kodu ve etiket alır; hepsi tek işlem sayılır ve birlikte geri alınabilir.
-4. **Raf (tanımlı adres):** ürünün rafı varsa burada görünür (değişmez). **Rafı yoksa** uygulama boş bir raf önerir
+2. **Miktar:** gelen toplam miktarı girin. Bir kayıt tek parti kodu ve tek etiket alır.
+3. **Raf (tanımlı adres):** ürünün rafı varsa burada görünür (değişmez). **Rafı yoksa** uygulama boş bir raf önerir
    (aynı kategorideki ürünlerin yanından); başka bir raf seçebilir ya da yeni raf yazabilirsiniz (ör. `ANA:E1-1`).
    **Rafı olmayan ürün raf seçilmeden kabul edilmez.** Mal geldi rafa koymaz, yalnız rafı tanımlar; paket
    Rafa koy adımında bu rafa konur (başka raf seçilemez).
-5. **Son kullanma (SKT):** kutuda son kullanma tarihi varsa girin; yoksa boş bırakın. Tarih partiye yazılır ve son
+4. **Son kullanma (SKT):** kutuda son kullanma tarihi varsa girin; yoksa boş bırakın. Tarih partiye yazılır ve son
    kullanma raporunda görünür.
-6. **İşlemi kaydet.** Paketler ana depo **giriş alanına** girer. Sağdaki **Etiketle** panelinden etiketleri basıp
-   paketlere yapıştırın. *Yeni parti oluşunca kendiliğinden yazdır* işaretliyse yazdırma kendiliğinden başlar.
+5. **İşlemi kaydet.** Ürün ana depo **giriş alanına** girer. Sağdaki **Etiketle** panelinden etiketi basıp
+   ürüne yapıştırın. *Yeni parti oluşunca kendiliğinden yazdır* işaretliyse yazdırma kendiliğinden başlar.
 
 > - Sistemde olmayan ürün geldiyse **Yeni ürün** ile hemen tanımlayabilirsiniz (mühendis / yönetici).
 > - Son 30 dakikada aynı ürün aynı miktarla kabul edildiyse uygulama uyarır (aynı teslimat iki kez girilmesin).
 >   Gerçekten ikinci bir teslimatsa düğmeye ikinci kez basın.
-> - Bir pakette farklı ürünler varsa her ürünü ayrı kabul edin; her biri kendi etiketini alır.
+> - Farklı ürünler birlikte geldiyse her ürünü ayrı kabul edin; her biri kendi etiketini alır.
 
 ---
 
@@ -540,9 +538,9 @@ adresleme yapılmaz** ve paket bölünmez: miktar her zaman partinin tamamıdır
 3. **İşlemi kaydet.** Paketin tamamı girişten düşer, rafa aynı parti koduyla girer.
 
 > - **Partisiz satırlar** (kırmızı *"partisiz — önce kod verin"*): eski usulle kabul edilmiş stoktur ve bu hâliyle
->   adreslenemez. Satıra tıklayıp **Parti kodu ver** deyin (paketteki miktarı sorar), etiketi basıp pakete
+>   adreslenemez. Satıra tıklayıp **Parti kodu ver** deyin (miktarı sorar), etiketi basıp pakete
 >   yapıştırın, sonra rafı seçin. Birden çok partisiz kalem varsa **Partisizlerin hepsine kod ver** hepsine tek
->   seferde kod verir (her kalem tek paket sayılır).
+>   seferde kod verir (her kalem tek parti sayılır).
 > - Ürünün tanımlı rafından başka bir rafa koymaya çalışırsanız uygulama durdurur ve tanımlı rafı söyler. Tanımlı
 >   raf, mühendis tarafından *Ürünler → ürün kartı → Tanımlı adresler* bölümünden değiştirilebilir.
 > - Rafa konmuş bir parti yeniden adreslenemez; yeri değişecekse [Adres transferi](#10-taşıma-küçük-depoya-gönder-ve-adres-transferi) kullanılır.
@@ -781,7 +779,7 @@ vardır (görünüm, firma adı, eşikler, yedek, **Web sunucusu**); diğer büt
 | Menü | Web'de |
 |---|---|
 | **Genel** | Gösterge paneli (kartlar, giriş / çıkış grafiği, kritik ürünler, transfer önerisi, son hareketler); Stok durumu (arama, depo süzgeci, Excel'e aktar). |
-| **Depo işlemleri** | İşlemler: *1 · Mal geldi* (paket sayısı, SKT, yeni ürüne raf tanımı, etiket PDF'i), *2 · Rafa koy* (bekleyen paketler, partisize parti kodu), *3 · Küçük depoya gönder*, *4 · Makine → Alana ver, Kullanıldı, Kullanılmayanı geri getir*. *Adres transferi* sekmesi. Etiketler (partiler / ürünler / adresler, şablon, kopya → PDF, son baskılar). Rezervasyonlar (yeni, kullanıldı, iptal). Sayım (say, sayım aç, onay, geçmiş). Saha terminali. |
+| **Depo işlemleri** | İşlemler: *1 · Mal geldi* (miktar, SKT, yeni ürüne raf tanımı, etiket PDF'i), *2 · Rafa koy* (bekleyen paketler, partisize parti kodu), *3 · Küçük depoya gönder*, *4 · Makine → Alana ver, Kullanıldı, Kullanılmayanı geri getir*. *Adres transferi* sekmesi. Etiketler (partiler / ürünler / adresler, şablon, kopya → PDF, son baskılar). Rezervasyonlar (yeni, kullanıldı, iptal). Sayım (say, sayım aç, onay, geçmiş). Saha terminali. |
 | **Kayıtlar** | Hareketler (neden seçerek **Geri al**, Excel). Raporlar (11 rapor, Excel indir). Ekipman (liste, ayrıntı, fotoğraflar). Denetim kaydı. |
 | **Tanımlar** | Ürünler (yeni / düzenle: kategori alanları, tanımlı adresler, min / hedef, barkod, muadil, raf ömrü, **fotoğraf yükleme**, pasife alma; Kategoriler; Excel'den aktar / Excel'e aktar). Stok kuralları (düzenle, kullanıma göre öneri). Adresler (ekle, toplu oluştur). Makineler (yeni / düzenle, uyan parçalar). Listeler. |
 | **Sistem** | Kullanıcılar (yeni, düzenle, web izni, parola sıfırla, kilit aç, sil, son etkinlik, rol yetkileri, denetim kaydı). Ayarlar (görünüm, eşikler, yedek, **Web sunucusu**). |
@@ -845,7 +843,7 @@ Hemen geri almada neden sorulmaz; kayda *"Hemen geri alındı (yanlış giriş)"
 
 | Geri alınan işlem | Ne olur |
 |---|---|
-| Mal geldi | Kabul iptal edilir; paket giriş alanından düşer. Birden çok paket birlikte geri alınır. |
+| Mal geldi | Kabul iptal edilir; ürün giriş alanından düşer. |
 | Rafa koy | Paket raftan giriş alanına geri alınır. |
 | Küçük depoya gönder / Adres transferi | Parça kaynak adrese döner. |
 | Alana ver | Parça alandan geldiği adrese döner. |
@@ -1110,7 +1108,7 @@ Yalnız bilgi amaçlıdır; **stoğu ve hareketleri etkilemez**.
 |---|---|
 | **Genel** | Hesabım (parola), görünüm: tema (açık, koyu, Office, VS), vurgu rengi ve **dil** (Türkçe / English, yeniden başlatınca uygulanır) |
 | **Stok ve denetim** | **Para birimi** (maliyet: ₺ / $ / €; yalnız maliyet yetkisi olanlara görünür, tutarlar çevrilmez — fiyatları seçilen para biriminde girin); uyarı eşiği çarpanı; son kullanma uyarısı (gün); **oturum zaman aşımı** (bilgisayar kullanılmazsa oturum kendiliğinden kapanır, varsayılan 30 dk); **stok tutarlılığını kontrol et**, **olası hataları denetle** |
-| **Veri ve yedek** | Excel'den **ürün** (stok değişmez), **makine** veya ürün + başlangıç stoğu aktarımı; ürün ve makine için **boş şablon**; **günlük otomatik yedek** (son 14 gün), elle yedek / geri yükleme; **yedek kopyası** (ağ klasörü veya USB — önerilir) |
+| **Veri ve yedek** | Excel'den **ürün** (stok değişmez) ve **makine** aktarımı; **toplu yükleme** (raflar, ürünler, resimler ve stok tek Excel'den, yalnız bir kez); ürün ve makine için **boş şablon**; **günlük otomatik yedek** (son 14 gün), elle yedek / geri yükleme; **yedek kopyası** (ağ klasörü veya USB — önerilir) |
 | **Bildirim ve arka plan** | Pencere kapalıyken arka planda çalışma, Windows açılışında başlatma; günlük e-posta özeti ve haftalık Excel raporu |
 | **Web sunucusu** | Telefon / tablet erişimi: başlat / durdur, port, adres ve QR, sertifika (*Bu bilgisayara güven*), açık oturumlar, erişim kaydı ([Bölüm 14](#14-saha-terminali)) |
 | **Destek** | Sistem bilgisini kopyala, destek paketi oluştur, işlem günlüğünü aç |
@@ -1140,8 +1138,40 @@ Uygulamayı yeni kurduysanız şu sırayı izleyin; her adım bir sonrakinin ön
 | 5 | Makineleri ve hatları girin | Makineler |
 | 6 | Min / max kurallarını girin (kullanım geçmişi oluşunca *Kullanıma göre öner*) | Stok kuralları |
 | 7 | Kullanıcıları ekleyin; herkese kendi rolünü verin | Kullanıcılar |
-| 8 | Mevcut stoğu sisteme alın: her paketi *Mal geldi* ile kabul edip rafa koyun | İşlemler → 1 · Mal geldi |
+| 8 | Mevcut stoğu sayıp **toplu yükleme** ile sisteme alın (3, 4, 5 ve 6. adımlardaki raf, ürün, makine ve min / hedef bilgileri de aynı Excel'e yazılabilir). Önce hiç stok işlemi yapmayın | Ayarlar → Veri ve yedek → Toplu yükleme |
 | 9 | İsterseniz e-posta özeti ve güncelleme klasörünü ayarlayın | Ayarlar → Bildirim, Hakkında |
+
+### Toplu yükleme (kurulumdan sonra bir kez)
+
+**Ayarlar → Veri ve yedek → Toplu yükleme.** Raflar, ürünler, resimler, başlangıç stoğu, min / hedef miktarlar ve
+makineler tek Excel'den yüklenir. Yalnız yönetici, **yalnız bir kez** ve hiç stok hareketi yokken yapabilir.
+
+1. **Yükleme Excel'ini indir**'e basın. Uygulamada kayıtlı ürünler varsa dosya onlarla dolu gelir.
+2. Dosyayı doldurun:
+
+| Sayfa | Ne yazılır |
+|---|---|
+| **Veri Girişi** | Her satır bir ürün: bilgileri, ana / küçük depo rafı, miktarı, min ve hedefi. Yazdığınız raf kendiliğinden açılır. |
+| **Ek stok** | Yalnız ürün birden çok raftaysa veya **SKT**'si varsa. Ürünün stok kodunu, ürün kodunu ya da tam adını yazın. |
+| **Adresler** | İsteğe bağlı: henüz ürünü olmayan raflar. |
+| **Makineler, Kategoriler** | İsteğe bağlı. |
+
+3. Resimleri satırdaki resim sütunlarına ya da Excel'in yanındaki **Resimler** klasörüne koyun.
+4. **Excel'i yükle…** ile dosyayı seçin. Önce yalnız kontrol edilir; hatalar sayfa ve satır numarasıyla gösterilir.
+   **Tek bir hata varsa hiçbir şey yüklenmez.** Listeyi Excel'e kaydedip dosyayı ona göre düzeltin.
+5. **Yükle…** deyip parolanızı girin. Uygulama önce bir kopyada prova yapar, iki yere tam yedek alır, sonra yükler
+   ve Excel'deki her miktarı stok ve hareket defteriyle karşılaştırır. Fark olursa hepsi geri alınır.
+6. Bitince **Etiketler → Stoktaki partiler** ve **Adres etiketleri**'nden etiketleri toplu basın.
+
+> - **Boş miktar 0 değildir:** "bilinmiyor" demektir, stok girilmez ve ürün listelenir. Stok yoksa `0` yazın.
+> - Rafı boş, miktarı dolu ürün **giriş alanına** konur (uyarı çıkar); sonra *Rafa koy* ile yerleştirin.
+> - **Parti kodu:** farklı ürünler farklı kod alır. Aynı ürün başka raftaysa aynı kodun alt partisi olur (`…01`);
+>   SKT'si farklıysa ayrı kod alır. Aynı ürün, raf ve SKT iki kez yazılamaz; toplamı tek satıra yazın.
+> - Aynı rafı iki türlü yazmayın (`A-1-2` ve `A1-2`); uygulama bunu hata sayar.
+> - **SKT'yi yüklemeden önce yazın:** yüklenen partiye sonradan eklenemez.
+> - Yüklemeden sonra Excel stoğu değiştirmez; stok yalnız işlemlerle ve sayımla değişir. Aynı Excel'i güncel
+>   bilgilerle her zaman indirebilirsiniz (*Resimlerle* seçilirse resimler de gelir). Fiyat, kullanıcılar, ekipman
+>   kayıtları, makine resimleri ve geçmiş hareketler bu dosyada yoktur; tam kopya için yedek kullanın.
 
 ---
 
@@ -1214,10 +1244,10 @@ Sorun sürerse **Ayarlar → Destek → Destek paketi oluştur** ile oluşan dos
 |---|---|
 | **Rafa koy (adresleme)** | Giriş alanındaki paketi rafa yerleştirme. |
 | **Alan** | Makineye verilmiş, henüz tüketilmemiş parçaların tutulduğu yer. |
-| **Alt parti** | Bölünen paketin ayrılan kısmı; koda iki hane eklenir (`…01`, `…02`). |
+| **Alt parti** | Bölünen partinin ayrılan kısmı; koda iki hane eklenir (`…01`, `…02`). |
 | **Kör sayım** | Sayan kişiye sistemdeki miktarın gösterilmediği sayım. |
 | **Kritik stok** | Kullanılabilir miktarın min seviyesine indiği durum. |
-| **Parti kodu** | Her pakete mal kabulde verilen 14 haneli benzersiz kod. |
+| **Parti kodu** | Her mal kabul kaydına verilen 14 haneli benzersiz kod. |
 | **SKT** | Son kullanma tarihi. |
 | **Tanımlı raf** | Bir ürünün konabileceği raf(lar). |
 | **Ters kayıt** | Yanlış işlemi silmeden etkisini kaldıran kayıt. |

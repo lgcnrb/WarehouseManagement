@@ -58,10 +58,10 @@ class _OpsSummary:
                 "bad" if not self.f_from.count() else "need"
         if op == "putaway" and not batch:                  # putaway is never done without a lot code
             loose = units.norm(sum(q for b, q in self._lots.get(frm, []) if not b))
-            return ("Önce paketin <b>parti etiketini okutun</b> veya yandaki listeden partiyi seçin. Parti kodu "
+            return ("Önce <b>parti etiketini okutun</b> veya yandaki listeden partiyi seçin. Parti kodu "
                     "olmadan adresleme yapılmaz."
                     + (f"<br>Bu üründe girişte <b>{fmt(loose)} {escape(unit)} partisiz</b> stok var: "
-                       "<b>Parti kodu ver</b> ile paketin kodunu verip etiketini basın." if loose else "")), "need"
+                       "<b>Parti kodu ver</b> ile kodu verip etiketini basın." if loose else "")), "need"
         if OPS[op][3] is not None and not to:
             return "Nereye konacağını seçin.", "need"
         if op in ("transfer", "putaway") and frm and to == frm.upper():
@@ -120,17 +120,11 @@ class _OpsSummary:
         else:
             kind = "adres değişimi"
         sentences = {
-            "receive": (f"<b>{self.f_packs.value()} paket × {fmt(qty)} {escape(unit)}</b> = "
-                        f"<b>{fmt(units.norm(qty * self.f_packs.value()))} {escape(unit)}</b> {escape(p['sku'])} · "
-                        f"{escape(p['name'])} → <b>{escape(self.f_wh.currentData() or 'ANA')}:GIRIS</b> (giriş alanı) "
-                        f"girecek · her paket ayrı parti kodu alır: <b>{self.f_packs.value()} etiket</b> basıp "
-                        "paketlere yapıştırın.")
-                       if self.f_packs.value() > 1 else
-                       f"{what} → <b>{escape(self.f_wh.currentData() or 'ANA')}:GIRIS</b> (giriş alanı) girecek · "
-                       "bu paket için <b>parti kodu şimdi verilir</b>; etiketini basıp pakete yapıştırın."
+            "receive": f"{what} → <b>{escape(self.f_wh.currentData() or 'ANA')}:GIRIS</b> (giriş alanı) girecek · "
+                       "bu kayıt için <b>parti kodu şimdi verilir</b>; etiketini basıp ürüne yapıştırın."
                        + (f" Üretici SKT: <b>{self._expiry():%d.%m.%Y}</b> (partiye geçer)." if self._expiry() else "")
                        + self._shelf_sentence(),
-            "putaway": f"{escape(frm)} → <b>{escape(to)}</b>: {what}{btxt} — paketin tamamı rafa yerleştirilecek; "
+            "putaway": f"{escape(frm)} → <b>{escape(to)}</b>: {what}{btxt} — partinin tamamı rafa yerleştirilecek; "
                        "giriş alanından düşer.",
             "transfer": f"{escape(frm)} → <b>{escape(to)}</b>: {what}{btxt} taşınacak · {kind}, tek adımda.{left}{split}"
                         + self._first_shelf_sentence(to),

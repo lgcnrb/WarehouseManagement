@@ -65,12 +65,15 @@ def test_operator_full_day(env):
         _check(e, pid, total, where)
 
     # 1) goods receipt: 2 packages × 10
-    page.open_with(op="receive", product_id=pid, qty=10)
-    page.f_packs.setValue(2)
-    page.submit()
-    total += 20
-    ok("mal kabul")
-    lots = [l["batch"] for l in page.label_panel.lots]
+    lots = []
+    for _ in range(2):                                   # two deliveries: one record and one lot each
+        page.open_with(op="receive", product_id=pid, qty=10)
+        page.submit()
+        if page.err.text():                              # the same quantity again: the duplicate warning asks once more
+            page.submit()
+        total += 10
+        ok("mal kabul")
+        lots += [l["batch"] for l in page.label_panel.lots]
     assert len(lots) == 2 and all(stock.is_lot_code(x) for x in lots)
 
     # 2) putaway: with the lot label, not to a single assigned shelf → a shelf is chosen

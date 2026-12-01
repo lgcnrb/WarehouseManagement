@@ -238,7 +238,7 @@ Etiketle || Label
 Yeni partinin etiketlerini basıp kutulara yapıştırın — sonraki her işlem QR ile || Print the new lot's labels and stick them on the boxes — every later operation uses the QR
 Düzenle… || Edit…
 — (tek etiket, tüm miktar) || — (one label, full quantity)
-Kutu / paket başına miktar. Girilirse her kutu için ayrı etiket basılır. || Quantity per box / pack. If entered, a separate label is printed for each box.
+Kutu başına miktar. Girilirse her kutu için ayrı etiket basılır. || Quantity per box. If entered, a separate label is printed for each box.
 Etiketleri yazdır || Print labels
 PDF kaydet || Save PDF
 Şablonun ölçü, QR ve alanlarını düzenle || Edit the template's size, QR and fields
@@ -601,7 +601,7 @@ Tasarla… || Design…
 boş = partisiz || empty = no lot
 Etikete yazılacak parti kodu. Varsayılan: sıradaki otomatik kod (YYAAGG-NN); tedarikçi lot no da yazılabilir. Kabul edilmiş stok için 'Stoktaki partiler'i kullanın. || Lot code printed on the label. Default: the next automatic code (YYMMDD-NN); a supplier lot no. can also be entered. For received stock use 'Lots in stock'.
 — (miktarsız) || — (no quantity)
-Kutudaki / paketteki miktar. Okutulunca işlem miktarına yazılır. || Quantity in the box / pack. Filled into the operation quantity when scanned.
+Etiketteki miktar. Okutulunca işlem miktarına yazılır. || Quantity on the label. Filled into the operation quantity when scanned.
 Her öğe için kaç etiket basılacak (ör. 3 kutu → 3) || How many labels per item (e.g. 3 boxes → 3)
 Yarım kullanılmış A4 tabakada ilk kaç etiket boş geçilsin || How many labels to skip on a partly used A4 sheet
 Yazdır || Print
@@ -661,7 +661,7 @@ En az bir raf harfi gir || Enter at least one rack letter
 Makine / hat listesi · makineye uyan parçalar · değişim sıklığı || Machine / line list · parts that fit each machine · replacement frequency
 Makine yok — 'Yeni makine' ile ekleyin || No machines — add one with 'New machine'
 örn. Pres 3, Hat 1 konveyör || e.g. Press 3, Line 1 conveyor
-Bölüm / hat (isteğe bağlı), örn. SMT, Paketleme || Department / line (optional), e.g. SMT, Packaging
+Bölüm / hat (isteğe bağlı), örn. Montaj, Paketleme || Department / line (optional), e.g. Assembly, Packaging
 Not (isteğe bağlı): seri no, konum… || Note (optional): serial no., position…
 Kullanımda (pasif makine kullanım kaydında seçilemez) || In use (an inactive machine cannot be chosen in usage records)
 Makine adı * || Machine name *
@@ -906,8 +906,8 @@ Kullanılmayanı geri getir || Bring back unused
 2 · Rafa koy || 2 · Put on shelf
 3 · Küçük depoya gönder || 3 · Send to line-side store
 4 · Makine || 4 · Machine
-Gelen paketi giriş alanına al, parti etiketini bas || Take the incoming package into receiving, print its lot label
-Giriş alanındaki paketi rafına yerleştir || Put the package from receiving on its shelf
+Gelen ürünü giriş alanına al, parti etiketini bas || Take the incoming product into receiving, print its lot label
+Giriş alanındaki ürünü rafına yerleştir || Put the product from receiving on its shelf
 Ana depodan küçük depoya; geri alma, raf değiştirme || Main store to line-side store; back, or shelf change
 Kullanılan parçayı stoktan düş (makinedeki veya raftaki) || Take the used part out of stock (at the machine or on the shelf)
 Makinede kullanılmayan parçayı depoya geri al || Take a part not used at the machine back into the store
@@ -1241,7 +1241,7 @@ Raflardaki stok || Stock on shelves
 Bu depoda rafta stok yok || No stock on shelves in this warehouse
 Satıra tıklayın: ürün, kaynak raf ve parti seçilir; sonra nereye gideceğini seçin. Arama yazdıkça süzer. || Click a row: product, source shelf and lot are selected; then choose where it goes. The search filters as you type.
 Adres || Location
-Üstteki adımlar parçanın yolunu soldan sağa izler: 1 · Giriş (Stok ekle) → 2 · Adresleme (pakete ana depoda rafına koyma — depoya yalnızca böyle girilir) → 3 · Depolar arası transfer (ana → küçük depo; sağdaki Ana depo / Küçük depo sekmelerinden raftaki stok seçilir) → 4 · Alan (Alana ver, Tüket, Alandan iade). Alana yalnızca küçük depodan verilir. || The steps at the top follow the part from left to right: 1 · Receiving (Add stock) → 2 · Putaway (the package goes onto its shelf in the main store — the only way into a store) → 3 · Transfer between stores (main → line-side; pick the shelf stock from the Main / Line-side store tabs on the right) → 4 · Area (Issue to area, Consume, Return from area). Only the line-side store issues to the area.
+Üstteki adımlar parçanın yolunu soldan sağa izler: 1 · Giriş (Stok ekle) → 2 · Adresleme (ürünü ana depoda rafına koyma — depoya yalnızca böyle girilir) → 3 · Depolar arası transfer (ana → küçük depo; sağdaki Ana depo / Küçük depo sekmelerinden raftaki stok seçilir) → 4 · Alan (Alana ver, Tüket, Alandan iade). Alana yalnızca küçük depodan verilir. || The steps at the top follow the part from left to right: 1 · Receiving (Add stock) → 2 · Putaway (the product goes onto its shelf in the main store — the only way into a store) → 3 · Transfer between stores (main → line-side; pick the shelf stock from the Main / Line-side store tabs on the right) → 4 · Area (Issue to area, Consume, Return from area). Only the line-side store issues to the area.
 Muadil parçalar || Equivalent parts
 Fotoğraflar || Photos
 1 · Ana fotoğraf || 1 · Main photo
@@ -1647,10 +1647,9 @@ Raf: {s} (tanımlı). || Shelf: {s} (defined).
 Raf: {s} — kaydedince ürünün tanımlı rafı olur. || Shelf: {s} — becomes the product's defined shelf when saved.
 Ürünün rafı yok: Raf alanından seçin veya yazın (zorunlu). || The product has no shelf: choose or type one in the Shelf field (required).
 Üretici SKT: {d} (partiye geçer). || Manufacturer expiry: {d} (goes onto the lot).
-{n} paket × {q} = {tot} {p} → ANA:GIRIS (giriş alanı) girecek · her paket ayrı parti kodu alır: {n} etiket basıp paketlere yapıştırın. || {n} packages × {q} = {tot} {p} → ANA:GIRIS (receiving area) · each package gets its own lot code: print {n} labels and stick them on the packages.
-{q} {p} → ANA:GIRIS (giriş alanı) girecek · bu paket için parti kodu şimdi verilir; etiketini basıp pakete yapıştırın. || {q} {p} → ANA:GIRIS (receiving area) · the lot code for this package is given now; print its label and stick it on the package.
-Önce paketin parti etiketini okutun veya yandaki listeden partiyi seçin. Parti kodu olmadan adresleme yapılmaz. || First scan the package's lot label or choose the lot from the list. Putaway is not done without a lot code.
-{frm} → {to}: {what} (parti {lot}) — paketin tamamı rafa yerleştirilecek; giriş alanından düşer. || {frm} → {to}: {what} (lot {lot}) — the whole package goes onto the shelf; it leaves the receiving area.
+{q} {p} → ANA:GIRIS (giriş alanı) girecek · bu kayıt için parti kodu şimdi verilir; etiketini basıp ürüne yapıştırın. || {q} {p} → ANA:GIRIS (receiving area) · the lot code for this record is given now; print its label and stick it on the product.
+Önce parti etiketini okutun veya yandaki listeden partiyi seçin. Parti kodu olmadan adresleme yapılmaz. || First scan the lot label or choose the lot from the list. Putaway is not done without a lot code.
+{frm} → {to}: {what} (parti {lot}) — partinin tamamı rafa yerleştirilecek; giriş alanından düşer. || {frm} → {to}: {what} (lot {lot}) — the whole lot goes onto the shelf; it leaves the receiving area.
 Nereden alınacağını seçin. || Choose where to take it from.
 {sku} zaten {to} adresinde; aynı adrese ikinci kez adreslenemez. Başka bir hedef adres seçin. || {sku} is already at {to}; it cannot be put at the same location twice. Choose another target location.
 Hangi makine / hat için kullanılacağını seçin — kullanım raporları bu bilgiyle hazırlanır. || Choose the machine / line it is used for — usage reports are built from this.
@@ -1720,8 +1719,8 @@ uyarıda || in warning
 İş emri no || Work order no
 Etiket önizlemesi bu sunucuda üretilemiyor || Label previews cannot be produced on this server
 Bildirim ve arka plan → Web arayüzü: programın bütün menüsü tarayıcıda (telefon / tablet / PC); yalnız Ayarlar ve Web sunucusu masaüstündedir. Adresi veya QR'ı telefonda açın; yalnız Kullanıcılar ekranında web izni verilenler girer. || Notifications and background → Web UI: the program's whole menu in a browser (phone / tablet / PC); only Settings and Web server stay on the desktop. Open the address or scan the QR on the phone; only users given web access on the Users screen can sign in.
-Gelen paketi giriş alanına al; her paket ayrı parti kodu ve etiket alır || Take the incoming package into receiving; every package gets its own lot code and label
-Paketin parti etiketini okut, rafı seç: paketin tamamı rafa gider || Scan the package's lot label, choose the shelf: the whole package goes onto the shelf
+Gelen ürünü giriş alanına al; her kayıt bir parti kodu alır || Take the incoming product into receiving; every record gets a lot code
+Parti etiketini okut, rafı seç: partinin tamamı rafa gider || Scan the lot label, choose the shelf: the whole lot goes to the shelf
 Ürünün bu depoda rafı yok: bir raf seçin veya yazın (ör. ANA:A1-1) || The product has no shelf in this warehouse: choose or type one (e.g. ANA:A1-1)
 Yeni partiler || New lots
 Etiketleri yazdır (PDF) || Print labels (PDF)
@@ -1788,7 +1787,6 @@ Miktar sayı olmalı || The quantity must be a number
 Ürün bulunamadı — masaüstünde Ürünler → Yeni ürün ile tanımlayın || Product not found — define it with Products → New product
 {} giriş alanında değil (şu an {}); taşımak için Taşı / transfer || {} is not in receiving (now at {}); use Move / transfer to move it
 Parti kodu verildi: {} || Lot code assigned: {}
-Stok eklendi · {}:GIRIS · {} paket × {} || Stock added · {}:GIRIS · {} packages × {}
 Rezervasyon güncellendi || Reservation updated
 Sayım iptal edildi || Count cancelled
 Sayım onaylandı ve stoğa işlendi || Count approved and posted to stock
@@ -2292,7 +2290,7 @@ Veri tutarlılığı || Data consistency
 Stok, hareket defterinden hesaplanır; anlık stok tablosu defterle karşılaştırılır. Arka planda saatte bir kendiliğinden de denetlenir. || Stock is calculated from the movement ledger; the stock table is compared with the ledger. It is also checked automatically every hour in the background.
 Stok tutarlılığını kontrol et || Check stock consistency
 Olası hataları denetle || Audit for possible errors
-Veritabanı uygulama dışından değiştirilmedikçe defter ve anlık stok tablosu her zaman aynıdır; yanlış kayıt 16 veritabanı koruması tarafından engellenir. || Unless the database is changed outside the app, the ledger and stock table are always identical; wrong entries are blocked by 16 database guards.
+Veritabanı uygulama dışından değiştirilmedikçe defter ve anlık stok tablosu her zaman aynıdır; yanlış kayıt 18 veritabanı koruması tarafından engellenir. || Unless the database is changed outside the app, the ledger and stock table are always identical; wrong entries are blocked by 18 database guards.
 Veri aktarımı || Data import
 Excel'den ürün + stok aktar || Import products + stock from Excel
 Yedekleme || Backup
@@ -2404,7 +2402,7 @@ Min altındakiler, önerilen miktar ve tahmini bitiş || Items below min, sugges
 Tablet / el terminali için okut → kaydet || Scan → save for tablets / handhelds
 Excel / PDF; kullanım, eksik, yaşlanan stok || Excel / PDF; usage, shortages, ageing stock
 Güvence || Safeguards
-Silinemez defter, 16 veritabanı koruması, saatlik nöbet || Permanent ledger, 16 database guards, hourly watch
+Silinemez defter, 18 veritabanı koruması, saatlik nöbet || Permanent ledger, 18 database guards, hourly watch
 Kör sayım, A/B/C planı, büyük farka iki kişi onayı || Blind count, A/B/C plan, two-person approval for large differences
 Rezervasyon ve raf ömrü || Reservations and shelf life
 İş emrine parça ayırma, son kullanma uyarısı || Reserving parts for work orders, expiry warnings
@@ -2786,7 +2784,7 @@ Son kullanma (SKT) || Expiry date
 Tedarikçiden ürün geldiğinde: ürünü ve adedi girin; kutuda son kullanma tarihi varsa SKT'yi yazın. Ürün ana depo giriş alanına girer. Parti kodu ve etiket, rafa yerleştirirken (Adresleme) verilir. || When goods arrive from a supplier: enter the product and quantity; if the box has an expiry date, enter it. The product goes to the main warehouse receiving area. The lot code and label are given at putaway.
 {} → <b>{}:GIRIS</b> (giriş alanı) girecek · parti kodu ve etiket rafa yerleştirirken (Adresleme) verilir. || {} → will enter <b>{}:GIRIS</b> (receiving area) · the lot code and label are given at putaway.
 Üretici SKT: <b>{}</b> (partiye geçer). || Maker expiry: <b>{}</b> (passed on to the lot).
-<b>Ürün sistemde yok mu?</b> <b>Yeni ürün</b> ile tanımlayın (ya da tedarikçi barkodunu / üretici kodunu okutun). Kaydedince paketin parti kodu verilir; etiketini basıp pakete yapıştırın. || <b>Product not in the system?</b> Define it with <b>New product</b> (or scan the supplier barcode / manufacturer code). On saving, the package gets its lot code; print the label and stick it on the package.
+<b>Ürün sistemde yok mu?</b> <b>Yeni ürün</b> ile tanımlayın (ya da tedarikçi barkodunu / üretici kodunu okutun). Kaydedince parti kodu verilir; etiketini basıp ürüne yapıştırın. || <b>Product not in the system?</b> Define it with <b>New product</b> (or scan the supplier barcode / manufacturer code). On saving, the record gets its lot code; print the label and stick it on the product.
 Tedarikçi barkodunu veya ürün etiketini okutun, sonra Enter || Scan the supplier barcode or product label, then Enter
 Parti No || Lot No
 SKT || Exp.
@@ -2816,10 +2814,10 @@ Tek dosyalık HTML kılavuz: yazdırma / PDF için || Single-file HTML guide: fo
 Bölüm ara… || Search sections…
 Eşleşen bölüm yok — Enter ile metinde arayın || No matching section — press Enter to search the text
 Kılavuzu kaydet || Save guide
-1) Stok ekle: her paket parti kodunu kabulde alır; etiketini basıp pakete yapıştırın. 2) Adresleme: paketin parti etiketini okutun, rafı seçin — paketin tamamı rafa gider. 3) Kullanım: alana verin, kullanılınca makineyi seçip tüketin, artanı iade edin. 4) Sayım: yöneticinin açtığı rafları sayın. || 1) Add stock: each package gets its lot code at receipt; print the label and stick it on the package. 2) Putaway: scan the package's lot label, choose the shelf — the whole package goes to the shelf. 3) Usage: issue to the area, when used choose the machine and consume, return what is left over. 4) Counting: count the shelves the manager opened.
-Her paketin benzersiz kodu (ör. 26110809300001: tarih-saat + günün paket sıra numarası). Okutunca ürün, raf ve miktar kendiliğinden dolar. Paketin bir kısmı başka yere giderse alt parti (+01, +02…) oluşur ve yeni etiket basılır. Parti kodu olmadan adresleme yapılmaz. || Each package's unique code (e.g. 26110809300001: date-time + the day's package number). Scanning it fills in product, shelf and quantity. If part of a package goes elsewhere, a sub-lot (+01, +02…) is created and a new label is printed. No putaway without a lot code.
-Gelen paketi giriş alanına alır; her paket ayrı parti kodu ve etiket alır (paket sayısı girilebilir). Tanınmayan barkod okutulursa seçili ürüne bağlayabilir veya yeni ürün tanımlayabilirsiniz. || Takes the incoming package into the receiving area; each package gets its own lot code and label (number of packages can be entered). If an unknown barcode is scanned, you can link it to the selected product or define a new product.
-Önce paketin parti etiketini okutun (veya yandaki listeden seçin), sonra rafı seçin. Miktar partinin tamamıdır. Partisiz eski stoğa önce 'Parti kodu ver' ile kod verilir. || First scan the package's lot label (or pick it from the list on the side), then choose the shelf. The quantity is the whole lot. Old stock without a lot first gets a code with 'Assign lot code'.
+1) Stok ekle: her kayıt parti kodunu kabulde alır; etiketini basıp ürüne yapıştırın. 2) Adresleme: parti etiketini okutun, rafı seçin — partinin tamamı rafa gider. 3) Kullanım: alana verin, kullanılınca makineyi seçip tüketin, artanı iade edin. 4) Sayım: yöneticinin açtığı rafları sayın. || 1) Add stock: each record gets its lot code at receipt; print the label and stick it on the product. 2) Putaway: scan the lot label, choose the shelf — the whole lot goes to the shelf. 3) Usage: issue to the area, when used choose the machine and consume, return what is left over. 4) Counting: count the shelves the manager opened.
+Her mal kabul kaydının benzersiz kodu (ör. 26110809300001: tarih-saat + günün sıra numarası). Okutunca ürün, raf ve miktar kendiliğinden dolar. Partinin bir kısmı başka yere giderse alt parti (+01, +02…) oluşur ve yeni etiket basılır. Parti kodu olmadan adresleme yapılmaz. || The unique code of each goods receipt record (e.g. 26110809300001: date-time + the day's sequence number). Scanning it fills in product, shelf and quantity. If part of a lot goes elsewhere, a sub-lot (+01, +02…) is created and a new label is printed. No putaway without a lot code.
+Gelen ürünü giriş alanına alır; her kayıt bir parti kodu ve etiket alır. Tanınmayan barkod okutulursa seçili ürüne bağlayabilir veya yeni ürün tanımlayabilirsiniz. || Takes the incoming product into the receiving area; each record gets a lot code and a label. If an unknown barcode is scanned, you can link it to the selected product or define a new product.
+Önce parti etiketini okutun (veya yandaki listeden seçin), sonra rafı seçin. Miktar partinin tamamıdır. Partisiz eski stoğa önce 'Parti kodu ver' ile kod verilir. || First scan the lot label (or pick it from the list on the side), then choose the shelf. The quantity is the whole lot. Old stock without a lot first gets a code with 'Assign lot code'.
 Kullanım: üç adım || Usage: three steps
 1) Alana ver: parça küçük depodan makineye / hatta verilir, henüz tüketilmez; teslim alan olarak sizin adınız yazılır. 2) Tüket: makine listeden seçilir (zorunlu), ne için isteğe bağlı; önce alandaki stoktan düşer. 3) Alandan iade: kullanılmayan parça depo giriş alanına döner. || 1) Issue to area: the part goes from the line-side store to the machine / line, not yet consumed; your name is recorded as the receiver. 2) Consume: the machine is chosen from the list (mandatory), what for is optional; taken from area stock first. 3) Return from area: an unused part goes back to the warehouse receiving area.
 Akış: dört adım || Flow: four steps
@@ -2870,21 +2868,18 @@ Makine / hat seçin: parçanın nerede kullanıldığı kullanım raporuna yazı
 <span style='color:{}; font-weight:700'>⛔ Ana depo:</span> <b>{}</b> ürün kritik — satın alma gerekli || <span style='color:{}; font-weight:700'>⛔ Main warehouse:</span> <b>{}</b> products critical — purchase needed
 Kaçırılan bildirimler || Missed notifications
 Uygulama kapalıyken {} bildirim geldi: {} — ayrıntı için zile tıklayın || {} notifications arrived while the application was closed: {} — click the bell for details
-Paket sayısı || Number of packages
-Aynı üründen birden çok paket geldiyse: her paket ayrı parti kodu ve etiket alır || If several packages of the same product arrived: each package gets its own lot code and label
 Yeni parti oluşunca kendiliğinden yazdır || Print automatically when a new lot is created
 Kaydettikten sonra 'Etiketleri yazdır'a basmaya gerek kalmaz. ZPL yazıcıda doğrudan basılır; Windows yazıcısında yazdırma penceresi açılır. || No need to press 'Print labels' after saving. Prints directly on a ZPL printer; opens the print dialog for a Windows printer.
 Partisizlerin hepsine kod ver || Assign codes to all without a lot
 Partisizlerin hepsine kod ver ({} kalem) || Assign codes to all without a lot ({} items)
-Girişteki bütün partisiz kalemlere tek seferde parti kodu verir (her kalem tek paket) ve etiketlerini hazırlar || Assigns lot codes to all items without a lot in receiving at once (each item is one package) and prepares their labels
-{} kaleme parti kodu verildi · etiketlerini basıp paketlere yapıştırın || Lot codes assigned to {} items · print the labels and stick them on the packages
+Girişteki bütün partisiz kalemlere tek seferde parti kodu verir (her kalem tek parti) ve etiketlerini hazırlar || Assigns lot codes to all items without a lot in receiving at once (each item is one lot) and prepares their labels
+{} kaleme parti kodu verildi · etiketlerini basıp ürünlere yapıştırın || Lot codes assigned to {} items · print the labels and stick them on the products
 Parti kodları verildi || Lot codes assigned
 Toplu parti kodu geri alındı || Bulk lot codes undone
 Alanda olanlar ({}) — dokunarak seçin || In the area ({}) — tap to select
 Alanda parça yok || Nothing in the area
-paket giriş alanında adreslenmeyi bekliyor || packages waiting in receiving for putaway
+parti giriş alanında adreslenmeyi bekliyor || lots waiting in receiving for putaway
 Bugünlük gizle (liste değişirse ya da yarın yeniden görünür) || Hide for today (reappears if the list changes or tomorrow)
-Paket sayısı 1 ile {} arasında olmalı || Number of packages must be between 1 and {}
 Makine başında: alana ver · tüket · iade || At the machine: issue to area · consume · return
 Parçayı okut || Scan the part
 Kontrol et || Check
@@ -2900,28 +2895,28 @@ Ana depoya iade || Return to main warehouse
 Küçük depoya iade || Return to small warehouse
 İade || Return
 Tüket || Consume
-Gelen paketi giriş alanına al: parti kodu şimdi verilir, etiketi pakete yapıştırılır || Take the incoming package into the receiving area: the lot code is given now and its label goes on the package
-Parti etiketini okut, rafı seç: paketin tamamı rafa gider || Scan the lot label, choose the shelf: the whole package goes to the shelf
-Tedarikçiden paket geldiğinde: ürünü ve paketteki adedi girin (her paket ayrı kayıt); kutuda son kullanma tarihi varsa SKT'yi yazın. Kaydedince paketin PARTİ KODU verilir: etiketini basıp pakete yapıştırın. || When a package arrives from the supplier: enter the product and the quantity in the package (one entry per package); if the box has an expiry date, enter it. On saving, the package gets its LOT CODE: print the label and stick it on the package.
-Paketi rafa koyarken: önce paketin PARTİ ETİKETİNİ okutun (ya da yandaki listeden partiyi seçin), sonra rafı seçin / okutun. Miktar partinin tamamıdır, değiştirilemez. Parti kodu olmadan adresleme yapılmaz. || When shelving a package: first scan the package's LOT LABEL (or pick the lot from the list on the side), then choose / scan the shelf. The quantity is the whole lot and cannot be changed. No putaway without a lot code.
-Paketteki miktar || Quantity in package
+Gelen ürünü giriş alanına al: parti kodu şimdi verilir, etiketi ürüne yapıştırılır || Take the incoming product into the receiving area: the lot code is given now and its label goes on the product
+Parti etiketini okut, rafı seç: partinin tamamı rafa gider || Scan the lot label, choose the shelf: the whole lot goes to the shelf
+Tedarikçiden ürün geldiğinde: ürünü ve gelen toplam miktarı girin; kutuda son kullanma tarihi varsa SKT'yi yazın. Kaydedince PARTİ KODU verilir: etiketini basıp ürüne yapıştırın. || When a product arrives from the supplier: enter the product and the total quantity received; if the box has an expiry date, enter it. On saving, the record gets its LOT CODE: print the label and stick it on the product.
+Ürünü rafa koyarken: önce PARTİ ETİKETİNİ okutun (ya da yandaki listeden partiyi seçin), sonra rafı seçin / okutun. Miktar partinin tamamıdır, değiştirilemez. Parti kodu olmadan adresleme yapılmaz. || When shelving a product: first scan the LOT LABEL (or pick the lot from the list on the side), then choose / scan the shelf. The quantity is the whole lot and cannot be changed. No putaway without a lot code.
+Miktar || Quantity
 Partinin miktarı || Lot quantity
-Parti (paket etiketi) || Lot (package label)
-Paketin PARTİ etiketini okutun, sonra Enter || Scan the package's LOT label, then Enter
-Her satır bir paket (parti). Satıra tıklayın: parti seçilir, sonra rafı seçin. Partisiz satıra önce parti kodu verilir. || Each row is a package (lot). Click a row to select the lot, then choose the shelf. A row without a lot gets a lot code first.
+Parti || Lot
+PARTİ etiketini okutun, sonra Enter || Scan the LOT label, then Enter
+Her satır bir parti. Satıra tıklayın: parti seçilir, sonra rafı seçin. Partisiz satıra önce parti kodu verilir. || Each row is a lot. Click a row to select the lot, then choose the shelf. A row without a lot gets a lot code first.
 partisiz — önce kod verin || no lot — assign a code first
-Giriş alanındaki partisiz stoğa paket parti kodu ver ve etiketini bas; ardından adreslenebilir || Give stock without a lot in the receiving area a package lot code and print its label; then it can be put away
+Giriş alanındaki partisiz stoğa parti kodu ver ve etiketini bas; ardından adreslenebilir || Give stock without a lot in the receiving area a lot code and print its label; then it can be put away
 Parti kodu ver || Assign lot code
 Parti kodu ver ({} {} partisiz) || Assign lot code ({} {} without lot)
 — okutun veya seçin — || — scan or choose —
-Bu paketteki miktar ({}) — partisiz toplam {}: || Quantity in this package ({}) — total without lot {}:
-Parti kodu verildi: {} · etiketini basıp pakete yapıştırın, sonra rafı seçin || Lot code assigned: {} · print the label, stick it on the package, then choose the shelf
-Bu stok partisiz: önce 'Parti kodu ver' ile paketin kodunu verip etiketini basın || This stock has no lot: first use 'Assign lot code' and print the package label
+Bu partinin miktarı ({}) — partisiz toplam {}: || Quantity of this lot ({}) — total without lot {}:
+Parti kodu verildi: {} · etiketini basıp ürüne yapıştırın, sonra rafı seçin || Lot code assigned: {} · print the label, stick it on the product, then choose the shelf
+Bu stok partisiz: önce 'Parti kodu ver' ile kodu verip etiketini basın || This stock has no lot: first use 'Assign lot code' and print its label
 Parti kodu yok || No lot code
-Kaydedince paketin parti kodu verilir; etiketini basıp pakete yapıştırın. || On saving, the package gets its lot code; print the label and stick it on the package.
+Kaydedince parti kodu verilir; etiketini basıp ürüne yapıştırın. || On saving, the record gets its lot code; print the label and stick it on the product.
 Partisiz stok adreslenemez: İşlemler → Adresleme → 'Parti kodu ver' || Stock without a lot cannot be put away: Operations → Putaway → 'Assign lot code'
-Adreslemede paket bölünmez: partinin tamamı || Packages are not split at putaway: the whole lot
-Adresleme parti koduyla yapılır: önce paketin parti etiketini okutun veya partiyi seçin || Putaway needs a lot code: first scan the package lot label or choose the lot
+Adreslemede parti bölünmez: partinin tamamı || Lots are not split at putaway: the whole lot
+Adresleme parti koduyla yapılır: önce parti etiketini okutun veya partiyi seçin || Putaway needs a lot code: first scan the lot label or choose the lot
 Partisiz stok adreslenemez: önce 'Parti kodu ver' ile kod verip etiketini basın || Stock without a lot cannot be put away: first use 'Assign lot code' and print its label
 {} partisi bütün olarak adreslenir: {} {} ({} girildi) || Lot {} is put away as a whole: {} {} ({} entered)
 Giriş stoğuna parti kodu verildi || Lot code assigned to receiving-area stock
@@ -3016,7 +3011,7 @@ Sürüm, cihaz kilidi ve kayıtlı ad, güncelleme klasörü. Güncelleme klasö
 Depo ve raflar || Warehouse and shelves
 Toplu adres üret: depoyu (Ana depo / Küçük depo), raf harflerini, bölme ve kat sayısını girin. Tek adres ekle: depoyu seçin, raf kodunu yazın (ör. E1-1). Raf kodu = raf harfi + bölme - kat; etiketini Etiketler sayfasından basıp rafa yapıştırın. || Generate locations in bulk: enter the warehouse (Main warehouse / Line-side store), rack letters, number of bays and levels. Add single location: choose the warehouse, type the shelf code (e.g. E1-1). Shelf code = rack letter + bay - level; print its label on the Labels page and stick it on the shelf.
 Raf || Shelf
-Ürünün rafı yoksa Stok ekle boş bir raf önerir; başka raf seçebilir veya yeni raf yazabilirsiniz (zorunlu). Stok ekle rafa koymaz, yalnız rafı tanımlar; Adreslemede paket yalnız bu rafa konur. || If the product has no shelf, Add stock suggests a free one; you can pick another shelf or type a new one (required). Add stock does not shelve the package, it only defines the shelf; Putaway places the package only on that shelf.
+Ürünün rafı yoksa Stok ekle boş bir raf önerir; başka raf seçebilir veya yeni raf yazabilirsiniz (zorunlu). Stok ekle rafa koymaz, yalnız rafı tanımlar; Adreslemede ürün yalnız bu rafa konur. || If the product has no shelf, Add stock suggests a free one; you can pick another shelf or type a new one (required). Add stock does not shelve the product, it only defines the shelf; Putaway places the product only on that shelf.
 Özel alanlar || Special areas
 Giriş alanı, yolda, karantina ve ekipman alanı sistem adresleridir; silinmez. Stok buralara ilgili işlemle kendiliğinden girer. || Receiving, in transit, quarantine and the equipment area are system locations; they cannot be deleted. Stock enters them automatically through the related operation.
 Silme || Deleting
@@ -3088,4 +3083,119 @@ Eksik / sipariş listesi: ne, ne kadar sipariş edilmeli, siparişte olan. Yaşl
 Sayım farkları, Geri alma nedenleri. || Count differences, Undo reasons.
 © 2026 {}. MIT lisansı ile sunulur. || © 2026 {}. Released under the MIT License.
 Stok, hareket defterinden hesaplanır; hareketler silinemez, yanlış kayıt ters kayıtla düzeltilir. || Stock is calculated from the movement ledger; movements cannot be deleted, a wrong entry is corrected with a reversing entry.
+Toplu yükleme || Bulk load
+Raflar, ürünler, resimler ve stok tek Excel'den, kurulumdan sonra yalnız bir kez yüklenir || Shelves, products, pictures and stock from one Excel file, loaded only once after installation
+Yükleme Excel'ini indir || Download the load workbook
+Excel'i yükle… || Load the Excel file…
+Yükleme klasörünü aç || Open the load folder
+Resimlerle || With pictures
+Boş uygulamada boş form; sonra kayıtlı bilgiler ve stokla dolu || An empty form in an empty application; later filled with the stored data and stock
+Önce kontrol edilir; yönetici parolası gerekir || It is checked first; the administrator's password is needed
+Stok hareketi olduğu için ilk yükleme kapalı || The first load is closed because there are stock movements
+İlk yükleme {} tarihinde yapıldı || The first load was done on {}
+Yükleme yapılmadı || Nothing was loaded
+Yükleme tamamlandı || Load completed
+Yükleme tamamlanamadı: {}. Bu sayfadaki yükleme durumunu kontrol edin || The load could not be completed: {}. Check the load status on this page
+{} stok kaydı, {} yeni raf, {} yeni ürün ve {} resim yüklendi || {} stock records, {} new shelves, {} new products and {} pictures loaded
+Klasör açılamadı: {} || Could not open the folder: {}
+Onay için {} yazın || Type {} to confirm
+Yönetici parolanız || Your administrator password
+Parola hatalı || Wrong password
+Bu işlemi yalnız yönetici yapabilir || Only an administrator can do this
+Dosya kontrol edildi, henüz hiçbir şey kaydedilmedi. Tek bir hata bile varsa hiçbir şey yüklenmez. || The file was checked, nothing has been saved yet. With even one error nothing is loaded.
+Yeni raf || New shelves
+Stok kaydı || Stock records
+Miktarı boş || No quantity
+Miktar boş || No quantity
+Toplam miktar || Total quantity
+Açılacak raflar || Shelves to be created
+Ürünü bulunamayan resim dosyaları || Picture files without a product
+Stok girilmeyecek || No stock will be entered
+Yükle… || Load…
+Yükle || Load
+Önce hataları düzeltin || Correct the errors first
+Yüklenecek raf veya stok yok || No shelf or stock to load
+Excel hazırlanıyor… || Preparing the Excel file…
+Yükleme Excel'ini kaydet || Save the load workbook
+Yükleme Excel'i kaydedildi || The load workbook was saved
+Yükleme Excel'ini seç || Choose the load workbook
+Dosya kontrol ediliyor… || Checking the file…
+Yükleme yalnız bir kez yapılabilir. Sonrasında stok yalnız işlemlerle ve sayımla değişir. Önce prova yapılır ve iki yere tam yedek alınır. || The load can be done only once. After that, stock changes only by operations and counts. A rehearsal and a full backup in two places come first.
+Prova yapılıyor… || Rehearsing…
+Geri yükle || Restore
+Yüklemeyi geri al || Undo the load
+Her şeyi sıfırla || Reset everything
+Devam… || Continue…
+Şu anda: {} ürün, {} raf, {} stok kaydı, {} hareket, {} makine, {} resim, {} kullanıcı || Now: {} products, {} shelves, {} stock records, {} movements, {} machines, {} pictures, {} users
+{} yüklemesinden önceki yedeğe döner. Sonradan yapılan {} hareket ve diğer tüm kayıtlar da silinir. Kullanıcılar kalır. || Goes back to the backup from before the load of {}. The {} movements and all other records made since then are removed as well. The users stay.
+Geri alınacak ilk yükleme yok || There is no first load to undo
+Bütün kayıtlar silinir. Yalnız {} yönetici hesabı ve temel ayarlar kalır; diğer kullanıcılar da silinir. || All records are removed. Only {} administrator accounts and the basic settings stay; the other users are removed too.
+Önce veriler ve resimler iki yere yedeklenir. Sonra uygulama kapanır ve yükleme yeniden açılır. || First the data and pictures are backed up in two places. Then the application closes and the load is possible again.
+Sıfırlama yapılmadı || Nothing was reset
+Sıfırlama tamamlanamadı: {} || The reset could not be completed: {}
+Sıfırlama tamamlandı. Önceki durumun yedekleri:\n{}\n{}\n\nUygulama şimdi kapanacak. || The reset is complete. Backups of the previous state:\n{}\n{}\n\nThe application will close now.
+Başka açık oturum var: {}. Önce hepsi çıkış yapsın || Other sessions are open: {}. They must all sign out first
+Yeni veritabanı doğrulanamadı, hiçbir şey değişmedi: {} || The new database could not be verified, nothing was changed: {}
+Yedekten sonra başka bir kayıt yapıldı; hiçbir şey değişmedi. Yeniden deneyin || Another record was made after the backup; nothing was changed. Try again
+Yedekten sonra başka bir kayıt yapıldı; hiçbir şey yüklenmedi. Yeniden deneyin || Another record was made after the backup; nothing was loaded. Try again
+Sıfırlama yapılamadı, veriler değişmedi: {} || The reset could not be done, the data is unchanged: {}
+Sıfırlama yapılamadı, önceki veriler yerine kondu: {} || The reset could not be done, the previous data was put back: {}
+Sıfırlama yarım kaldı. Uygulamayı kullanmayın; yedek: {} || The reset was interrupted. Do not use the application; backup: {}
+Veritabanı başka bir program tarafından kullanılıyor; hiçbir şey değişmedi || Another program is using the database; nothing was changed
+defter ile bakiye farklı || ledger and balance differ
+mühür doğrulanamadı: {} || seal not verified: {}
+ilk yükleme açılmadı || the first load did not open
+İlk yükleme yaptı || Did the first load
+Sıfırlama yaptı || Did a reset
+İlk yükleme kaydı geri alınamaz; miktarı sayımla düzeltin || A first load record cannot be undone; correct the quantity by a count
+İlk yükleme yalnız bir kez yapılabilir || The first load can be done only once
+İlk yükleme yalnız hiç stok hareketi yokken, bir kez yapılabilir || The first load can be done only once, while there is no stock movement
+Paket sayısı kaldırıldı, kayıt yapılmadı. Sayfayı yenileyin ve gelen toplam miktarı yazın || The number of packages was removed, nothing was saved. Refresh the page and enter the total quantity received
+Raf başka depoya ait: {} ({} bekleniyor) || The shelf belongs to another warehouse: {} ({} expected)
+Raf kodu hatalı: {} (ör. A1-1) || Wrong shelf code: {} (e.g. A1-1)
+{}: eksi olamaz ({}) || {}: cannot be negative ({})
+{}: en çok 3 ondalık basamak olabilir ({}) || {}: at most 3 decimal places ({})
+{}: '{}' ile sayılan üründe tam sayı olmalı ({}) || {}: must be a whole number for a product counted in '{}' ({})
+SKT: tarih olmalı, ör. 31.12.2027 ({}) || Expiry: must be a date, e.g. 31.12.2027 ({})
+Depo: 'Ana depo' veya 'Küçük depo' olmalı || Warehouse: must be 'Ana depo' or 'Küçük depo'
+'{}' sayfasının başlıkları bulunamadı: {} || The titles of the sheet '{}' were not found: {}
+Bu dosya yükleme Excel'i değil ya da sayfa adı değişmiş. Eksik sayfa: {} || This is not the load workbook, or a sheet was renamed. Missing sheet: {}
+Bu dosya yükleme Excel'i değil: raf ve miktar sütunları eksik ya da iki kez var. 'Yükleme Excel'ini indir' ile alın, sütun başlıklarını değiştirmeyin. || This is not the load workbook: the shelf and quantity columns are missing or there twice. Get it with 'Download the load workbook' and do not change the column titles.
+Bu sütun tanınmadı, yüklenmez || This column is not known, it is not loaded
+{} bir raf değil, sistem adresidir || {} is not a shelf but a system location
+Aynı raf iki türlü yazılmış: {} ve {} || The same shelf is written in two ways: {} and {}
+Raf boş || The shelf is empty
+SKT var ama miktar boş || There is an expiry date but no quantity
+SKT var ama miktar 0 || There is an expiry date but the quantity is 0
+Bu ürün SKT'siz kayıtlı; önce ürün kartında 'SKT var' seçin ya da tarihi silin || This product is stored without expiry; choose 'has expiry' on the product card first, or delete the date
+Bu ürün aynı rafta ikinci kez yazılmış ({}, {}. satır). Toplam miktarı tek satıra yazın || This product is on the same shelf a second time ({}, row {}). Enter the total quantity on one row
+Raf boş: {} {} giriş alanına konur || No shelf: {} {} goes to the receiving area
+SKT'li ürün ama SKT yazılmamış; yüklemeden sonra eklenemez || A product with expiry but no date; it cannot be added after the load
+SKT geçmiş: {} || Expired: {}
+Raf veya miktar yazılmış ama ürün yok || There is a shelf or quantity but no product
+{}: hedef var ama min boş || {}: there is a target but no minimum
+{}: hedef ({}) min'den ({}) küçük olamaz || {}: the target ({}) cannot be below the minimum ({})
+Ürün boş: stok kodunu yazın || The product is empty: enter the stock code
+Ürün bulunamadı: stok kodunu, ürün kodunu veya adını tam yazın || Product not found: enter the stock code, the product code or the full name
+Birden çok ürüne uyuyor: stok kodunu yazın (yeni ürüne farklı bir ürün kodu verin) || It fits more than one product: enter the stock code (give a new product its own product code)
+Raf ve miktar boş || Shelf and quantity are empty
+Pasif ürüne raf veya stok yazılamaz || An inactive product cannot have a shelf or stock
+Çok fazla parti var (en çok {} parti, parti başına {} raf) || Too many lots (at most {} lots, {} shelves per lot)
+Dosyada {} hata var; hiçbir şey yüklenmedi || The file has {} errors; nothing was loaded
+Dosyada raf veya miktar yok. Yalnız ürün bilgisi için 'Excel'den ürün aktar' kullanın || The file has no shelf or quantity. For product data only, use 'Import products from Excel'
+Denetim mührü doğrulanamadı; hiçbir şey yüklenmedi || The audit seal could not be verified; nothing was loaded
+Yüklenen stok Excel ile aynı değil; hiçbir şey yüklenmedi || The loaded stock is not the same as the Excel file; nothing was loaded
+Hareket mührü doğrulanamadı; hiçbir şey yüklenmedi || The movement seal could not be verified; nothing was loaded
+Prova doğrulanamadı; hiçbir şey yüklenmedi || The rehearsal could not be verified; nothing was loaded
+Yükleme iptal edildi, hiçbir şey değişmedi || The load was cancelled, nothing was changed
+Veriler provadan sonra değişti; hiçbir şey yüklenmedi. Yeniden deneyin || The data changed after the rehearsal; nothing was loaded. Try again
+Aynı stok kodu {}. satırda da var || The same stock code is also on row {}
+Yedekteki dosya bozuk: {} || A file in the backup is damaged: {}
+Yedek doğrulanamadı: {} || The backup could not be verified: {}
+Yedek için diskte yer yok: {} || No disk space for the backup: {}
+İkinci yedek kopyası doğrulanamadı || The second copy of the backup could not be verified
+Yedek alınamadı, hiçbir şey değişmedi: {} || The backup could not be taken, nothing was changed: {}
+Geçersiz yedek adı || Invalid backup name
+Yükleme öncesi yedek bulunamadı veya değişmiş: {} || The backup from before the load is missing or was changed: {}
+Yedekteki veritabanı bozuk || The database in the backup is damaged
 """

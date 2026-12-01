@@ -545,7 +545,7 @@ class AppController(QObject):
                 self.quit()
             return
         ctx = Context(self.engine, dlg.user)
-        self._sid = getattr(dlg, "session_id", None)
+        self._sid = ctx.session_id = getattr(dlg, "session_id", None)
         _log.info("SIGNED IN | %s (%s)", dlg.user["username"], dlg.user["role"])
         self.win = MainWindow(ctx, self.app)
         self.win.logout_requested.connect(self._logout)
@@ -572,7 +572,7 @@ class AppController(QObject):
 
     def _check_idle(self):
         """Ends the session if the computer has not been used for the configured time (waits while a confirmation dialog is open)."""
-        if self.win is None:
+        if self.win is None or self.win.ctx.closing:
             return
         from PyQt6.QtWidgets import QApplication
         limit = idle_limit_min(self.engine)
@@ -595,7 +595,7 @@ class AppController(QObject):
 
     def _heartbeat(self):
         sid = getattr(self, "_sid", None)
-        if self.win is None or not sid:
+        if self.win is None or not sid or self.win.ctx.closing:
             return
         try:
             from ..db import session_scope

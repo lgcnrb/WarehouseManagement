@@ -650,9 +650,13 @@ def test_full_web_ui_write_actions_follow_the_same_rules(web):
     muh.req("/api/login", {"username": "muh", "password": "parola1234"})
     w = lambda c, name, data: c.req("/api/w/" + name, data)
     r = lambda c, name, q="": c.req(f"/api/r/{name}?{q}")
-    # receive 2 packages (operator) → labels PDF → putaway → address move → undo with a reason
-    st, res, _ = w(op, "receive", {"product_id": pid, "qty": 3, "packages": 2, "wh": "ANA"})
-    assert st == 200 and len(res["lots"]) == 2, res
+    # receive (operator) → labels PDF → putaway → address move → undo with a reason
+    st, res, _ = w(op, "receive", {"product_id": pid, "qty": 3, "packages": 2, "wh": "ANA"})      # an old open page
+    assert st == 400 and "Sayfayı yenileyin" in res["error"]
+    with session_scope(eng) as s:
+        assert stock.receiving_lots(s) == []                                        # never fewer than what was meant
+    st, res, _ = w(op, "receive", {"product_id": pid, "qty": 3, "wh": "ANA"})
+    assert st == 200 and len(res["lots"]) == 1, res
     st, pdf, hdr = op.req("/api/labels_pdf", {"lots": res["lots"]}, raw=True)
     templates = op.req("/api/r/label_templates")[1]
     design = {**templates[0]["design"], "name": "Saha etiketi"}

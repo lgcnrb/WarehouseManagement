@@ -38,21 +38,6 @@ def env(tmp_path):
     eng.dispose()
 
 
-def test_receive_packages_service(env):
-    eng, _ctx, a, _b = env
-    with session_scope(eng) as s:
-        ms = stock.receive_packages(s, a, 20, 3, user="t")
-        lots = [m.batch for m in ms]
-        assert len(set(lots)) == 3 and len({m.op_id for m in ms}) == 1     # 3 separate lots, one operation
-        assert [g["qty"] for g in stock.receiving_lots(s)] == [20, 20, 20]
-        assert len(stock.new_lots_of_op(s, ms[0].op_id)) == 3              # 3 labels
-        for bad in (0, stock.MAX_PACKAGES + 1):
-            with pytest.raises(stock.StockError):
-                stock.receive_packages(s, a, 1, bad, user="t")
-        stock.cancel_operation(s, ms[0].id, "t", any_user=True)            # all undone together
-        assert stock.receiving_lots(s) == [] and stock.verify_balances(s) == []
-
-
 def test_operations_packages_autoprint_single_shelf_and_bulk_lots(env):
     from wms.ui.pages.operations import OperationsPage
     eng, ctx, a, b = env
@@ -62,12 +47,12 @@ def test_operations_packages_autoprint_single_shelf_and_bulk_lots(env):
     page.label_panel._print = lambda: printed.append(len(page.label_panel.lots))
     page.label_panel.auto.setChecked(True)
     page.open_with(op="receive", product_id=a, qty=20)
-    page.f_packs.setValue(3)
-    assert "3 paket × 20" in page._summary()[0] and "60" in page._summary()[0]
+    assert "packs" not in page.rows and "20" in page._summary()[0]         # one record = one package
     page.submit()
     _pump()
-    assert page.err.text() == "" and len(page.label_panel.lots) == 3 and printed == [3]   # printed automatically
-    assert page.f_packs.value() == 1                                       # reset for the next save
+    assert page.err.text() == "" and len(page.label_panel.lots) == 1 and printed == [1]   # printed automatically
+    with session_scope(eng) as s:
+        assert [g["qty"] for g in stock.receiving_lots(s)] == [20]
     # putaway: when the lot is selected, the product's single assigned shelf is filled in → just save
     lot = page.label_panel.lots[0]["batch"]
     page.open_with(op="putaway")

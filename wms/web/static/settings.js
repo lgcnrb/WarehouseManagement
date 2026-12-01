@@ -38,7 +38,7 @@ Object.assign(L, {
   legal_terms: "Lisans ve Kullanım Bilgileri", legal_privacy: "Kişisel Veriler (KVKK)",
   legalMissing: "Metin bulunamadı. Uygulamayı yeniden kurun.",
   xlTitle: "Excel'den aktarım", xlSub: "Boş şablonu doldurun, sonra aktarın. Kaydetmeden önce dosya kontrol edilir",
-  xlProducts: "Ürünler (stok değişmez)", xlMachines: "Makineler", xlStock: "Ürünler ve başlangıç stoğu", xlStockBtn: "Excel'den ürün + stok aktar", xlProductBtn: "Excel'den ürün aktar",
+  xlProducts: "Ürünler (stok değişmez)", xlMachines: "Makineler", xlProductBtn: "Excel'den ürün aktar",
   xlMachineBtn: "Excel'den makine aktar", xlTemplate: "Boş şablon oluştur", xlFilled: "Kayıtlı ürünleri indir",
   xlNote: "Dosya kontrol edildi, henüz hiçbir şey kaydedilmedi. Hatalı satırlar aktarılmaz; stok değişmez.",
   xl_new: "Yeni", xl_update: "Güncellenecek", xl_same: "Değişmeyecek", xl_photos: "Resim", xl_note: "Uyarı", xl_error: "Hatalı",
@@ -115,8 +115,7 @@ ROUTES.settings = async (root, section = "general", sub = "") => {
     if (can("catalog")) body.append(card(t("xlTitle"), t("xlSub"), [], form([["products", "xlProducts", "xlProductBtn"],
       ["machines", "xlMachines", "xlMachineBtn"]].map(([kind, title, text]) =>
       [t(title), h("div", { class: "bar" }, excelImportButton(kind, t(text)), linkBtn(t("xlTemplate"), "download", "/api/x/template_" + kind),
-        kind === "products" ? linkBtn(t("xlFilled"), "download", "/api/x/template_filled") : null)])
-      .concat([[t("xlStock"), stockImportButton()]]))));
+        kind === "products" ? linkBtn(t("xlFilled"), "download", "/api/x/template_filled") : null)]))));
     body.append(card(t("dataSettings"), t("manualBackup"), [backup], result));
   } else if (section === "notify") {
     body.append(setting("weeklyReport", "report_weekly", sel([["0", t("disabled")], ["1", t("enabled")]], d.report_weekly)),
@@ -174,18 +173,6 @@ ROUTES.settings = async (root, section = "general", sub = "") => {
     check.click();
   }
 };
-
-function stockImportButton() {                          // products + opening stock (as on the desktop: only in Settings)
-  const file = h("input", { type: "file", accept: ".xlsx", hidden: true });
-  const open = btn(t("xlStockBtn"), "upload", "", () => file.click());
-  file.addEventListener("change", async () => {
-    if (!file.files[0]) return;
-    open.disabled = true;
-    try { await act("import_products", { data: await fileB64(file.files[0]) }); toast(t("importDone"), "ok"); }
-    catch (e) { fail(e); } finally { open.disabled = false; file.value = ""; }
-  });
-  return h("span", {}, open, file);
-}
 
 function excelImportButton(kind, text, onDone) {                // choose a file → what would happen → confirm
   const file = h("input", { type: "file", accept: ".xlsx,.xlsm", hidden: true });

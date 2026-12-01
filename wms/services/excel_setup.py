@@ -210,14 +210,6 @@ def _table(wb, kind: str):
     return raw, heads, out
 
 
-def is_setup_file(wb) -> bool:
-    """A definition list or a template of this module (the import with opening stock must not read it)."""
-    if set(wb.sheetnames) & set(SHEET.values()):
-        return True
-    return any({"ozellik1", "deger1"} <= {_head(c) for c in cells}
-               for ws in wb.worksheets for cells in ws.iter_rows(max_row=30, values_only=True))
-
-
 def _file_categories(wb) -> dict[str, tuple[str, list[dict]]]:
     """Categories of the workbook's own sheet: key → (name, fields in order)."""
     if CATEGORY_SHEET not in wb.sheetnames:
@@ -272,7 +264,9 @@ class _Lists:
 
 
 # ================================================================ products
-def _plan_products(s: Session, wb, source: bytes, folder: PhotoFolder | None = None) -> dict:
+def _plan_products(s: Session, wb, source: bytes, folder: PhotoFolder | None = None, keep_codes: bool = False) -> dict:
+    """keep_codes: a stock code that is not stored becomes the new product's code (first load into an empty product
+    list: the printed labels must keep pointing to the same product)."""
     raw, heads, table = _table(wb, PRODUCTS)
     cols = _columns(heads, PRODUCT_HEADS)
     photo_cols = {i: slot for slot, names in PHOTO_HEADS.items() for i, k in enumerate(heads) if k in names}
@@ -391,12 +385,16 @@ def _plan_products(s: Session, wb, source: bytes, folder: PhotoFolder | None = N
             hits = same
         if rec.get("sku"):
             owner = catalog.by_code(s, rec["sku"])
-            if owner is None:
+            kept = catalog.norm_code(rec["sku"])
+            if owner is None and keep_codes:
+                if not catalog.SKU_RE.match(kept):
+                    raise _RowError(f"'{kept}' geçerli bir stok kodu değil (ör. KNV-0001)")
+            elif owner is None:
                 raise _RowError(f"Stok kodu bulunamadı: {rec['sku']}. Yeni ürünlerde boş bırakın, kodu sistem verir")
-            if rec["code"] and any(p is not owner and picklists.key(p.brand) == picklists.key(brand or owner.brand)
+            if owner is not None and rec["code"] and any(p is not owner and picklists.key(p.brand) == picklists.key(brand or owner.brand)
                                    for p in same):
                 raise _RowError(f"Stok kodu ile ürün kodu farklı ürünleri gösteriyor: {owner.sku}")
-            hits = [owner]
+            hits = [owner] if owner is not None else []
         if len(hits) > 1:
             raise _RowError("Bu kodda birden çok ürün var; markayı yazın" if rec["code"] else
                             "Aynı adda birden çok ürün var; stok kodunu yazın")
@@ -413,7 +411,10 @@ def _plan_products(s: Session, wb, source: bytes, folder: PhotoFolder | None = N
                 note = "IFS kodu alınmadı, üründe başka bir kod kayıtlı. Ürün kartından düzeltin"
         if note:
             ifs = ""
-        ident = (("id", old.id) if old is not None else (picklists.key(brand), catalog.norm_code(rec["code"])) if rec["code"]
+        new_sku = catalog.norm_code(rec.get("sku", "")) if old is None else ""
+        if new_sku and ("sku", new_sku) in seen:
+            raise _RowError(f"Aynı stok kodu {seen['sku', new_sku]}. satırda da var")
+        ident = (("id", old.id) if old is not None else ("sku", new_sku) if new_sku else (picklists.key(brand), catalog.norm_code(rec["code"])) if rec["code"]
                  else ("name", _same_text(rec["name"]), picklists.key(rec.get("category", "")), picklists.key(brand)))
         if ident in seen:
             raise _RowError(f"Aynı ürün {seen[ident]}. satırda da var")
@@ -493,7 +494,7 @@ def _plan_products(s: Session, wb, source: bytes, folder: PhotoFolder | None = N
                 "name": rec["name"] or base["raw_name"],
                 "unit": unit or base["unit"], "description": description or base["description"],
                 "supplier": supplier or base["supplier"], "price": base["price"], "specs": {**base["specs"], **specs},
-                **({"ifs": ifs} if ifs else {})}
+                **({"ifs": ifs} if ifs else {}), **({"sku": new_sku} if new_sku else {})}
         if data["code"]:
             final = (picklists.key(data["brand"]), catalog.norm_code(data["code"]))
             if final in finals:
@@ -595,7 +596,7 @@ def discard_photos(staged: dict):
 
 def _save_products(s: Session, rows: list[dict], actor: str, staged: dict):
     cats = {c.name: c for c in s.scalars(select(Category))}
-    for r in rows:
+    for r in sorted(rows, key=lambda r: not r["data"].get("sku")):      # given codes first: the next free number is after them
         c = cats.get(r["category"])
         if c is None:
             c = cats[r["category"]] = catalog.save_category(s, None, r["category"], r["fields"])
@@ -604,6 +605,7 @@ def _save_products(s: Session, rows: list[dict], actor: str, staged: dict):
             c.fields = c.fields + [f for f in r["fields"] if f["key"] not in have]
         try:
             p = catalog.save_product(s, r["id"], {**r["data"], "category_id": c.id}, actor=actor)
+            r["id"] = p.id
             for slot in r["photos"]:
                 if staged.get((r["row"], slot)):
                     setattr(p, maintenance.PHOTO_FIELDS[slot], staged[r["row"], slot])
@@ -829,8 +831,9 @@ def _dropdown(ws, column: int, source: str, rows: int, strict: bool = False):
     dv.add(f"{col(column)}{HEADER_ROW + 1}:{col(column)}{HEADER_ROW + rows}")
 
 
-def _product_rows(s: Session, n_pairs: int) -> list[list]:
-    """The active products in the template's columns. Only the administrator's file has the IFS codes; no price."""
+def _product_rows(s: Session, n_pairs: int, extra: dict[int, list], n_extra: int) -> list[list]:
+    """The active products in the template's columns. Only the administrator's file has the IFS codes; no price.
+    extra: product id → cells after the stock code."""
     fields = {c["id"]: c["fields"] for c in catalog.list_categories(s)}
     show_ifs = authz.allowed("ifs")
     ifs = {p.id: p.ifs for p in s.scalars(select(Product))} if show_ifs else {}
@@ -840,42 +843,43 @@ def _product_rows(s: Session, n_pairs: int) -> list[list]:
         for f in fields.get(p["category_id"], []):
             pairs += [f["label"] + (f" ({f['unit']})" if f.get("unit") else ""), p["specs"].get(f["key"], "")]
         out.append([p["model"], p["raw_name"], ifs.get(p["id"], ""), p["brand"], p["category"], p["unit"], p["supplier"],
-                    p["description"], p["sku"], *pairs[:2 * n_pairs]])
+                    p["description"], p["sku"], *extra.get(p["id"], [""] * n_extra), *pairs[:2 * n_pairs]])
     return out
 
 
-def _product_template(s: Session, wb, filled: bool = False):
+def _product_template(s: Session, wb, filled: bool = False, extra_heads: tuple = (), extra: dict | None = None, note: str = ""):
+    """extra_heads / extra: more columns after the stock code (the first load: shelves and quantities), note: its text."""
     from openpyxl.utils import get_column_letter as col
     cats = catalog.list_categories(s)
     n_pairs = max([PAIRS] + [len(c["fields"]) for c in cats])
     base = [("Ürün kodu", 26, False), ("Ürün adı *", 34, True), ("IFS kodu", 24, False), ("Marka", 18, False),
             ("Kategori *", 22, True), ("Birim", 10, False), ("Tedarikçi", 18, False), ("Açıklama", 30, False),
-            ("Stok kodu", 14, False)]
+            ("Stok kodu", 14, False), *extra_heads]
     heads = base + [x for n in range(1, n_pairs + 1) for x in ((f"Özellik {n}", 20, False), (f"Değer {n}", 16, False))]
     heads += [("Ürün görseli", 18, False), ("Ürün etiketi", 18, False), ("Tedarikçi etiket görseli", 22, False)]
-    ws = _sheet(wb, SHEET[PRODUCTS], "Her satır bir ürün. Turuncu başlıklar zorunlu. Kategoriyi seçince özellik adları gelir; "
+    ws = _sheet(wb, SHEET[PRODUCTS], note or "Her satır bir ürün. Turuncu başlıklar zorunlu. Kategoriyi seçince özellik adları gelir; "
                 "yalnız Değer sütunlarını doldurun. Stok koduna dokunmayın, yeni üründe boş bırakın. "
                 "Boş hücre mevcut bilgiyi silmez; stok değişmez. "
                 "Resim: son üç sütuna ekleyin ya da bu dosyanın yanındaki Resimler klasörüne ürün koduyla koyun "
                 "(KOD.jpg, KOD_etiket.jpg, KOD_tedarikci.jpg).", heads)
-    rows = _product_rows(s, n_pairs) if filled else []
+    rows = _product_rows(s, n_pairs, extra or {}, len(extra_heads)) if filled else []
     total = max(ROWS, len(rows) + 200)
     _fill_sheet(ws, len(heads), rows, total - len(rows))
     sample = _sheet(wb, "Örnek", "Yalnız örnektir; bu sayfa aktarılmaz.", heads)
     _fill_sheet(sample, len(heads), [
         ["ORNEK-KAYIS-01", "Örnek senkron kayış 600×25 mm", "1-02-03-00000-99901", "Örnek Marka", "Senkron kayış", "adet", "", "", "",
-         "Uzunluk (mm)", "600", "Genişlik (mm)", "25", "Profil", "S5M"],
+         *[""] * len(extra_heads), "Uzunluk (mm)", "600", "Genişlik (mm)", "25", "Profil", "S5M"],
         ["ORNEK-SENSOR-01", "Örnek fotoelektrik sensör", "1-02-03-00000-99902", "Örnek Marka", "Sensör", "adet", "", "", "",
-         "Algılama tipi", "Fotoelektrik", "Besleme gerilimi", "24 V"]])
+         *[""] * len(extra_heads), "Algılama tipi", "Fotoelektrik", "Besleme gerilimi", "24 V"]])
     cs = _sheet(wb, CATEGORY_SHEET, "Kategoriler ve özellikleri: her satır bir özellik. Yeni kategori veya özelliği en alta yazın. "
                 "Son iki sütuna dokunmayın.",
                 [("Kategori", 26, True), ("Özellik", 26, True), ("Tür", 10, False), ("Birim", 10, False),
                  ("Anahtar", 30, False), ("Alan adı", 30, False)])
     lines = [[c["name"], f["label"], "Sayı" if f["type"] == "number" else "Metin", f.get("unit", "")]
              for c in cats for f in (c["fields"] or [{"label": "", "type": "text"}])]
-    extra = 300
-    _fill_sheet(cs, 4, lines, extra)
-    first, last = HEADER_ROW + 1, HEADER_ROW + len(lines) + extra
+    blank = 300
+    _fill_sheet(cs, 4, lines, blank)
+    first, last = HEADER_ROW + 1, HEADER_ROW + len(lines) + blank
     for r in range(first, last + 1):
         cs.cell(r, 5, f'=IF(A{r}="","",A{r}&"|"&COUNTIF(A${first}:A{r},A{r}))')
         cs.cell(r, 6, f'=IF(B{r}="","",B{r}&IF(D{r}="",""," ("&D{r}&")"))')
@@ -884,7 +888,7 @@ def _product_template(s: Session, wb, filled: bool = False):
                           ("Tür", ["Metin", "Sayı"])])
     for column, name, strict in ((4, "Marka", False), (5, "Kategori", False), (6, "Birim", True), (7, "Tedarikçi", False)):
         _dropdown(ws, column, where[name], total, strict)
-    _dropdown(cs, 3, where["Tür"], len(lines) + extra, True)
+    _dropdown(cs, 3, where["Tür"], len(lines) + blank, True)
     for n in range(1, n_pairs + 1):
         c = len(base) + 2 * n - 1
         for r in range(HEADER_ROW + 1 + len(rows), HEADER_ROW + total + 1):      # a stored product has the names as text
@@ -895,7 +899,8 @@ def _product_template(s: Session, wb, filled: bool = False):
     ws.freeze_panes, cs.freeze_panes = f"{col(3)}{HEADER_ROW + 1}", f"A{HEADER_ROW + 1}"
 
 
-def _machine_template(s: Session, wb):
+def _machine_heads(s: Session) -> tuple[list[str], list[tuple[str, int, bool]]]:
+    """(nameplate properties, the columns of the machine sheet)."""
     props = picklists.values(s, picklists.PLATE_PROP)
 
     def title(p):
@@ -903,7 +908,22 @@ def _machine_template(s: Session, wb):
         return f"{p} ({u})" if u not in (None, "", nameplate.ID) else p
     base = [("Makine adı *", 30, True), ("Hat / bölüm", 20, False), ("İstasyon", 18, False), ("Üretici", 18, False),
             ("Model", 20, False), ("Seri no", 20, False), ("Not", 30, False)]
-    heads = base + [(title(p), 18, False) for p in props]
+    return props, base + [(title(p), 18, False) for p in props]
+
+
+def machine_sheet(s: Session, wb):
+    """The machine sheet with the stored machines (a part of the first load's workbook)."""
+    props, heads = _machine_heads(s)
+    ws = _sheet(wb, SHEET[MACHINES], "İsteğe bağlı. Her satır bir makine; yalnız makine adı zorunlu.", heads)
+    rows = [[m["name"], m["line"], *(m[k] for k in ("station", "maker", "model", "serial")), m["note"],
+             *((m["plate"] or {}).get(p, "") for p in props)] for m in maintenance.list_machines(s, active_only=True)]
+    _fill_sheet(ws, len(heads), rows, 100)
+    ws.freeze_panes = f"B{HEADER_ROW + 1}"
+
+
+def _machine_template(s: Session, wb):
+    props, heads = _machine_heads(s)
+    n_base = len(heads) - len(props)
     ws = _sheet(wb, SHEET[MACHINES], "Her satır bir makine. Yalnız makine adı zorunlu. Nottan sonraki sütunlar makinenin "
                 "plakasındaki bilgilerdir. Boş hücre mevcut bilgiyi silmez.", heads)
     _fill_sheet(ws, len(heads), [], ROWS)
@@ -917,7 +937,7 @@ def _machine_template(s: Session, wb):
     if maintenance.line_names(s):
         _dropdown(ws, 2, where["Hat / bölüm"], ROWS)
     for p in listed:
-        _dropdown(ws, len(base) + 1 + props.index(p), where[p], ROWS)
+        _dropdown(ws, n_base + 1 + props.index(p), where[p], ROWS)
     ws.freeze_panes = f"B{HEADER_ROW + 1}"
 
 

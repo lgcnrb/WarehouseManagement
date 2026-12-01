@@ -97,7 +97,7 @@ class LabelsPage(Page):
         self.f_qty.setValue(1)
         self.f_qty.setSingleStep(1)
         self.f_qty.setSpecialValueText("— (miktarsız)")
-        self.f_qty.setToolTip("Kutudaki / paketteki miktar. Okutulunca işlem miktarına yazılır.")
+        self.f_qty.setToolTip("Etiketteki miktar. Okutulunca işlem miktarına yazılır.")
         self.f_copies = QSpinBox()
         self.f_copies.setRange(1, 500)
         self.f_copies.setToolTip("Her öğe için kaç etiket basılacak (ör. 3 kutu → 3)")

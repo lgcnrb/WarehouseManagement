@@ -128,7 +128,7 @@ def test_receive_form_is_simple(tmp_path):
     page.f_ref.setText("Pres 3")
     page.open_with(op="receive", product_id=pid, qty=3)
     visible = {k for k, (lb, w) in page.rows.items() if w.isVisibleTo(page)}
-    assert visible == {"product", "qty", "packs", "shelf", "expiry"}     # product + qty + packages + shelf + expiry
+    assert visible == {"product", "qty", "shelf", "expiry"}     # one record = one package
     assert page.f_ref.text() == ""                                       # machine name does not leak
     page.f_expiry.setDate(QDate.currentDate().addDays(90))
     page.submit()

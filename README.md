@@ -3,7 +3,7 @@
 [![Tests](https://github.com/lgcnrb/WarehouseManagement/actions/workflows/tests.yml/badge.svg)](https://github.com/lgcnrb/WarehouseManagement/actions/workflows/tests.yml)
 
 Stock management for a **maintenance / spare-parts store**: main warehouse + line-side store, shelf locations,
-lot-tracked packages, usage per machine, blind cycle counts, an equipment register, labels and reports. A Windows
+lot tracking, usage per machine, blind cycle counts, an equipment register, labels and reports. A Windows
 desktop app with a built-in web UI for phones and tablets. The user interface is available in **Turkish and English**
 (Settings → General → Language).
 
@@ -19,7 +19,7 @@ desktop app with a built-in web UI for phones and tablets. The user interface is
 - **Stock accuracy first:** stock is never stored, it is computed from an append-only movement ledger; wrong entries
   are undone with counter-entries. Database-level guards, an HMAC seal chain on the ledger and the audit log, and an
   hourly consistency check in the background.
-- **Lots = packages:** every received package gets a 14-digit lot code and a label; putaway, moves, usage and counts
+- **Lots:** every goods receipt record gets a 14-digit lot code and a label; putaway, moves, usage and counts
   run by scanning that label — **scan first**: the scanned lot's place opens the right step by itself. A product only
   goes onto its assigned shelves.
 - **The flow in plain words:** 1 · Goods arrived → 2 · Put on shelf → 3 · Send to line-side store → 4 · Machine

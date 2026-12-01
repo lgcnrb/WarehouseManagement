@@ -2,7 +2,7 @@
 # Depo Yönetimi (WarehouseManagement): https://github.com/lgcnrb — see LICENSE.
 # SPDX-License-Identifier: MIT
 """Product catalogue."""
-from PyQt6.QtWidgets import QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLineEdit, QMessageBox, QVBoxLayout
+from PyQt6.QtWidgets import QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLineEdit, QVBoxLayout
 
 from sqlalchemy import select
 
@@ -223,17 +223,6 @@ class ProductsPage(Page):
                                                                active_only=not self.show_inactive.isChecked()),
                                          stock.product_totals(s), path, include_price=self.ctx.can("cost"))
         self.ctx.save_file(write, "Ürün listesi kaydedildi")
-
-
-def report_import(parent, ctx, res: dict):
-    """Reports the import result; shows details if there are skipped / warned rows."""
-    msg = f"{res['products']} ürün işlendi ({res['created']} yeni), {res['received']} adet stok girişi yapıldı"
-    if res["skipped"]:
-        msg += f", {res['skipped']} üründe stok zaten vardı (eklenmedi)"
-    ctx.ok(msg)
-    if res["warnings"]:
-        QMessageBox.warning(parent, "Aktarım uyarıları", "\n".join(res["warnings"][:30]) +
-                            (f"\n… ve {len(res['warnings']) - 30} satır daha" if len(res["warnings"]) > 30 else ""))
 
 
 def deactivate_reason(parent) -> str:

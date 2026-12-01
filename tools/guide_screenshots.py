@@ -124,7 +124,7 @@ def main():
     shot("20_stok_kurallari", "rules")
     shot("21_makineler", "machines")
     shot("22_kullanicilar", "users")
-    shot("23_ayarlar", "settings")
+    shot("23_ayarlar", "settings", section="data")       # never About: it shows this computer's device code
     shot("24_ekipman", "equipment")
     w.close()
     e.dispose()

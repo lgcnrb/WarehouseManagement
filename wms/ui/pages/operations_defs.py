@@ -6,9 +6,9 @@
 #   source: from = warehouse location with stock, from_any = count location, area = equipment area with stock
 #   target: shelf = shelf, any = shelf/receiving, area = equipment area
 OPS = {
-    "receive": ("Mal geldi", "Gelen paketi giriş alanına al: parti kodu şimdi verilir, etiketi pakete yapıştırılır",
-                None, None, True, "Paketteki miktar"),
-    "putaway": ("Rafa koy", "Parti etiketini okut, rafı seç: paketin tamamı rafa gider",
+    "receive": ("Mal geldi", "Gelen ürünü giriş alanına al: parti kodu şimdi verilir, etiketi ürüne yapıştırılır",
+                None, None, True, "Miktar"),
+    "putaway": ("Rafa koy", "Parti etiketini okut, rafı seç: partinin tamamı rafa gider",
                 "entry", "shelf", False, "Partinin miktarı"),
     "transfer": ("Küçük depoya gönder", "Ürünü ana depodan küçük depoya gönder; gerekirse küçük depodan ana depoya geri al "
                  "veya aynı depoda rafını değiştir",
@@ -28,10 +28,10 @@ OPS = {
 
 # "When to use?" for the person doing the operation — in plain words to avoid confusion
 WHEN = {
-    "receive": "Tedarikçiden paket geldiğinde: ürünü ve paketteki adedi girin (her paket ayrı kayıt); kutuda son "
-               "kullanma tarihi varsa SKT'yi yazın. Kaydedince paketin PARTİ KODU verilir: etiketini basıp pakete "
+    "receive": "Tedarikçiden ürün geldiğinde: ürünü ve gelen toplam miktarı girin; kutuda son "
+               "kullanma tarihi varsa SKT'yi yazın. Kaydedince PARTİ KODU verilir: etiketini basıp ürüne "
                "yapıştırın.",
-    "putaway": "Paketi rafa koyarken: önce paketin PARTİ ETİKETİNİ okutun (ya da yandaki listeden partiyi seçin), "
+    "putaway": "Ürünü rafa koyarken: önce PARTİ ETİKETİNİ okutun (ya da yandaki listeden partiyi seçin), "
                "sonra rafı seçin / okutun. Miktar partinin tamamıdır, değiştirilemez. Parti kodu olmadan adresleme "
                "yapılmaz.",
     "transfer": "Akışın 3. adımı: ana depodaki ürünü küçük depoya gönderin (alana yalnızca küçük depodan verilir). "

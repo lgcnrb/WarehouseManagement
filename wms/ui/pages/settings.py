@@ -19,7 +19,7 @@ from ... import paths
 from ...about import COMPONENTS, LEGAL, LEGAL_MISSING, TAGLINE, copyright_line, legal_text
 from ...config import APP_NAME, APP_ORG, AUTHOR, AUTHOR_URL, DATA_DIR, ROLES, VERSION, WARNING_FACTOR
 from ...db import backup_database, get_setting, set_setting
-from ...services import auth, importer
+from ...services import auth
 from ..base import Page
 from ..login import ChangePasswordDialog
 from ..theme import ACCENTS, THEMES, T, apply_theme
@@ -314,7 +314,7 @@ class SettingsPage(Page):
         hr.addStretch(1)
         health.body.addLayout(hr)
         self.health_lbl = label("Veritabanı uygulama dışından değiştirilmedikçe defter ve anlık stok tablosu her zaman "
-                                "aynıdır; yanlış kayıt 16 veritabanı koruması tarafından engellenir.", muted=True, wrap=True)
+                                "aynıdır; yanlış kayıt 18 veritabanı koruması tarafından engellenir.", muted=True, wrap=True)
         health.body.addWidget(self.health_lbl)
         lay.addWidget(health)
 
@@ -344,13 +344,27 @@ class SettingsPage(Page):
             for c, b in enumerate(row, 1):
                 b.setEnabled(ctx.can("catalog"))
                 grid.addWidget(b, r, c)
-        imp = button("Excel'den ürün + stok aktar", "upload", tip="Yalnız hiç hareketi olmayan ürünlere başlangıç stoğu girilir")
-        imp.clicked.connect(self.import_xlsx)
-        imp.setEnabled(ctx.can("catalog"))
-        grid.addWidget(label("Ürünler ve başlangıç stoğu"), 2, 0)
-        grid.addWidget(imp, 2, 1)
-        grid.setColumnStretch(3, 1)
+        grid.setColumnStretch(4, 1)
         data.body.addLayout(grid)
+        first = Card("Toplu yükleme", "Raflar, ürünler, resimler ve stok tek Excel'den, kurulumdan sonra yalnız bir kez "
+                                      "yüklenir")
+        from .. import first_load
+        fr = QHBoxLayout()
+        self.load_btn = button("Excel'i yükle…", "upload", variant="primary", tip="Önce kontrol edilir; yönetici parolası gerekir")
+        self.load_btn.clicked.connect(lambda: first_load.run_load(self, self.ctx))
+        self.load_pics = QCheckBox("Resimlerle")
+        get = button("Yükleme Excel'ini indir", "download", tip="Boş uygulamada boş form; sonra kayıtlı bilgiler ve stokla dolu")
+        get.clicked.connect(lambda: first_load.save_workbook(self, self.ctx, self.load_pics.isChecked()))
+        of = button("Yükleme klasörünü aç", "archive", variant="ghost")
+        of.clicked.connect(lambda: first_load.open_folder(self.ctx))
+        for w in (get, self.load_pics, self.load_btn, of):
+            w.setEnabled(admin)
+            fr.addWidget(w)
+        fr.addStretch(1)
+        first.body.addLayout(fr)
+        self.load_lbl = label("", muted=True, wrap=True)
+        first.body.addWidget(self.load_lbl)
+        lay.addWidget(first)
         lay.addWidget(data)
 
         bk = Card("Yedekleme", "Her gün ilk açılışta (ve arka planda) otomatik yedek alınır, son 14 gün saklanır")
@@ -520,7 +534,10 @@ class SettingsPage(Page):
         col.addWidget(label(TAGLINE, muted=True))
         chips = QHBoxLayout()
         chips.setSpacing(6)
-        chips.addWidget(Badge(f"Sürüm {VERSION}", "primary"))
+        self.version_badge = Badge(f"Sürüm {VERSION}", "primary")
+        self.version_badge.installEventFilter(self)
+        self._badge_clicks: list[float] = []
+        chips.addWidget(self.version_badge)
         chips.addWidget(Badge("Windows paketi" if getattr(sys, "frozen", False) else "Geliştirme sürümü"))
         chips.addStretch(1)
         col.addLayout(chips)
@@ -756,6 +773,12 @@ class SettingsPage(Page):
             merr = get_setting(s, "backup_mirror_error", "")
             cfg = mailer.load_config(s)
             has_pass, sent = bool(get_setting(s, "mail_pass", "")), get_setting(s, "mail_last_sent", "")
+        from ...services import full_load
+        with self.ctx.scope() as s:
+            st = full_load.status(s)
+        self.load_btn.setEnabled(st["open"] and self.ctx.can("settings"))
+        self.load_lbl.setText(st["reason"])
+        self.load_lbl.setVisible(bool(st["reason"]))
         self.factor.setEnabled(self.ctx.can("settings"))
         from ..theme import T as _T
         if not mdir:
@@ -1064,19 +1087,6 @@ class SettingsPage(Page):
         self.ctx.ok("Eşik kaydedildi")
         self.ctx.data_changed.emit()
 
-    def import_xlsx(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Excel seç", "", "Excel (*.xlsx)")
-        if not path:
-            return
-        try:
-            with self.ctx.scope() as s:
-                res = importer.import_excel(s, path, actor=self.ctx.username)
-        except Exception as e:
-            return self.ctx.fail(f"Aktarım başarısız: {e}")
-        from .products import report_import
-        self.ctx.data_changed.emit()
-        report_import(self, self.ctx, res)
-
     def backup(self):
         d = QFileDialog.getExistingDirectory(self, "Yedek klasörü", str(Path.home()))
         if not d:
@@ -1119,9 +1129,22 @@ class SettingsPage(Page):
             from PyQt6.QtGui import QDesktopServices
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(res["p"]).parent)))
 
+    def eventFilter(self, obj, event):                # noqa: N802 (Qt name)
+        """Seven quick clicks on the version open the administrator's reset window (it is in no menu)."""
+        from PyQt6.QtCore import QEvent, QTimer
+        if obj is getattr(self, "version_badge", None) and self.ctx.can("settings") and event.type() in (
+                QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick):
+            import time
+            now = time.monotonic()
+            self._badge_clicks = [x for x in self._badge_clicks if now - x < 4] + [now]
+            if len(self._badge_clicks) >= 7:
+                self._badge_clicks = []
+                from ..first_load import run_reset
+                QTimer.singleShot(0, lambda: run_reset(self, self.ctx))
+        return super().eventFilter(obj, event)
+
     def restore(self):
-        from PyQt6.QtWidgets import QApplication, QMessageBox
-        from ...db import inspect_backup, restore_database
+        from ...db import inspect_backup
         path, _ = QFileDialog.getOpenFileName(self, "Geri yüklenecek yedek", str(DATA_DIR / paths.BACKUPS),
                                               "Veritabanı (*.db)")
         if not path:
@@ -1131,21 +1154,8 @@ class SettingsPage(Page):
         except ValueError as e:
             return self.ctx.fail(f"Yedek kullanılamaz: {e}")
         last = str(info["last"])[:16].replace("T", " ") or "—"
-        if QMessageBox.warning(
-                self, "Yedekten geri yükle",
-                f"{Path(path).name}\n\n{info['products']} ürün · {info['movements']} hareket · {info['users']} kullanıcı\n"
-                f"Son hareket: {last}\n\nBu yedekten sonraki tüm kayıtlar geri alınır. Mevcut durumun güvenlik "
-                "yedeği önce otomatik alınır.\nGeri yüklemeden sonra uygulama kapanır; yeniden açıp giriş yapın.\n\n"
-                "Devam edilsin mi?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
-            return
-        try:
-            with self.ctx.scope() as s:
-                auth.audit(s, self.ctx.username, "SETTING", f"yedekten geri yükleme: {Path(path).name}")
-            safety = restore_database(self.ctx.engine, path)
-        except Exception as e:
-            return self.ctx.fail(f"Geri yükleme başarısız: {e}")
-        QMessageBox.information(self, "Geri yüklendi",
-                                f"Veritabanı geri yüklendi.\nÖnceki durumun yedeği: {safety}\n\nUygulama şimdi kapanacak.")
-        QApplication.instance().quit()
+        from ..first_load import run_restore
+        run_restore(self, self.ctx, path,
+                    f"{Path(path).name}\n\n{info['products']} ürün · {info['movements']} hareket · {info['users']} "
+                    f"kullanıcı\nSon hareket: {last}\n\nBu yedekten sonraki tüm kayıtlar geri alınır. Mevcut durumun "
+                    "güvenlik yedeği önce otomatik alınır.\nGeri yüklemeden sonra uygulama kapanır; yeniden açıp giriş yapın.")

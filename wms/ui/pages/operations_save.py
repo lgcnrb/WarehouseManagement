@@ -10,7 +10,6 @@ from datetime import datetime
 
 from ..theme import T
 
-from ... import units
 from ...services import maintenance, reports, stock
 from ...units import fmt
 from ... import log as applog
@@ -67,7 +66,7 @@ class _OpsSave:
             self.f_product.setCurrentIndex(self.f_product.findData(pid))   # fill the location lists for the new product
             return "Ürün değişti; adres ve miktarı kontrol edip tekrar kaydet"
         if op == "putaway" and not batch:
-            return "Önce paketin parti etiketini okutun veya partiyi seçin (parti kodu olmadan adresleme yok)"
+            return "Önce parti etiketini okutun veya partiyi seçin (parti kodu olmadan adresleme yok)"
         if op == "receive" and self.f_shelf.isEnabled() and not self.f_shelf.currentText().strip():
             self.f_shelf.setFocus()                    # a new product: its shelf is defined here, not at putaway
             return "Bu ürünün rafı yok: Raf listesinden boş bir raf seçin"
@@ -150,18 +149,12 @@ class _OpsSave:
         return None
 
     def _execute_receive(self, s, pid, qty, kw) -> str:
-        """Into the receiving area, each package = a new lot code; a product without a shelf gets it defined here."""
+        """Into the receiving area, the package gets a new lot code; a product without a shelf gets it defined here."""
         wh = self.f_wh.currentData()
         shelf = self._define_shelf(s, pid, wh)
-        n = self.f_packs.value()
-        if n > 1:                                        # each package is its own lot; one operation (undone together)
-            stock.receive_packages(s, pid, qty, n, wh, **{**kw, "expiry": self._expiry()})
-            msg = (f"Stok eklendi · {wh}:GIRIS · {n} paket × {fmt(qty)} = {fmt(units.norm(qty * n))} · "
-                   f"{n} etiketi basıp paketlere yapıştırın, sonra Adresleme ile rafa koyun")
-        else:
-            m = stock.receive(s, pid, qty, wh, **{**kw, "batch": None, "expiry": self._expiry()})
-            msg = (f"Stok eklendi · {wh}:GIRIS · parti {m.batch} · etiketini basıp pakete yapıştırın, "
-                   "sonra Adresleme ile rafa koyun")
+        m = stock.receive(s, pid, qty, wh, **{**kw, "batch": None, "expiry": self._expiry()})
+        msg = (f"Stok eklendi · {wh}:GIRIS · parti {m.batch} · etiketini basıp ürüne yapıştırın, "
+               "sonra Adresleme ile rafa koyun")
         return msg + (f" · tanımlı raf: {shelf}" if shelf else "")
 
     def _define_shelf(self, s, pid, wh) -> str:
@@ -203,7 +196,6 @@ class _OpsSave:
         self._scan, self._pending_batch = None, None
         self.scan_info.setText("")
         self.f_qty.setValue(max(1, self.f_qty.minimum()))
-        self.f_packs.setValue(1)
         self.ctx.data_changed.emit()
         self.scan.setFocus()                 # repeated scanning: the next label without touching the mouse
 

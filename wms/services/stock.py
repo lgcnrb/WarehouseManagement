@@ -16,7 +16,7 @@ from sqlalchemy import Integer, cast, func, select
 from sqlalchemy.orm import Session
 
 from .. import log as applog, units
-from ..config import MOVEMENT_LABELS
+from ..config import LOAD_REF, MOVEMENT_LABELS
 from ..errors import DomainError
 
 _log = applog.get("stok")
@@ -921,20 +921,6 @@ def receiving_lots(s: Session) -> list[dict]:
     return [{"pid": p, "loc": loc.full_code, "batch": b or "", "qty": units.norm(qty)} for p, b, qty, loc in s.execute(q)]
 
 
-MAX_PACKAGES = 200
-
-
-@authz.needs("operate", StockError)
-def receive_packages(s, product_id, qty_each, packages: int, warehouse="ANA", **kw) -> list[Movement]:
-    """Multi-package goods receipt: each of `packages` packages holds `qty_each` and gets a SEPARATE lot code
-    (package = lot = label). It is all one operation (same op_id): undone together, labels printed together."""
-    packages = int(packages)
-    if not 1 <= packages <= MAX_PACKAGES:
-        raise StockError(f"Paket sayısı 1 ile {MAX_PACKAGES} arasında olmalı")
-    kw = _new_op({k: v for k, v in kw.items() if k != "batch"})
-    return [receive(s, product_id, qty_each, warehouse, batch=None, **kw) for _ in range(packages)]
-
-
 @authz.needs("operate", StockError)
 def relocate(s, product_id, qty, from_addr, to_addr, batch=None, *, warehouse_fifo=False, **kw):
     """Direct move (no waiting place): a location change in the same warehouse or a transfer between warehouses.
@@ -1061,7 +1047,7 @@ def _receiving_lot(s, product_id, from_loc: Location, to_loc: Location, qty, bat
         if len(lots) == 1 and match:
             batch = match[0]
         else:
-            raise StockError("Adresleme parti koduyla yapılır: önce paketin parti etiketini okutun veya partiyi seçin")
+            raise StockError("Adresleme parti koduyla yapılır: önce parti etiketini okutun veya partiyi seçin")
     batch = norm_batch(batch)
     if not batch:
         raise StockError("Partisiz stok adreslenemez: önce 'Parti kodu ver' ile kod verip etiketini basın")
@@ -1175,7 +1161,8 @@ def effective_lot_expiry(s: Session, product_id: int, batch: str) -> date | None
 
 def avg_receipt(s: Session, product_id: int) -> float:
     """Average goods-receipt quantity of the product (for the unusually-large-receipt warning)."""
-    v = s.scalar(select(func.avg(Movement.qty)).where(Movement.product_id == product_id, Movement.type == "RECEIVE"))
+    v = s.scalar(select(func.avg(Movement.qty)).where(Movement.product_id == product_id, Movement.type == "RECEIVE",
+                                                     Movement.ref != LOAD_REF))
     return units.norm(v or 0)
 
 
@@ -1428,6 +1415,8 @@ def reverse_movement(s: Session, movement_id: int, user: str = "", note: str = "
     m = s.get(Movement, movement_id)
     if m is None:
         raise StockError("Hareket bulunamadı")
+    if m.type == "RECEIVE" and m.ref == LOAD_REF:
+        raise StockError("İlk yükleme kaydı geri alınamaz; miktarı sayımla düzeltin")
     marker = f"STORNO-{m.id}"
     if s.scalar(select(Movement.id).where(Movement.type == "REVERSE", Movement.ref == marker).limit(1)):
         raise StockError(f"#{m.id} no'lu hareket zaten geri alındı")

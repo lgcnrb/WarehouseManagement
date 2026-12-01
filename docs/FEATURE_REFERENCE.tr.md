@@ -109,7 +109,7 @@ olacağını düz cümleyle söyler; kırmızıysa eksik / yanlış bilgi vardı
 
 | Grup → işlem | Ne yapar | Kim |
 |---|---|---|
-| 1 · Giriş → **Stok ekle** | Gelen paketi giriş alanına alır; her paket ayrı parti kodu ve etiket alır. | Y M O |
+| 1 · Giriş → **Stok ekle** | Gelen ürünü giriş alanına alır; her kayıt bir parti kodu ve etiket alır. | Y M O |
 | 2 · Ana depo → **Adresleme** | Giriş alanındaki paketi (parti etiketini okutarak) ürünün tanımlı rafına koyar. | Y M O |
 | 3 · Küçük depo → **Taşı / transfer** | Ana depodan küçük depoya gönderir; gerekirse küçük depodan ana depoya geri alır ya da aynı depoda rafı değiştirir; tek adımda. | Y M O |
 | 4 · Alan → **Alana ver** | Parçayı **küçük depodan** makineye / hatta verir; henüz tüketilmez, *ekipman alanında* görünür. Ana depodaki parça önce Taşı ile küçük depoya gönderilir. | Y M O |
@@ -135,7 +135,7 @@ olacağını düz cümleyle söyler; kırmızıysa eksik / yanlış bilgi vardı
 | **Okutma kutusu** (en üstte) | Tedarikçi barkodu, ürün etiketi, parti etiketi veya raf etiketi okutun; form kendiliğinden dolar. |
 | **Ürün** | Stok kodu, üretici kodu veya ad yazarak arayın. |
 | **Yeni ürün** (Stok ekle) | Sistemde olmayan ürünü hemen tanımlar; kaydedince seçili gelir. (Y M) |
-| **Paketteki miktar · Paket sayısı** | Aynı üründen birden çok paket: her paket ayrı parti ve etiket alır, hepsi tek işlem sayılır. |
+| **Miktar** | Gelen toplam miktar. Bir kayıt tek parti kodu ve etiket alır. |
 | **Raf (tanımlı adres)** | Rafı olan üründe gösterilir (değişmez). **Rafı yoksa** boş bir raf önerilir; başkası seçilebilir ya da yeni raf yazılabilir. Raf seçilmeden yeni ürün kabul edilmez. |
 | **Son kullanma (SKT)** | Kutuda varsa girin; partiye yazılır, *Son kullanma* raporunda görünür. |
 | **Parti (Adresleme)** | Paketin parti etiketini okutun ya da sağdaki listeden seçin. Miktar partinin tamamıdır. |
@@ -388,12 +388,14 @@ Ayarları yalnız **Yönetici** değiştirir (Genel'deki kişisel ayarlar herkes
 
 | Öğe | Ne yapar |
 |---|---|
-| **Excel'den ürün + stok aktar** | Toplu ürün ve başlangıç stoğu. |
+| **Toplu yükleme → Yükleme Excel'ini indir** | Raflar, ürünler, stok ve makineler tek dosyada; *Resimlerle* seçilirse resimler de. Her zaman indirilebilir. (Y) |
+| **Toplu yükleme → Excel'i yükle…** | Dosyayı kontrol eder, parola ister ve **yalnız bir kez** yükler. Tek hata varsa hiçbir şey yüklenmez. Stok hareketi varsa kapalıdır. (Y) |
+| **Yükleme klasörünü aç** | Excel ve *Resimler* klasörünün yeri; tam yedeklerin ikinci kopyası da buradadır. |
 | **Excel'den ürün aktar** | Yalnız ürün bilgileri, kategoriler ve teknik özellikler. Stok değişmez. Dosya önce kontrol edilir; hatalı satırlar satır numarasıyla gösterilir. |
 | **Excel'den makine aktar** | Makine adı, hat, istasyon ve plaka bilgileri. Önce kontrol edilir. |
 | **Boş şablon oluştur** | Ürün veya makine için, uygulamadaki güncel listelerle boş Excel dosyası. |
 | **Şimdi yedek al…** | Veritabanının anlık yedeği. |
-| **Yedekten geri yükle…** | Yedeği doğrulayıp yerine koyar (önce güvenlik yedeği alınır). |
+| **Yedekten geri yükle…** | Yedeği doğrulayıp yerine koyar (önce güvenlik yedeği alınır). Yönetici parolası gerekir. |
 | **Veri klasörünü aç** | `%USERPROFILE%\.wms` klasörünü açar. |
 | **Yedek kopyası → Klasör seç… / Şimdi kopyala** | Günlük yedeğin ağ klasörüne / USB'ye ikinci kopyası (mutlaka ayarlayın). |
 

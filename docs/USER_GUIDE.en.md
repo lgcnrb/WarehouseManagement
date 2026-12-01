@@ -145,8 +145,8 @@ If you only have a few minutes, read this section. The four steps at the top of 
 
 | Step | When | Where | Result |
 |---|---|---|---|
-| **1 · Goods arrived** | A package arrives from the supplier | Operations → 1 · Goods arrived | Each package gets a **lot code**; you print its label and stick it on. The package waits in the receiving area. |
-| **2 · Put on shelf** | Placing the package on a shelf | Operations → 2 · Put on shelf | Scan the label, choose the shelf; the whole package goes onto the shelf. |
+| **1 · Goods arrived** | Product arrives from the supplier | Operations → 1 · Goods arrived | Each receipt record gets a **lot code**; you print its label and stick it on. The product waits in the receiving area. |
+| **2 · Put on shelf** | Placing the package on a shelf | Operations → 2 · Put on shelf | Scan the label, choose the shelf; the whole lot goes onto the shelf. |
 | **3 · Send to line-side store** | Preparing parts that the line / machines will need | Operations → 3 · Send to line-side store | The part moves from the main warehouse to the line-side store. It can be brought back if needed. |
 | **4 · Machine** | A part is handed to a machine | Operations → 4 · Machine or Field terminal | *Give to area* (only from the line-side store) → when used, *Used* (machine is chosen) → leftovers via *Bring back unused*. |
 
@@ -154,7 +154,7 @@ Counting is separate: when a manager opens a shelf for counting, enter what you 
 
 **Five golden rules**
 
-1. **A label on every package.** Stick the label printed at goods receipt on the package right away; every later
+1. **A label on every lot.** Stick the label printed at goods receipt on the product right away; every later
    operation is done by scanning it.
 2. **Put away first, then use.** A part waiting in the receiving area (not yet shelved) cannot be issued.
 3. **Every product has its own shelf.** A product only goes on its assigned shelf; the app does not allow another.
@@ -325,8 +325,8 @@ Menus and buttons you have no permission for are hidden or greyed out. The admin
 | **Line-side store (KUCUK)** | Line / workshop store. Frequently used parts are also kept here and replenished from the main warehouse. |
 | **Receiving area (GIRIS)** | Where incoming goods wait before being shelved (`ANA:GIRIS`). Stock here is not yet put away and cannot be used. |
 | **Equipment area (ALAN)** | Parts handed to a machine / line but not yet counted as "used". A part here is either consumed or returned to the store. |
-| **Lot code** | The unique code the system gives every package at goods receipt: 14 digits without dashes, date-time + that day's package number (e.g. `26111012320001` = 10 Nov 2026 12:32, 1st package of the day). The barcode on the label carries it; **operations are driven by the lot code**. Issues default to **oldest lot first**. |
-| **Sub-lot** | When only part of a package goes elsewhere, that part gets a new code with two digits appended (e.g. `…000101`, `…000102`) and a new label is printed. |
+| **Lot code** | The unique code the system gives every goods receipt record: 14 digits without dashes, date-time + that day's sequence number (e.g. `26111012320001` = 10 Nov 2026 12:32, 1st record of the day). The barcode on the label carries it; **operations are driven by the lot code**. Issues default to **oldest lot first**. |
+| **Sub-lot** | When only part of a lot goes elsewhere, that part gets a new code with two digits appended (e.g. `…000101`, `…000102`) and a new label is printed. |
 | **Assigned shelf** | Each product can only be placed on its assigned shelf. A new product gets its shelf at Goods arrived; after that the product cannot go to another shelf. The same lot cannot be in two locations. |
 | **Movement ledger** | Every operation is written as a permanent record. A wrong operation is not deleted, it is **reversed** (counter-entry). Stock is always calculated from this ledger. |
 | **Min / max (target)** | Stock rule. When the available quantity drops to *min* the product becomes **critical**; below *min × multiplier* it raises a **warning**. *Max* is the target for the suggested order quantity. |
@@ -345,7 +345,7 @@ once from start to finish; every other job works the same way.
 > **Golden rule:** scan the label first at every step. The app knows where the package is; it opens the right step
 > and fills in the form. You only check the quantity and press **Save**.
 
-**Example:** the maintenance team needs **6205 bearings**; **3 packages** of 20 arrived from the supplier.
+**Example:** the maintenance team needs **6205 bearings**; **60 pieces** arrived from the supplier.
 
 ### 1 · Goods arrived — receive the package
 
@@ -353,16 +353,16 @@ once from start to finish; every other job works the same way.
 
 1. Open **Operations → 1 · Goods arrived**.
 2. Pick the product or scan the barcode on the box. If the product is not in the list, define it with **New product**.
-3. Enter **quantity in package** `20` and **packages** `3`. If the box has an expiry date, enter it.
-4. Press **Save**; 3 lot labels go to the printer.
-5. Stick the labels on the packages.
+3. Enter the total received as **quantity**: `60`. If the box has an expiry date, enter it.
+4. Press **Save**; the lot label goes to the printer.
+5. Stick the label on the product.
 
-- **On screen:** 3 lot codes are created (e.g. `…0001`, `…0002`, `…0003`); the *Operations* badge shows **3**.
+- **On screen:** 1 lot code is created (e.g. `…0001`); the *Operations* badge shows **1**.
 - **In stock:** 60 pcs show in **receiving** (`ANA:GIRIS`). They are not on a shelf yet and cannot be used.
 
 ![Goods arrived](guide/en/04_goods_receipt.png)
 
-> **Caution:** enter the number of packages correctly; every package gets its own lot code. If you saved a mistake,
+> **Caution:** count and enter the total quantity received. If you saved a mistake,
 > correct it with **Undo** on the *Movements* screen ([section 15](#15-undoing-a-wrong-operation)).
 
 ### 2 · Put on shelf — place the package on its shelf
@@ -371,7 +371,7 @@ once from start to finish; every other job works the same way.
 
 1. Take the package to the shelf and **scan its label**; *2 · Put on shelf* opens by itself.
 2. The product, quantity (`20`) and the product's **assigned shelf** (e.g. `ANA:B2-3`) fill in; check them.
-3. Press **Save**. Do the same for the other two packages.
+3. Press **Save**.
 
 - **In stock:** the package moves from receiving to the shelf; it is now **usable stock**.
 
@@ -501,27 +501,25 @@ The screenshot above shows the dashboard. Start your day here.
 
 ![Goods receipt](guide/en/04_goods_receipt.png)
 
-**Operations → 1 · Goods arrived.** Used when product arrives from a supplier. **Every package is its own
-lot:** on saving, the package gets its lot code and its label is printed.
+**Operations → 1 · Goods arrived.** Used when product arrives from a supplier. **Every record is one
+lot:** on saving, it gets its lot code and its label is printed.
 
 1. **Choose the product:** type the stock code, manufacturer code or name, or scan the supplier barcode.
-2. Enter the **quantity in the package**.
-3. **Number of packages:** if several packages of the same product arrived, enter how many (e.g. 5 packages × 20).
-   Each package gets its own lot code and label; together they are one operation and can be undone together.
-4. **Shelf (assigned location):** if the product has a shelf it is shown here (fixed). **If it has none**, the app
+2. **Quantity:** enter the total quantity received. One record gets one lot code and one label.
+3. **Shelf (assigned location):** if the product has a shelf it is shown here (fixed). **If it has none**, the app
    suggests a free shelf (next to products of the same category); you can pick another one or type a new shelf
    (e.g. `ANA:E1-1`). **A product without a shelf is not received until a shelf is chosen.** Goods arrived does not
    shelve the package, it only defines the shelf; Putaway then places the package there (no other shelf allowed).
-5. **Expiry date:** if the box has one, enter it; otherwise leave it empty. The date is stored on the lot and shown in
+4. **Expiry date:** if the box has one, enter it; otherwise leave it empty. The date is stored on the lot and shown in
    the expiry report.
-6. **Save.** The packages enter the main warehouse **receiving area**. Print the labels from the **Label** panel on
-   the right and stick them on the packages. With *Print automatically when a new lot is created* ticked, printing
+5. **Save.** The product enters the main warehouse **receiving area**. Print the label from the **Label** panel on
+   the right and stick it on the product. With *Print automatically when a new lot is created* ticked, printing
    starts by itself.
 
 > - If the product is not in the system, define it right away with **New product** (engineer / administrator).
 > - If the same product was received with the same quantity in the last 30 minutes, the app warns (so one delivery
 >   is not entered twice). If it really is a second delivery, press the button again.
-> - If a package contains different products, receive each product separately; each gets its own label.
+> - If different products arrive together, receive each product separately; each gets its own label.
 
 ---
 
@@ -543,9 +541,9 @@ lot code**, and packages are not split: the quantity is always the whole lot.
 3. **Save.** The whole package leaves receiving and goes onto the shelf under the same lot code.
 
 > - **Rows without a lot** (red *"no lot — assign a code first"*) are stock received the old way and cannot be put
->   away as they are. Click the row and press **Assign lot code** (it asks the quantity in the package), print the
+>   away as they are. Click the row and press **Assign lot code** (it asks the quantity), print the
 >   label, stick it on, then choose the shelf. With several such items, **Assign codes to all without a lot** does
->   them all at once (each item counts as one package).
+>   them all at once (each item counts as one lot).
 > - If you try a shelf other than the product's defined one, the app stops you and names the defined shelf.
 >   An engineer can change it under *Products → product card → Defined addresses*.
 > - A lot already on a shelf cannot be put away again; to change its place use
@@ -785,7 +783,7 @@ it opens from ☰); only the pages the user is allowed to see are shown. **Setti
 | Menu | On the web |
 |---|---|
 | **General** | Dashboard (cards, in / out chart, critical products, transfer suggestion, recent movements); Stock status (search, warehouse filter, export to Excel). |
-| **Warehouse operations** | Operations: *1 · Goods arrived* (packages, expiry, shelf for a new product, labels PDF), *2 · Put on shelf* (waiting packages, lot code for unlotted stock), *3 · Send to line-side store*, *4 · Machine → Give to area, Used, Bring back unused*. The *Address transfer* tab. Labels (lots / products / locations, template, copies → PDF, recent prints). Reservations (new, used, cancel). Counting (count, open counts, approval, history). Field terminal. |
+| **Warehouse operations** | Operations: *1 · Goods arrived* (quantity, expiry, shelf for a new product, labels PDF), *2 · Put on shelf* (waiting packages, lot code for unlotted stock), *3 · Send to line-side store*, *4 · Machine → Give to area, Used, Bring back unused*. The *Address transfer* tab. Labels (lots / products / locations, template, copies → PDF, recent prints). Reservations (new, used, cancel). Counting (count, open counts, approval, history). Field terminal. |
 | **Records** | Movements (**Undo** with a reason, Excel). Reports (11 reports, download Excel). Equipment (list, details, photos). Audit log. |
 | **Definitions** | Products (new / edit: category fields, assigned locations, min / target, barcodes, equivalents, shelf life, **photo upload**, deactivate; Categories; import from / export to Excel). Stock rules (edit, suggestion from usage). Locations (add, bulk create). Machines (new / edit, fitting parts). Lists. |
 | **System** | Users (new, edit, web access, reset password, unlock, delete, recent activity, role permissions, audit log). Settings (appearance, thresholds, backup, **Web server**). |
@@ -849,7 +847,7 @@ Duplicate entry, Not carried out (cancelled), Other.* Reasons are collected in *
 
 | Undone operation | What happens |
 |---|---|
-| Goods arrived | The receipt is cancelled; the package leaves the receiving area. Several packages are undone together. |
+| Goods arrived | The receipt is cancelled; the product leaves the receiving area. |
 | Put on shelf | The package goes back from the shelf to the receiving area. |
 | Send to line-side store / Address transfer | The part returns to the source location. |
 | Give to area | The part returns from the area to where it came from. |
@@ -1119,7 +1117,7 @@ is where** at a glance. Information only; it **does not affect stock or movement
 |---|---|
 | **General** | My account (password), appearance: theme (light, dark, Office, VS), accent colour and **language** (Türkçe / English, applied after restart) |
 | **Stock and audit** | **Currency** (costs: ₺ / $ / €; only for users with the cost permission; amounts are not converted — enter prices in the chosen currency); warning threshold multiplier; expiry warning (days); **session timeout** (signs out automatically when the computer is not used, default 30 min); **check stock consistency**, **audit for possible errors** |
-| **Data and backup** | Import of **products** (stock does not change), **machines** or products + opening stock from Excel; **empty templates** for products and machines; **daily automatic backup** (last 14 days), manual backup / restore; **backup copy** (network folder or USB — recommended) |
+| **Data and backup** | Import of **products** (stock does not change) and **machines** from Excel; **bulk load** (shelves, products, pictures and stock from one Excel file, only once); **empty templates** for products and machines; **daily automatic backup** (last 14 days), manual backup / restore; **backup copy** (network folder or USB — recommended) |
 | **Notifications and background** | Running in the background when the window is closed, start with Windows; daily email summary and weekly Excel report |
 | **Web server** | Phone / tablet access: start / stop, port, address and QR, certificate (*Trust this computer*), open sessions, access log ([section 14](#14-field-terminal)) |
 | **Support** | Copy system info, create support pack, open operation log |
@@ -1149,8 +1147,44 @@ If you have just installed the app, follow this order; each step is a prerequisi
 | 5 | Enter machines and lines | Machines |
 | 6 | Enter min / max rules (once there is usage history, use *Suggest from usage*) | Stock rules |
 | 7 | Add users; give each person their own role | Users |
-| 8 | Bring existing stock into the system: receive each package with *Goods arrived* and put it away | Operations → Goods receipt |
+| 8 | Count the existing stock and bring it in with the **bulk load** (the shelves, products, machines and min / target values of steps 3 to 6 can be in the same Excel file). Make no stock operation before it | Settings → Data and backup → Bulk load |
 | 9 | Optionally set up the email summary and the update folder | Settings → Notifications, About |
+
+### Bulk load (once, after installation)
+
+**Settings → Data and backup → Bulk load.** Shelves, products, pictures, opening stock, min / target quantities and
+machines come from one Excel file. Only an administrator can do it, **only once**, and only while there is no stock
+movement.
+
+1. Press **Download the load workbook**. Products already stored are in it. The workbook's sheet and column names are
+   Turkish; do not change them.
+2. Fill it in:
+
+| Sheet | Contents |
+|---|---|
+| **Veri Girişi** | One product per row: its data and, for the main and the line-side store, the shelf, quantity, minimum and target. A shelf you write is created. |
+| **Ek stok** | Only if a product is on several shelves or has an **expiry date** (SKT). Enter its stock code, product code or full name. |
+| **Adresler** | Optional: shelves that have no product yet. |
+| **Makineler, Kategoriler** | Optional: machines and categories. |
+
+3. Put pictures in the picture columns of the row, or in the **Resimler** folder beside the workbook.
+4. Choose the file with **Load the Excel file…**. It is only checked at first; problems are shown with sheet and row.
+   **With even one error nothing is loaded.** Save the list to Excel and correct the file by it.
+5. Press **Load…** and enter your password. The app rehearses on a copy, takes a full backup in two places, loads, and
+   compares every quantity in the file with the stock and the ledger. Any difference takes everything back.
+6. Then print the labels in one go: **Labels → Lots in stock** and **Location labels**.
+
+> - **An empty quantity is not 0:** it means "not known"; no stock is entered and the product is listed. Enter `0` if
+>   there is none.
+> - A product with a quantity but no shelf goes to the **receiving area** (with a warning); put it on a shelf later.
+> - **Lot codes:** different products get different codes. The same product on another shelf gets a sub-lot of the same
+>   code (`…01`); with another expiry date it gets its own code. The same product, shelf and expiry date cannot be
+>   entered twice; enter the total on one row.
+> - Do not write the same shelf in two ways (`A-1-2` and `A1-2`); it is an error.
+> - **Enter expiry dates before the load:** they cannot be added to a loaded lot later.
+> - After the load, Excel never changes stock; only operations and counts do. You can download the same workbook with
+>   the current data at any time (*With pictures* adds the pictures). Prices, users, equipment records, machine
+>   pictures and past movements are not in it; use a backup for a full copy.
 
 ---
 
@@ -1226,9 +1260,9 @@ If a problem persists, send the file created by **Settings → Support → Creat
 | **Counter-entry** | A record that cancels a wrong operation's effect without deleting it. |
 | **Critical stock** | The available quantity has dropped to the min level. |
 | **Assigned shelf** | The shelf (or shelves) a product may be placed on. |
-| **Lot code** | The unique 14-digit code given to each package at goods receipt. |
+| **Lot code** | The unique 14-digit code given to each goods receipt record. |
 | **Put on shelf (putaway)** | Placing a package from the receiving area onto a shelf. |
-| **Sub-lot** | The split-off part of a package; two digits are appended to the code (`…01`, `…02`). |
+| **Sub-lot** | The split-off part of a lot; two digits are appended to the code (`…01`, `…02`). |
 
 ---
 

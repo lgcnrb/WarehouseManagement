@@ -12,8 +12,8 @@ from wms.config import PERMISSIONS, ROLES, can
 from wms.db import init_db, make_engine, session_scope
 from wms.errors import DomainError
 from wms.models import Movement
-from wms.services import (auth, catalog, counting, equipment, excel_setup, maintenance, minmax, picklists,  # noqa: F401
-                          reservations, stock)
+from wms.services import (auth, catalog, counting, equipment, excel_setup, full_load, maintenance, minmax, picklists,  # noqa: F401
+                          reservations, reset, stock)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -23,7 +23,7 @@ def test_matrix_every_guarded_function_every_role():
     assert len(authz.REGISTRY) >= 40
     mods = {"stock": stock, "counting": counting, "auth": auth, "catalog": catalog, "maintenance": maintenance,
             "reservations": reservations, "minmax": minmax, "picklists": picklists, "equipment": equipment,
-            "excel_setup": excel_setup}
+            "excel_setup": excel_setup, "full_load": full_load, "reset": reset}
     checked = 0
     for name, perm in authz.REGISTRY.items():
         assert perm in PERMISSIONS, name

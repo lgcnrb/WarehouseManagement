@@ -26,7 +26,7 @@ const META = {
  ],
  "commands": [
   {
-   "desc": "Gelen paketi giriş alanına al, parti etiketini bas",
+   "desc": "Gelen ürünü giriş alanına al, parti etiketini bas",
    "href": "#/operations/receive",
    "icon": "download",
    "keywords": "mal geldi kabul giris irsaliye etiket yeni urun teslim stok ekle",
@@ -36,7 +36,7 @@ const META = {
    "title": "Mal geldi"
   },
   {
-   "desc": "Giriş alanındaki paketi rafına yerleştir",
+   "desc": "Giriş alanındaki ürünü rafına yerleştir",
    "href": "#/operations/putaway",
    "icon": "pin",
    "keywords": "rafa koy adresleme yerlestirme raf giris alani",
@@ -482,19 +482,19 @@ const META = {
    "help": [
     [
      "Akış: dört adım",
-     "Üstteki adımlar parçanın yolunu soldan sağa izler: 1 · Giriş (Stok ekle) → 2 · Adresleme (pakete ana depoda rafına koyma — depoya yalnızca böyle girilir) → 3 · Depolar arası transfer (ana → küçük depo; sağdaki Ana depo / Küçük depo sekmelerinden raftaki stok seçilir) → 4 · Alan (Alana ver, Tüket, Alandan iade). Alana yalnızca küçük depodan verilir."
+     "Üstteki adımlar parçanın yolunu soldan sağa izler: 1 · Giriş (Stok ekle) → 2 · Adresleme (ürünü ana depoda rafına koyma — depoya yalnızca böyle girilir) → 3 · Depolar arası transfer (ana → küçük depo; sağdaki Ana depo / Küçük depo sekmelerinden raftaki stok seçilir) → 4 · Alan (Alana ver, Tüket, Alandan iade). Alana yalnızca küçük depodan verilir."
     ],
     [
      "Stok ekle",
-     "Gelen paketi giriş alanına alır; her paket ayrı parti kodu ve etiket alır (paket sayısı girilebilir). Tanınmayan barkod okutulursa seçili ürüne bağlayabilir veya yeni ürün tanımlayabilirsiniz."
+     "Gelen ürünü giriş alanına alır; her kayıt bir parti kodu ve etiket alır. Tanınmayan barkod okutulursa seçili ürüne bağlayabilir veya yeni ürün tanımlayabilirsiniz."
     ],
     [
      "Raf",
-     "Ürünün rafı yoksa Stok ekle boş bir raf önerir; başka raf seçebilir veya yeni raf yazabilirsiniz (zorunlu). Stok ekle rafa koymaz, yalnız rafı tanımlar; Adreslemede paket yalnız bu rafa konur."
+     "Ürünün rafı yoksa Stok ekle boş bir raf önerir; başka raf seçebilir veya yeni raf yazabilirsiniz (zorunlu). Stok ekle rafa koymaz, yalnız rafı tanımlar; Adreslemede ürün yalnız bu rafa konur."
     ],
     [
      "Adresleme",
-     "Önce paketin parti etiketini okutun (veya yandaki listeden seçin), sonra rafı seçin. Miktar partinin tamamıdır. Partisiz eski stoğa önce 'Parti kodu ver' ile kod verilir."
+     "Önce parti etiketini okutun (veya yandaki listeden seçin), sonra rafı seçin. Miktar partinin tamamıdır. Partisiz eski stoğa önce 'Parti kodu ver' ile kod verilir."
     ],
     [
      "Kullanım: üç adım",
@@ -810,13 +810,13 @@ const META = {
   "Excel indirildi",
   "Fotoğraf",
   "GECİKTİ",
-  "Gelen paketi giriş alanına al, parti etiketini bas",
+  "Gelen ürünü giriş alanına al, parti etiketini bas",
   "Geri al",
   "Geri alma",
   "Geri alma nedenleri",
   "Giriş",
   "Giriş alanı",
-  "Giriş alanındaki paketi rafına yerleştir",
+  "Giriş alanındaki ürünü rafına yerleştir",
   "Giriş reddedildi (izin yok)",
   "Giriş yaptı",
   "Gösterge paneli",
@@ -924,6 +924,7 @@ const META = {
   "Son kullanma",
   "Stok durumu",
   "Stok ekle, adresleme, çıkış, transfer, alan işlemleri, kör sayım, etiket basma; yalnız kendi bugünkü işlemlerini iptal eder. Büyük sayım farkları mühendis onayına gider.",
+  "Sıfırlama yaptı",
   "Taşı / transfer",
   "Teknik bilgileriyle ürün tanımla",
   "Transfer ana → küçük",
@@ -970,6 +971,7 @@ const META = {
   "ürün kritik seviyede — satın alma gerekli",
   "ürün küçük depoya transfer bekliyor",
   "İade teslim (eski)",
+  "İlk yükleme yaptı",
   "İptal",
   "İstek reddedildi",
   "İzleyici",

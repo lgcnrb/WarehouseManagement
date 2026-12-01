@@ -138,15 +138,15 @@ CHARTS = {
     }, [("a", "b"), ("b", "c"), ("c", "d"), ("d", "e"), ("e", "f"), ("f", "g"), ("g", "h"), ("h", "i")]),
 
     "02_receive": ("Mal geldi ve rafa koy", {
-        "a": N(1, 0, "Paket geldi", "start"),
+        "a": N(1, 0, "Ürün geldi", "start"),
         "b": N(1, 1, "Ürün sistemde var mı?", "dec"),
         "c": N(0, 1, "Yeni ürün", s="Mal geldi → Yeni ürün (mühendis)"),
         "d": N(1, 2, "Ürünün rafı var mı?", "dec"),
         "e": N(2, 2, "Raf seç", s="boş raf önerilir, değiştirilebilir"),
-        "f": N(1, 3, "Miktar, paket sayısı, SKT", s="İşlemi kaydet"),
-        "g": N(1, 4, "Etiketi bas, pakete yapıştır", s="her paket = 1 parti kodu"),
+        "f": N(1, 3, "Miktar, SKT", s="İşlemi kaydet"),
+        "g": N(1, 4, "Etiketi bas, ürüne yapıştır", s="her kayıt = 1 parti kodu"),
         "h": N(1, 5, "Rafa koy", s="parti etiketini okut"),
-        "i": N(2, 5, "Paket tanımlı rafta", "end", s="başka raf seçilemez"),
+        "i": N(2, 5, "Parti tanımlı rafta", "end", s="başka raf seçilemez"),
     }, [("a", "b"), ("b", "c", "Hayır", "no"), ("c", "d"), ("b", "d", "Evet", "yes"), ("d", "e", "Hayır", "no"),
         ("e", "f"), ("d", "f", "Evet", "yes"), ("f", "g"), ("g", "h"), ("h", "i")]),
 
@@ -197,7 +197,7 @@ CHARTS = {
         "a": N(0, 0, "Ana depoda kritik", "warn", s="min seviye veya altı"),
         "b": N(0, 1, "Eksik listesi", s="Raporlar → Eksik / sipariş"),
         "c": N(1, 1, "Sipariş ver", s="önerilen miktar, Excel"),
-        "d": N(1, 2, "Paket geldi", s="İşlemler → 1 Mal geldi"),
+        "d": N(1, 2, "Ürün geldi", s="İşlemler → 1 Mal geldi"),
         "e": N(2, 2, "Stok yeterli", "end", s="uyarı kendiliğinden kalkar"),
     }, [("a", "b"), ("b", "c"), ("c", "d"), ("d", "e")]),
 }

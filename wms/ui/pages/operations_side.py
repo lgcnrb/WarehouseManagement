@@ -81,7 +81,7 @@ class _OpsSide:
             self._filter_side()
             return
         self.wcard.sub.setText("Satıra tıklayın: ürün ve adres seçilir" if kind == "ALAN" else
-                               "Her satır bir paket (parti). Satıra tıklayın: parti seçilir, sonra rafı seçin. "
+                               "Her satır bir parti. Satıra tıklayın: parti seçilir, sonra rafı seçin. "
                                "Partisiz satıra önce parti kodu verilir.")
         rows, keys = [], []
         for w in sorted((w for w in self._waiting if w["kind"] == kind),
@@ -130,7 +130,7 @@ class _OpsSide:
         if self.op == "putaway":
             self._fill_batches()
             if batch == "":
-                self.ctx.warn("Bu stok partisiz: önce 'Parti kodu ver' ile paketin kodunu verip etiketini basın",
+                self.ctx.warn("Bu stok partisiz: önce 'Parti kodu ver' ile kodu verip etiketini basın",
                               "Parti kodu yok")
                 return self.b_lot.setFocus()
         self.f_to.setFocus()
@@ -193,10 +193,10 @@ class _OpsSide:
         unit = self._unit()
         whole = units.is_count_unit(unit)
         if whole:
-            qty, ok = QInputDialog.getInt(self, "Parti kodu ver", f"Bu paketteki miktar ({unit}) — partisiz toplam "
+            qty, ok = QInputDialog.getInt(self, "Parti kodu ver", f"Bu partinin miktarı ({unit}) — partisiz toplam "
                                           f"{fmt(loose)}:", int(loose), 1, int(loose))
         else:
-            qty, ok = QInputDialog.getDouble(self, "Parti kodu ver", f"Bu paketteki miktar ({unit}) — partisiz toplam "
+            qty, ok = QInputDialog.getDouble(self, "Parti kodu ver", f"Bu partinin miktarı ({unit}) — partisiz toplam "
                                              f"{fmt(loose)}:", loose, 0.001, loose, 3)
         if not ok:
             return
@@ -208,7 +208,7 @@ class _OpsSide:
                 lots = stock.new_lots_of_op(s, op_id)
         except stock.StockError as e:
             return self._error(str(e))
-        self.ctx.ok(f"Parti kodu verildi: {code} · etiketini basıp pakete yapıştırın, sonra rafı seçin")
+        self.ctx.ok(f"Parti kodu verildi: {code} · etiketini basıp ürüne yapıştırın, sonra rafı seçin")
         self._pending_batch = (pid, code)
         self.ctx.data_changed.emit()
         self._reload_keep()
@@ -241,7 +241,7 @@ class _OpsSide:
                 return self.ctx.fail(str(e), "Geri alınamadı")
             self.ctx.ok("Toplu parti kodu geri alındı")
             self.ctx.data_changed.emit()
-        self.ctx.ok(f"{len(loose)} kaleme parti kodu verildi · etiketlerini basıp paketlere yapıştırın",
+        self.ctx.ok(f"{len(loose)} kaleme parti kodu verildi · etiketlerini basıp ürünlere yapıştırın",
                     "Parti kodları verildi", action=("Geri al", undo))
         self.ctx.data_changed.emit()
         self.label_panel.set_lots(lots, auto=True)

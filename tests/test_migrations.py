@@ -41,7 +41,7 @@ def source_db(tmp_path_factory):
         b = catalog.save_product(s, None, {"brand": "X", "code": "B", "name": "Kayış"}).id
         for ad in ("ANA:A1-1", "ANA:A1-2", "KUCUK:K1-1"):
             stock.add_location(s, ad)
-        lots = [m.batch for m in stock.receive_packages(s, a, 10, 3, user="admin")]
+        lots = [m.batch for m in (stock.receive(s, a, 10, user="admin") for _ in range(3))]
         for lot in lots[:2]:
             stock.putaway(s, a, 10, "ANA:GIRIS", "ANA:A1-1", batch=lot, user="admin")
         lb = stock.receive(s, b, 5, user="admin").batch

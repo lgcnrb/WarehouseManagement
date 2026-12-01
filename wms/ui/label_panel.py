@@ -40,7 +40,7 @@ class LabelPanel(Card):
         f = QFormLayout()
         self.per_box = qty_spin("kg", 0)
         self.per_box.setSpecialValueText("— (tek etiket, tüm miktar)")
-        self.per_box.setToolTip("Kutu / paket başına miktar. Girilirse her kutu için ayrı etiket basılır.")
+        self.per_box.setToolTip("Kutu başına miktar. Girilirse her kutu için ayrı etiket basılır.")
         self.per_box.valueChanged.connect(self._preview)
         f.addRow(label("Kutu başına", muted=True), self.per_box)
         self.body.addLayout(f)
