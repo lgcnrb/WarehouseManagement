@@ -105,7 +105,8 @@ class AddressTransferPage(_AddressPage):
         self.body.addLayout(row, 1)
 
         left = Card("1 · Kaynak adres ve taşınacaklar",
-                    "Adresi seçin / okutun; taşınacak satırları işaretleyin, kısmi taşımada miktarı değiştirin")
+                    "Adresi seçin / okutun; taşınacak satırları işaretleyin, kısmi taşımada miktarı değiştirin",
+                    icon_name="pin")
         self.f_src = self._address_box(left, "Kaynak adresi listeden seçin veya okutun")
         self.f_src.currentTextChanged.connect(self._src_changed)
         self.table = make_table(["", "Stok kodu", "Ürün", "Parti", "Mevcut", "Taşınacak"], stretch=2,
@@ -126,7 +127,7 @@ class AddressTransferPage(_AddressPage):
         left.body.addLayout(sel)
         row.addWidget(left, 3)
 
-        right = Card("2 · Hedef adres")
+        right = Card("2 · Hedef adres", icon_name="truck")
         right.setMinimumWidth(380)
         self.f_dst = QComboBox()
         self.f_dst.setMinimumHeight(38)

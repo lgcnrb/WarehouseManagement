@@ -36,7 +36,7 @@ def build() -> tuple[str, str]:
                     *auth.AUDIT_LABELS.values(), *web_log.ACTION_LABELS.values(), *web_views.TODO_TEXTS,
                     "Ana depo", "Küçük depo", "Ekipman alanı", "Yolda", "KRİTİK", "UYARI", "YETERLİ", "PASİF", "GECİKTİ",
                     "Aktif", "Pasif", "Kilitli", "Parola bekliyor", "Hiç sayılmadı", "Sayılıyor", "Onay bekliyor",
-                    "Kategorisiz", "Giriş", "Çıkış"})
+                    "Kategorisiz", "Giriş", "Çıkış", "Rafsız stok alanı"})
     from wms.ui.global_search import ACTIONS, PAGE_WORDS, QUICK
     commands = []
     for title, desc, icon, perm, page, params, keywords, _kind in ACTIONS:

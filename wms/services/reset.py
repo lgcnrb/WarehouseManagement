@@ -179,7 +179,7 @@ def run(engine, username: str, password: str, word: str, mode: str, own_session:
     return {"backup": backup, "photos_left": left}
 
 
-def restore(engine, username: str, password: str, path: str | Path) -> Path:
+def restore(engine, username: str, password: str, path: str | Path, own_session: int | None = None) -> Path:
     """Restores a normal database backup; returns the safety backup of the state before it."""
     with session_scope(engine) as s:
         user = auth.confirm_admin(s, username, password)
@@ -191,6 +191,7 @@ def restore(engine, username: str, password: str, path: str | Path) -> Path:
             raise ResetError(f"Yedek kullanılamaz: {e}") from e
         text = f"yedekten geri yükleme: {Path(path).name}"
         with session_scope(engine) as s:
+            _refuse_if_others(s, own_session)
             auth.audit(s, user["username"], "SETTING", text)
         safety = restore_database(engine, path)
         with session_scope(engine) as s:                     # also in the database that is used from now on

@@ -1,17 +1,18 @@
 # Depo Yönetimi — Resimli Kullanım Kılavuzu
 
-**Sürüm 1.8** · Bakım / yedek parça deposu için stok, adres, kullanım ve sayım takibi
+**Sürüm 2.0.4** · Bakım / yedek parça deposu için stok, adres, kullanım ve sayım takibi
 
 > Ekran görüntüleri örnek fabrika verisiyle alınmıştır (otomotiv yan sanayi: pres, kaynak, boyahane, montaj,
 > talaşlı imalat, plastik enjeksiyon). Sizin ekranınızda kendi ürün, raf ve makine adlarınız görünür.
 
 ---
 
+Sürüm geçmişi için kılavuz penceresindeki **Sürüm notları** düğmesini açın.
+
 ## İçindekiler
 
 **Herkes için**
 
-0. [Bu sürümde yeni (1.8.6)](#bu-sürümde-yeni-186)
 1. [Hızlı başlangıç](#1-hızlı-başlangıç)
    - [Ne nerede? (menü haritası)](#ne-nerede-menü-haritası)
    - [Adım adım: adres, kategori, ürün, makine](#adım-adım-adres-kategori-ürün-makine)
@@ -51,88 +52,6 @@
 
 ---
 
-## Bu sürümde yeni (1.8.6)
-
-- **Ürün etiketi yeniden kart düzeninde:** stok kodu, QR, ürün adı, marka ve model, miktar ve barkod (şablona göre).
-  Adres ve ekipman etiketleri değişmedi. İçeriği her etiket türü için yine siz seçersiniz.
-
-**1.8.5 ile gelenler**
-
-- **Kolay ürün girişi:** yalnız ad ve kategori zorunludur; stok kodunu sistem verir. *Benzer üründen doldur…*, *Kaydet
-  ve yeni* ve *Kategoriye yeni özellik…* ile daha az yazarsınız.
-- **IFS kodu isteğe bağlıdır:** yönetici onaylayınca kaydedilir; yalnız yönetici ve sipariş listesi gösterir.
-  Onaylanmayan kodlar ve sipariş gereken ürünlerdeki eksik kodlar kritik uyarı verir.
-- **Excel:** *Kayıtlı ürünleri indir* → düzelt → *Excel'den ürün aktar*. Kaydetmeden önce bütün hatalar ve her değişikliğin
-  eski ve yeni değeri görünür. Hücredeki veya *Resimler* klasöründeki resimler ürüne eklenir (klasör yalnız masaüstünde).
-- **Adresler:** kodu değiştirin, ürün tanımlayın veya adresi silin. Kullanılmış raf geçmişiyle kullanımdan kalkar.
-- **Etiketler:** QR ile birlikte ne basılacağını her etiket türü için siz seçersiniz. Üründe **üç fotoğraf** olabilir.
-
-**1.8.4 ile gelenler**
-
-- **Lisans ve sözleşmeler:** *Ayarlar → Hakkında* sayfasında *Lisans ve Kullanım Bilgileri* ile *Kişisel Veriler
-  (KVKK)* metni açılır (masaüstü ve web). Kurulumda gösterilen metinlerle aynıdır.
-- **MIT lisansı:** uygulamanın kendi kodu artık MIT lisansıyla sunulur.
-
-**1.8.3 ile gelenler**
-
-- **Ürün bilgisi:** fotoğrafa tıklayınca büyük açılır; ürünün kullanıldığı makineler hat ve istasyonuyla görünür
-  (masaüstü ve web).
-- **Web'de yazdıklarınız kaybolmaz:** sayfa güncellenince seçtiğiniz satır ve kaydetmediğiniz değişiklikler kalır.
-  Telefonda satıra dokununca ayrıntılar açılır; *Listeye dön* ile listeye dönülür.
-- **İstatistikler (yönetici):** *Ayarlar → İstatistikler* web isteklerini, sorunları ve yanıt sürelerini gösterir.
-- **Telefon adresi:** QR kod, bağlı olan ağ kartının adresini açar; sanal ağ ve VPN adresleri ayrı yazılır.
-- **Excel'den ürün ve makine aktarımı:** *Ayarlar → Veri ve yedek*'te boş şablonu oluşturun, doldurun ve aktarın.
-  Önce dosya kontrol edilir: kaç kaydın yeni olduğu, kaçının güncelleneceği ve hatalı satırlar görünür. Siz onaylayınca
-  yedek alınır ve kaydedilir. Ürün aktarımı stoğu değiştirmez; boş hücreler mevcut bilgiyi silmez (masaüstü ve web).
-- **Alana ver:** *Makineye ver* adımının yeni adı. Parça önce alana verilir; makine, *Kullanıldı* adımında seçilir.
-- **Web'de Hakkında:** masaüstündeki bilgilerle aynı; sistem bilgisi tek düğmeyle kopyalanır.
-
-**1.8.2 ile gelenler**
-
-- **Kılavuz güncel:** bütün ekran görüntüleri yenilendi; menü yolları, roller, Ayarlar bölümleri ve gösterge
-  panelindeki işler şimdiki ekranlarla aynı.
-- **Telefonda kamerayla okutma her telefonda:** Android'de de iPhone'da (Safari) da *Kamera* düğmesi etiketi okur;
-  okunan kod okutma kutusunda görünür ve Enter'a basılmış gibi işlenir. İzin verilmediyse ya da kamera başka
-  uygulamada açıksa ne yapılacağı ekranda yazar ([Bölüm 14](#14-saha-terminali)).
-- **Web sayfaları kendi kendine yenilenmez:** sayfa yalnız gerçekten bir kayıt yapıldığında güncellenir; bir şey
-  yazarken ya da pencere açıkken beklenir, kaldığınız yer korunur. Telefonda listeyi aşağı çekmek sayfayı yeniden
-  yüklemez.
-- **Telefonda düzen:** yardım simgesi başlığın yanında, uyarılar alt alta, adım düğmeleri kesilmeden alt satıra
-  geçer, kartlar birbirinin üstüne binmez.
-- **Ayarlar:** maliyet para birimi (₺ / $ / €) seçilebilir; ekipmana küçük etiket basılabilir ([Bölüm 19](#19-ekipman)).
-
-**1.8.0 ile gelenler**
-
-- **Ekipman (yeni menü):** kimde ne var, nerede ne var; etiket kodu, tarihler, kalibrasyon ve fotoğraflar. Yalnız
-  bilgi amaçlıdır, stoğu etkilemez ([Bölüm 19](#19-ekipman)).
-- **Daha sade menü:** Adres transferi *İşlemler*'in, Denetim kaydı *Kullanıcılar*'ın, Web sunucusu *Ayarlar*'ın
-  içinde bir sekme; Ekipman *Kayıtlar*'da, Tanımlar Ürünler ile başlar.
-- **Listeler sayfası:** bölümler kullanıldıkları yere göre gruplandı, adları ne işe yaradıklarını söylüyor.
-- **Daha hızlı:** Stok durumu ve Stok kuralları sayfaları çok daha hızlı açılır (binlerce üründe de).
-- **Eğitim:** [Bölüm 4](#4-eğitim-bir-paketin-yolculuğu-adım-adım) baştan sona adım adım bir paketin yolculuğu.
-
-**1.7.0 ile gelenler**
-
-- **İşlem adları sadeleşti:** Mal kabul → **Mal geldi**, Adresleme → **Rafa koy**, Depolar arası transfer →
-  **Küçük depoya gönder**, Tüket → **Kullanıldı**, Alandan iade →
-  **Kullanılmayanı geri getir**. Kurallar değişmedi.
-- **Önce okut:** İşlemler'de etiketi okutun; partinin bulunduğu yere göre doğru adım kendiliğinden açılır
-  ([Bölüm 5](#5-barkod-ve-etiket-okutma)).
-- **Bugün yapılacaklar:** operatörün açılış ekranı yalnız kendi işlerini gösterir; uyarı bantları yalnız gösterge
-  panelinde ve işi o olana görünür.
-- **Açık sayfalar:** yönetici her kullanıcının menüsünde hangi sayfaların olacağını seçer
-  ([Bölüm 20](#20-sistem-kullanıcılar-ve-ayarlar)).
-- **Tek oturum:** bir kullanıcı aynı anda tek yerden (masaüstü ya da web) girer; yönetici sınırsızdır.
-- **Listeler ve tanımlar:** kategoriler, markalar, tedarikçiler, sarf türleri, teknik değerler ve makine etiketi
-  tek sayfada ([Bölüm 18](#18-tanımlar-ürünler-stok-kuralları-adresler-makineler-listeler)).
-- **Makineler:** etiket (plaka) bilgileri ve fotoğrafı, parçaya planlı değişim aralığı ve bildirimi.
-- **Ürünler:** sarf malzeme türü, pasife alma nedeni, tanımlı raflarda arama.
-- **Küçük depoya gönder:** öneriler formun altında; raf her zaman tanımlı ya da önerilen boş raf.
-- **Web:** cihaz başına bir kez sertifika kurulunca "bağlantı gizli değil" uyarısı çıkmaz
-  ([Bölüm 14](#14-saha-terminali)).
-
----
-
 ## 1. Hızlı başlangıç
 
 Yalnızca birkaç dakikanız varsa bu bölümü okuyun. İşlemler ekranının üstündeki dört adım, parçanın depodaki yolunu
@@ -143,7 +62,7 @@ soldan sağa izler: **Mal geldi → Rafa koy → Küçük depoya gönder → Mak
 | **1 · Mal geldi** | Tedarikçiden ürün geldiğinde | İşlemler → 1 · Mal geldi | Her kabul kaydı bir **parti kodu** alır; etiketini basıp ürüne yapıştırırsınız. Ürün giriş alanında bekler. |
 | **2 · Rafa koy** | Paketi rafa koyarken | İşlemler → 2 · Rafa koy | Etiketi okutup rafı seçersiniz; partinin tamamı rafa geçer. |
 | **3 · Küçük depoya gönder** | Hatta / makinede lazım olacak parçayı hazırlarken | İşlemler → 3 · Küçük depoya gönder | Parça ana depodan küçük depoya geçer. Gerekirse küçük depodan ana depoya geri alınır. |
-| **4 · Makine** | Parça makineye verilirken | İşlemler → 4 · Makine veya Saha terminali | *Alana ver* (yalnızca küçük depodan) → kullanılınca *Kullanıldı* (makine seçilir) → artanı *Kullanılmayanı geri getir*. |
+| **4 · Makine** | Parça makineye verilirken | Alana ver veya Saha terminali | *Alana ver* (yalnızca küçük depodan) → kullanılınca *Kullanıldı* (makine seçilir) → artanı *Kullanılmayanı geri getir*. |
 
 Sayım ayrıca yapılır: yönetici rafı sayıma açınca **Sayım → Say** ile rafta gördüğünüzü yazarsınız; fark varsa
 mühendis onaylar.
@@ -169,7 +88,7 @@ mühendis onaylar.
 
 | Yapmak istediğiniz | Menü → yer |
 |---|---|
-| Raf adresi oluşturmak (ana depo / küçük depo) | **Tanımlar → Adresler** → *Toplu adres üret* veya *Tek adres ekle* |
+| Ana depoda raf adresi oluşturmak | **Tanımlar → Adresler** → *Toplu adres üret* veya *Tek adres ekle* |
 | Kategori oluşturmak | **Tanımlar → Ürünler** → **Kategoriler** |
 | Ürün tanımlamak | **Tanımlar → Ürünler** → **Yeni ürün** (ya da *Mal geldi* ekranındaki **Yeni ürün**) |
 | Ürünün rafını değiştirmek | **Tanımlar → Ürünler** → ürüne çift tıklayın → **Düzenle** → *Tanımlı adresler* |
@@ -178,10 +97,11 @@ mühendis onaylar.
 | Min / max (kritik stok) | **Tanımlar → Stok kuralları** |
 | Gelen malı almak | **Depo işlemleri → İşlemler → 1 · Mal geldi** |
 | Paketi rafa koymak | **İşlemler → 2 · Rafa koy** |
-| Parçayı makineye vermek | **İşlemler → 4 · Makine** (Alana ver / Kullanıldı / Kullanılmayanı geri getir) |
+| Parçayı alana vermek, tüketmek veya iade etmek | **Saha işlemleri → Alana ver** |
 | Ana depodan küçük depoya taşımak | **İşlemler → 3 · Küçük depoya gönder** |
 | Etiket basmak | **Depo işlemleri → Etiketler** |
-| Sayım | **Depo işlemleri → Sayım** |
+| Barkodla saha işlemi yapmak | **Saha işlemleri → Saha terminali** |
+| Sayım veya rezervasyon | **Stok kontrolü → Sayım / Rezervasyonlar** |
 | Bir rafı toplu boşaltmak / düzenlemek | **İşlemler → Adres transferi** |
 | Ekipman: kimde, nerede, kalibrasyon | **Kayıtlar → Ekipman** |
 | Listeler (marka, tedarikçi, teknik değer, kişi…) | **Tanımlar → Listeler** |
@@ -222,7 +142,7 @@ Yeni kurulumda bu sırayla ilerleyin (mühendis veya yönetici hesabıyla).
 
 1. **Ürün adı** (ör. *5/2 solenoid valf*) ve **Kategori** seçin. Biliyorsanız **Marka** ve **Model**i de girin
    (ör. `VALF-ORNEK-01`).
-2. **Birim**i seçin, kategorinin teknik özelliklerini doldurun. Raf için **Diğer bilgiler**'i açın.
+2. **Birim**i seçin, kategorinin teknik özelliklerini doldurun. Raf için **Depo ve stok** sekmesini açın.
 3. **Tanımlı adresler:** ürünün duracağı raf (ör. `ANA:A1-1`; küçük depoda da duracaksa `KUCUK:K1-2`). Boş
    bırakabilirsiniz: rafı ilk **Mal geldi**'de seçersiniz.
 4. İsteğe bağlı: **Barkodlar** (kutudaki tedarikçi barkodu), **Raf ömrü**, **Muadil**, **Fotoğraf**.
@@ -250,10 +170,6 @@ Yeni kurulumda bu sırayla ilerleyin (mühendis veya yönetici hesabıyla).
 1. `WarehouseManagement-Setup-<sürüm>.exe` dosyasını çalıştırın. Yönetici hakkı gerekmez. Kurulum sihirbazındaki
    **Kurulum bilgileri** sayfasında **firma adını** (uygulamanın başlığında ve kenar çubuğunda görünür; sonradan
    Ayarlar → Firma'dan değiştirilebilir) ve **veritabanı adını** (boş bırakılırsa `warehouse`) girin.
-2. **Cihaz etkinleştirme:** Uygulama yalnız etkinleştirilmiş bilgisayarlarda çalışır. İlk açılışta çıkan pencerede
-   bu bilgisayarın **cihaz kodu** yazar (ör. `7KQ4M-2XHTA`). Bu kodu satıcınıza iletin; size gelen
-   **etkinleştirme kodunu** (`WMS3-…` ile başlayan uzun metin; içinde kayıtlı ad vardır) kopyalayıp aynı penceredeki **Yapıştır** düğmesiyle
-   yapıştırın ve **Etkinleştir** deyin. Her bilgisayar ayrı kod ister; kod başka bilgisayarda geçmez.
 3. İlk açılışta **yönetici hesabı** oluşturulur. Bu hesapla diğer kullanıcıları ekleyin
    (bkz. [Kullanıcılar](#kullanıcılar)). Yeni kurulumdaysanız [İlk kurulum](#21-ilk-kurulum-yönetici) bölümünü izleyin.
 4. **Güncelleme:** yeni sürümün kurulum dosyasını mevcut kurulumun üzerine kurun. Verileriniz korunur ve
@@ -296,6 +212,8 @@ Yetkiniz olmayan menü ve düğmeler size hiç görünmez ya da soluk görünür
 ### Ekran düzeni
 
 ![Gösterge paneli ve ekran düzeni](guide/tr/01_dashboard.png)
+
+![Ürün bilgisi ve internet araştırması](guide/tr/26_product_info.png)
 
 - **Sol menü** iş akışı sırasıyla dizilmiştir: *Genel → Depo işlemleri → Kayıtlar → Tanımlar → Sistem*. Menüdeki
   sayı rozetleri bekleyen işi gösterir (ör. adreslenmeyi bekleyen paket sayısı). En alttaki **Menüyü daralt**
@@ -383,7 +301,7 @@ bunu söyler.
 
 1. **İşlemler → 3 · Küçük depoya gönder** sekmesini açın (ya da öneri satırındaki **çek** düğmesine basın).
 2. Ana depodaki paketin etiketini okutun ve gönderilecek miktarı yazın (ör. `5`).
-3. Hedef raf kendiliğinden seçilir: ürünün küçük depodaki rafı ya da önerilen boş bir raf. **İşlemi kaydet**.
+3. Küçük deponun ortak stok alanı kendiliğinden seçilir. **İşlemi kaydet**.
 
 - **Stokta:** ana depoda 15, küçük depoda 5 adet görünür.
 
@@ -394,9 +312,8 @@ bunu söyler.
 
 **Ne zaman:** bakımcı bir makine için parça istediğinde.
 
-1. **İşlemler → 4 · Makine → Alana ver** sekmesini açın.
-2. Küçük depodaki paketin etiketini okutun, **hangi alana** verildiğini kontrol edin ve miktarı yazın (`2`). Makine
-   bu adımda sorulmaz; *Kullanıldı* adımında seçilir.
+1. **Saha işlemleri → Alana ver → 1 · Alana ver** sekmesini açın.
+2. Paketin etiketini okutun veya soldaki **Küçük depodaki stok** listesinden ürünü seçin. **Hangi alana** verildiğini kontrol edin ve miktarı yazın (`2`). Makineyi *Kullanıldı* adımında seçersiniz.
 3. **İşlemi kaydet**.
 
 - **Stokta:** küçük depoda 3 kalır; 2 adet **alanda** görünür. Henüz kullanılmış sayılmaz, stoktan düşmez.
@@ -407,8 +324,8 @@ bunu söyler.
 
 **Ne zaman:** iş bitti, parça makineye takıldı.
 
-1. **İşlemler → 4 · Makine → Kullanıldı** sekmesini açın (makinedeki parçanın etiketini okutmak da açar).
-2. Makineyi ve **ne için** kullanıldığını (ör. *Arıza*, *Periyodik bakım*) seçin, miktarı yazın (`1`).
+1. **Alana ver → 2 · Kullanıldı** sekmesini açın. Soldaki **Alanda olanlar** listesinden ürünü seçin veya etiketi okutun.
+2. Makineyi seçin ve miktarı yazın (`1`). İsterseniz *Ne için* alanından kullanım nedenini belirtin.
 3. **İşlemi kaydet**.
 
 - **Stokta:** 1 adet stoktan düşer; makinenin kullanım geçmişine ve raporlara yazılır.
@@ -419,8 +336,8 @@ bunu söyler.
 
 **Ne zaman:** makineye verilen parçanın bir kısmı kullanılmadıysa.
 
-1. **İşlemler → 4 · Makine → Kullanılmayanı geri getir** sekmesini açın, miktarı yazın (`1`), **İşlemi kaydet**.
-2. Parça küçük deponun **giriş alanına** döner. Etiketini okutun ve **Rafa koy** ile rafına yerleştirin.
+1. **Alana ver → 3 · Kullanılmayanı geri getir** sekmesini açın. Soldaki listeden parçayı seçin, **Hangi depoya iade** alanını kontrol edin, miktarı yazın (`1`) ve **İşlemi kaydet**.
+2. Parça küçük deponun **ortak stok alanına** döner ve kullanılabilir stoğa eklenir.
 
 > **Dikkat:** kullanılmayan parçayı makinede unutmayın. Gösterge panelinde *ürün alanda, kapatılmadı* işi çıkar ve
 > sayımlar tutmaz.
@@ -450,7 +367,7 @@ bunu söyler.
 Uygulama USB / kablosuz barkod okuyucularla çalışır. Okuyucu klavye gibi davranır; ek ayar gerekmez.
 
 > **Önce okut:** İşlemler ekranında hangi adımda olduğunuz önemli değil. Parti etiketini okutun; parti giriş
-> alanındaysa **Rafa koy**, ana depo rafındaysa **Küçük depoya gönder**, küçük depo rafındaysa **Alana ver**,
+> alanındaysa **Rafa koy**, ana depo rafındaysa **Küçük depoya gönder**, küçük deponun stok alanındaysa **Alana ver**,
 > makinedeyse **Kullanıldı** açılır ve form dolar. Açık olan adım partiye uyuyorsa değişmez.
 
 - **Ne okutulur?** Parti etiketinin altındaki **barkod** (parti kodu), raf etiketindeki barkod (adres) veya
@@ -590,8 +507,7 @@ kartı bu ekranı doğru miktarla açar.
 3. Miktarı girip kaydedin. Paketin yalnız bir kısmı taşınırsa ayrılan kısım alt parti olur; yeni etiketini basın.
 
 > **Öneriler ve raf:** Küçük depo hedefinin altındaki ürünler formun altında listelenir; **çek** düğmesi formu
-> doldurur (ürün, ana depo rafı, miktar). Hedef raf kendiliğinden seçilir: ürünün küçük depoda tanımlı rafı varsa o,
-> yoksa önerilen **boş** raf (başka ürünün rafı listede çıkmaz). İlk transfer bu rafı ürünün tanımlı adresi yapar.
+> doldurur (ürün, ana depo rafı, miktar). Küçük deponun ortak stok alanı kendiliğinden seçilir.
 
 ### Adres transferi (rafın birden çok kalemi)
 
@@ -610,32 +526,32 @@ kartı bu ekranı doğru miktarla açar.
 
 ![Kullanım akışı](flow/03_usage.svg)
 
-![Kullanıldı](guide/tr/06_issue.png)
-
 **Parçanın yolu:**
 
 ```
 Ana depo ──Gönder──► Küçük depo ──Alana ver──► Ekipman alanı ──Kullanıldı──► stoktan düşer
-                       │                           └──Geri getir──► küçük deponun giriş alanı → Rafa koy ile rafa
+                       │                           └──Geri getir──► küçük deponun stok alanı
                        └──────────Kullanıldı (doğrudan)──────────────► stoktan düşer
 ```
 
-Alana yalnızca **küçük depodan** verilir. Parça ana depodaysa önce **3 · Küçük depoya gönder** ile
+**Saha işlemleri → Alana ver** ekranında ürün listesi solda, işlem formu ve ürün bilgisi sağdadır. Listeyi stok kodu, ürün adı, marka veya üretici koduyla arayın. **Kategori** ve **Marka** filtrelerinden birden fazla değer seçebilirsiniz. **Temizle** aramayı ve filtreleri sıfırlar. Parti etiketini formdaki okutma kutusunda kullanın.
+
+Alana yalnızca **küçük depodan** verilir. Parça ana depodaysa önce **Depo işlemleri → İşlemler → 3 · Küçük depoya gönder** ile
 gönderin. Ana depodan doğrudan **Kullanıldı** yapılabilir (ör. hemen takılıp bitecek parça).
 
 **Örnek:** Pres 2 makinesinde kayış değişecek. Teknisyen 2 kayış alır (**Alana ver**, 2 adet). Biri
 takılır (**Kullanıldı**, 1 adet, makine *Pres 2*, ne için *Periyodik bakım*). Kullanılmayan diğeri geri gelir
 (**Kullanılmayanı geri getir**, 1 adet). Raporda Pres 2'ye 1 kayış yazılır; alanda bir şey kalmaz.
 
-**İşlemler → 4 · Makine** adımında üç işlem vardır, sırasıyla:
+**Alana ver** adımında üç işlem vardır, sırasıyla:
 
-| İşlem | Ne zaman | Sağdaki liste |
+| İşlem | Ne zaman | Soldaki liste |
 |---|---|---|
-| **1 · Alana ver** | Parça makineye / hatta verilirken (henüz tüketilmedi); yalnızca küçük depodan | Küçük depoda stoğu olan ürünler (Ana sütunu bilgi içindir) |
-| **2 · Kullanıldı** | Parça kullanıldığında: miktar stoktan düşer. Alandakiler listenin başındadır; raftan doğrudan da tüketilebilir | Alanda olanlar |
-| **3 · Kullanılmayanı geri getir** | Kullanılmayan parça depoya geri getirildiğinde (seçilen deponun giriş alanına) | Alanda olanlar |
+| **1 · Alana ver** | Parça küçük depodan ekipman alanına geçer ve toplam stok korunur | Küçük depodaki stok |
+| **2 · Kullanıldı** | Kullanılan miktar stoktan düşer. Raftan tüketim için formdaki ürün ve kaynak adres seçilir | Alanda olanlar |
+| **3 · Kullanılmayanı geri getir** | Artan miktar seçilen depoya döner | Alanda olanlar |
 
-Kısmi işlem yapılabilir; kalan alanda kalır. Her kayıttan sonra sağdaki liste ve açılır listelerdeki miktarlar
+Kısmi işlem yapılabilir; kalan alanda kalır. Her kayıttan sonra soldaki liste ve formdaki miktarlar
 hemen güncellenir.
 
 > **Hangisini kullanmalıyım?** Parça hemen takılıp bitecekse doğrudan **Kullanıldı** yeterlidir. Parça bakım
@@ -646,11 +562,11 @@ hemen güncellenir.
 
 ![Alana ver](guide/tr/07_issue_area.png)
 
-Ürünü seçin veya parti / ürün etiketini okutun. Nereden ve hangi alana verildiğini kontrol edin, miktarı girip
-kaydedin. Makine, teslim alan veya iş emri sorulmaz; **teslim alan olarak işlemi yapan kullanıcının adı**
-kaydedilir.
+Soldan ürünü seçin veya parti / ürün etiketini okutun. Formda **Kaynak adres**, **Hangi alana**, **Parti** ve miktarı kontrol edip **İşlemi kaydet**'e basın. Teslim alan olarak işlemi yapan kullanıcı kaydedilir.
 
 ### Kullanıldı
+
+![Kullanıldı](guide/tr/06_issue.png)
 
 1. Ürünü seçin veya parti / ürün etiketini okutun. Sağdaki **Ürün bilgisi** kartında stok, partiler, tanımlı raf,
    kurallar ve **kullanıldığı makineler** görünür.
@@ -664,8 +580,9 @@ kaydedilir.
 
 ### Kullanılmayanı geri getir
 
-Alandaki parçayı seçin. Dönüş deposunu (geldiği depo kendiliğinden seçilir) ve miktarı girip kaydedin. Makine /
-ne için sorulmaz. İade edilen parça deponun giriş alanına döner; oradan parti etiketiyle yeniden adreslenir.
+![Kullanılmayanı geri getir](guide/tr/29_area_return.png)
+
+Solda alandaki parçayı seçin veya etiketini okutun. Ekipman alanını, partiyi, **Hangi depoya iade** seçimini ve miktarı kontrol edip kaydedin. Uygulama geldiği depoyu önerebilir. Küçük depoya iade ortak stok alanına, ana depoya iade giriş alanına gider. Ana depoda **Rafa koy** ile adresleyin.
 
 **Her kullanımda ne kaydedilir, nerede görünür?**
 
@@ -677,7 +594,7 @@ ne için sorulmaz. İade edilen parça deponun giriş alanına döner; oradan pa
 | Alanda bekleyen | *Stok durumu* (Alanda sütunu), gösterge panelindeki **Alanda** kartı |
 
 > - Parça bir iş için **rezerve edilmişse** uygulama uyarır. Yine de vermek için düğmeye ikinci kez basın.
-> - Giriş alanındaki (adreslenmemiş) stok kullanıma verilemez; önce adresleyin.
+> - Ana deponun giriş alanındaki stoğu kullanıma vermeden önce adresleyin.
 > - Makine listede yoksa mühendis *Tanımlar → Makineler*'den ekler.
 > - Alanda uzun süre bekleyen parça unutulmuş bir iştir: her vardiya sonunda alanı kontrol edin, artanı iade edin.
 
@@ -735,9 +652,11 @@ Sayım üç adımdır: **Sayım aç → Say → Onay.** Açılmamış raf sayıl
 - Soldan sayımı seçin; sağda sistem / sayılan / fark görünür.
 - **Onayla ve stoğa işle** veya **Yeniden saydır** (stok değişmez, raf tekrar sayıma açılır).
 - **İki kişi kuralı:** sayımı yapan kişi kendi sayımını onaylayamaz.
-- Sayımdan sonra o rafta stok hareket ettiyse o satır **işlenmez** ve raf kendiliğinden yeniden sayıma açılır.
-  Böylece eski bir sayım güncel stoğu bozamaz.
-- Gerek kalmayan açık sayımları alttaki **Sayılmayı bekleyenler** listesinden iptal edebilirsiniz.
+- **Sayımdaki raf kilitlidir:** sayım açıkken ya da onay beklerken o rafa stok girmez, o raftan stok çıkmaz
+  (mal kabul, rafa koyma, transfer, tüketim, geri alma dahil). Yalnız sayımın kendi onayı stoğu değiştirir.
+- **Sayımı kapatmak:** gerek kalmayan sayımı **Sayım aç** sekmesinde rafı seçip **Sayımı kapat** ile ya da
+  **Sayılmayı bekleyenler** listesinden kapatın. Sayılmış bir sayım **Farkları işlemeden kapat** ile kapatılır.
+  Stok değişmez, raf yeniden işlem görür.
 
 ---
 
@@ -779,7 +698,9 @@ vardır (görünüm, firma adı, eşikler, yedek, **Web sunucusu**); diğer büt
 | Menü | Web'de |
 |---|---|
 | **Genel** | Gösterge paneli (kartlar, giriş / çıkış grafiği, kritik ürünler, transfer önerisi, son hareketler); Stok durumu (arama, depo süzgeci, Excel'e aktar). |
-| **Depo işlemleri** | İşlemler: *1 · Mal geldi* (miktar, SKT, yeni ürüne raf tanımı, etiket PDF'i), *2 · Rafa koy* (bekleyen paketler, partisize parti kodu), *3 · Küçük depoya gönder*, *4 · Makine → Alana ver, Kullanıldı, Kullanılmayanı geri getir*. *Adres transferi* sekmesi. Etiketler (partiler / ürünler / adresler, şablon, kopya → PDF, son baskılar). Rezervasyonlar (yeni, kullanıldı, iptal). Sayım (say, sayım aç, onay, geçmiş). Saha terminali. |
+| **Depo işlemleri** | İşlemler (*Mal geldi*, *Rafa koy*, *Küçük depoya gönder*, *Adres transferi*) ve Etiketler. |
+| **Saha işlemleri** | Alana ver (*Alana ver*, *Kullanıldı*, *Kullanılmayanı geri getir*) ve Saha terminali. |
+| **Stok kontrolü** | Sayım ve Rezervasyonlar. |
 | **Kayıtlar** | Hareketler (neden seçerek **Geri al**, Excel). Raporlar (11 rapor, Excel indir). Ekipman (liste, ayrıntı, fotoğraflar). Denetim kaydı. |
 | **Tanımlar** | Ürünler (yeni / düzenle: kategori alanları, tanımlı adresler, min / hedef, barkod, muadil, raf ömrü, **fotoğraf yükleme**, pasife alma; Kategoriler; Excel'den aktar / Excel'e aktar). Stok kuralları (düzenle, kullanıma göre öneri). Adresler (ekle, toplu oluştur). Makineler (yeni / düzenle, uyan parçalar). Listeler. |
 | **Sistem** | Kullanıcılar (yeni, düzenle, web izni, parola sıfırla, kilit aç, sil, son etkinlik, rol yetkileri, denetim kaydı). Ayarlar (görünüm, eşikler, yedek, **Web sunucusu**). |
@@ -864,6 +785,18 @@ Hemen geri almada neden sorulmaz; kayda *"Hemen geri alındı (yanlış giriş)"
 
 Adres ve parti bazında anlık stok. Depoya göre süzün, ürün / adres / parti arayın, **Excel'e aktar**.
 
+### Doğrudan stok düzeltme (yönetici)
+
+![Doğrudan stok düzeltme](guide/tr/27_stock_correction.png)
+
+1. **Ürünler → Ürün bilgisi → Stok → Stok düzelt** düğmesini açın.
+2. Ana depoda rafı veya giriş alanını, küçük depoda **Küçük depo** seçeneğini kullanın.
+3. Mevcut partiye sayılan **doğru toplamı** girin. Yeni bulunan ayrı bir miktar için **Yeni parti** seçin.
+4. Ekrandaki farkı kontrol edin, gerekçeyi yazın ve **Düzeltmeyi kaydet** deyin.
+
+**Hareketler** ekranı düzeltmenin miktarını, adresini, gerekçesini ve kullanıcısını gösterir. Bir parti başka bir işlemle
+değişmişse pencereyi yeniden açıp sayıyı kontrol edin. Açık sayım bulunan adreste sayımı tamamlayın.
+
 ### Hareketler
 
 ![Hareketler](guide/tr/15_movements.png)
@@ -885,6 +818,10 @@ Tüm işlemlerin listesi. İşlem türüne, kullanıcıya ve tarihe göre süzü
 4. **Dışa aktar:** Excel, *Excel paketi* (bütün raporlar aynı dönem için tek dosyada, ayrı sayfalarda), CSV veya
    PDF. **Yazdır** doğrudan yazıcıya gönderir.
 
+**Kullanım geçmişi** her yeni tüketim için işlem anındaki makine adını, hattı, kullanım nedenini ve miktar birimini gösterir. Makineyi bugünkü adıyla seçerek kimliği kayıtlı önceki kullanımlarına da ulaşabilirsiniz. Hat süzgeci işlem anındaki hattı kullanır. Eski kayıtta saklanmamış bilgiler boş görünür.
+
+Masaüstünde maliyet yetkisi olan kullanıcılar **Fiyat geçmişi** raporunda ürün kartına girilen ilk fiyatı ve sonraki değişiklikleri görebilir. **Kullanım geçmişi** her hareketin kendi birim fiyatını, para birimini ve tutarını gösterir. Güncel para birimiyle karşılaştırılamayan tutarlar dönem toplamına katılmaz. Tablo aramasından sonra **Yalnız görünen satırları aktar** seçimi Excel, CSV, PDF ve yazdırma çıktısının kapsamını belirler.
+
 **Hangi soru için hangi rapor?**
 
 | Sorunuz | Rapor |
@@ -900,12 +837,20 @@ Tüm işlemlerin listesi. İşlem türüne, kullanıcıya ve tarihe göre süzü
 | Ne sipariş edilmeli, ne kadar? Siparişte olan var mı? | Eksik / sipariş listesi |
 | Hangi paketler ne zamandır rafta bekliyor? | Yaşlanan stok |
 | Süresi geçen / yaklaşan parti var mı? (**GEÇTİ / YAKLAŞTI**) | Son kullanma |
+| **Maliyet** (yalnız maliyet yetkisi, masaüstü) | |
+| Bu dönem nereye ne kadar harcadık, önceki döneme göre arttı mı? | Maliyet özeti |
+| Depodaki stokun bugünkü değeri ne? | Stok değeri |
 | **Kontrol** | |
 | Sayımda hangi rafta ne fark çıktı, kim onayladı? | Sayım farkları |
 | Hangi işlemler neden geri alındı? | Geri alma nedenleri |
 
 > **İpucu:** Ayda bir *Değişim sıklığı* ve *Eksik / sipariş listesi* raporlarına bakmak, arızadan önce
 > parçayı hazır etmenin en kolay yoludur. *Kullanım* raporları ancak tüketimde **makine** doğru seçildiyse anlamlıdır.
+
+**Maliyet nasıl hesaplanır?** Kullanılan miktar × parçanın kullanıldığı gündeki birim fiyatı. Fiyat sonradan
+değişse de geçmiş maliyet değişmez; kullanılmadan geri dönen parçalar düşülür, geri alınan işlemler sayılmaz. Fiyatı
+girilmemiş parçanın maliyeti **0 sayılmaz**: tabloda **—** görünür, toplamın başlığında *(eksik)* yazar ve fiyatı
+bilinen kullanımın oranı gösterilir.
 
 Haftalık Excel raporu e-postayla da gönderilebilir (*Ayarlar → Bildirim ve arka plan*).
 
@@ -963,7 +908,12 @@ Menüde en sık kullanılan *Ürünler* en üsttedir. İlk kurulumda ise önce a
     **Kategoriye yeni özellik…** ile bütün kategoriye ekleyebilirsiniz.
   - **Benzer üründen doldur…** kategori, marka, birim ve özellikleri başka üründen alır. **Kaydet ve yeni** aynı
     marka, kategori ve birimle sıradaki ürünü açar.
-  - **Diğer bilgiler** düğmesi raf, stok sınırı, fotoğraf, tedarikçi, barkod ve SKT alanlarını açar.
+  - **Depo ve stok**, **Tedarik ve kullanım** ve **Fotoğraflar** sekmelerinden ilgili alanları doldurun.
+- **İnternetten araştır:** kayıtlı kartta **Ürün bilgisi → Temel bilgiler** bölümündedir. Marka ve tam model koduyla
+  varsayılan tarayıcıda teknik belge arar. Modeli yoksa ürün adını kullanır. Üreticinin belgesinde model ekini ve etiket
+  fotoğrafını karşılaştırın. Doğruladığınız alanları **Düzenle** ile kaydedin.
+- **Kategori önerisi:** Yeni ürün adındaki açık bir eşleşme varsa önerilen kategori düğmesini seçebilirsiniz.
+  Modeli girerken **İnternetten bilgi getir** düğmesi ifm kataloğundan doğrulanmış ürün adını önizler.
 - **IFS kodu (isteğe bağlı):** herkese görünür. Yönetici dışında biri yazarsa ya da Excel'den gelirse kod
   **yönetici onayı** bekler; yönetici **Ürünler → IFS onayı**'ndan onaylar veya reddeder. IFS kodu olmayan ürünün
   hücresi talep listesinde sarı görünür. **Yalnız yönetici** Gösterge paneli'nin en üstünde eksik ve
@@ -992,16 +942,22 @@ Menüde en sık kullanılan *Ürünler* en üsttedir. İlk kurulumda ise önce a
     işaretleri yerine `-` yazın. Adı farklıysa dosya adını resim sütununa yazın (ör. `foto12.jpg`). Boş şablon
     oluşturunca klasör de açılır. Birden çok ürüne uyan resim alınmaz; ürünü bulunamayan dosyalar listelenir.
   - **Dosya boyutu:** Dosya en çok 800 MB olabilir (web'de 20 MB).
-  - **Dikkat:** uygulamanın yedeği fotoğrafları içermez; veri klasöründeki **foto** klasörünü de kopyalayın.
-- **Pasife al:** hareketi olan ürün silinmez, pasife alınır. Neden listeden seçilir (*Tedarikçi değişti*,
-  *Ürün değişti*…); *Diğer* seçilirse açıklama zorunludur.
+  - **Dikkat:** veritabanı yedeği için fotoğrafları ayrıca saklayın. Veritabanı ve fotoğrafları birlikte almak için **Tam yedek** ZIP kullanın.
+- **Pasife al:** ürün **hiçbir zaman silinmez**. Listeden kalkar ve bilgileri, fotoğrafları, rafları ve geçmişiyle
+  **Pasife alınanlar** bölümünde durur; oradan yeniden aktifleştirilebilir. Neden listeden seçilir (*Tedarikçi
+  değişti*, *Ürün değişti*…); *Diğer* seçilirse açıklama zorunludur.
 - **Sarf malzeme türü:** sürekli tüketilen parçaları (kayış, bağlama plastiği, kimyasal…) işaretleyin; Ürünler'de
   *Yalnız sarf* süzgeci bunları gösterir.
 - **Tanımlı adresler:** rafları işaretleyerek seçin; *Raf ara* kutusuna `a4` ya da `z12` yazınca liste süzülür.
 
 ### Stok kuralları
 
+Min ve hedef birlikte 0 ise ürün için o depoda stok hedefi izlenmez. Bu değerler tabloda 0 olarak görünür. Bu kural kritik stok, sipariş veya transfer önerisi oluşturmaz.
+
 ![Stok kuralları](guide/tr/20_stock_rules.png)
+
+Stok kurallarında ana depo ile küçük deponun min ve hedef değerleri ayrı tutulur. **Kullanıma göre öner** son altı ayın gerçek tüketimini kullanır. Tüketim geçmişi yoksa önce fiilen stoklanan kritik parçalar için başlangıç eşiği belirleyin. Küçük depoya transfer hedefi koyarken ana depodaki kullanılabilir stoğu ve mevcut min değerini birlikte değerlendirin.
+
 
 Her ürün için ana depo ve küçük depo **min / max** değerleri. Değerleri tabloda düzenleyip
 **Değişiklikleri kaydet** düğmesine basın.
@@ -1024,6 +980,8 @@ Sağda makineye uyan parçalar görünür. Bu liste elle eklenir ve bir parça m
 
 ### Listeler ve tanımlar
 
+![Kategori düzenleme](guide/tr/25_categories.png)
+
 **Tanımlar → Listeler.** Formlarda seçilen her şey burada tanımlanır. Soldaki menü üç gruptan oluşur; grubun adı
 listenin nerede kullanıldığını söyler. Bir bölümü seçince ne işe yaradığı üstte yazar:
 
@@ -1036,6 +994,10 @@ listenin nerede kullanıldığını söyler. Bir bölümü seçince ne işe yara
 | | **Ekipman türü, kişi ve yer** | Ekipman türleri, kişiler (kullanıcılar + eklenen adlar) ve yerler. |
 | **Kontrol ve düzeltme** | **Eksik ürün bilgileri** | Eksik / hatalı ürün bilgileri; ürüne çift tıklayıp formda tamamlayın. |
 | | **Benzer yazımları birleştir** | Aynı şeyin farklı yazımlarını tek yazımda birleştirir; kullanan ürünler de güncellenir. |
+
+Kategori listesinden ad, stok kodu öneki veya teknik özellik adıyla arama yapın. Bir kategori seçip adını, kod önekini ve
+alanlarını düzenleyin. **Eksikleri ekle** seçili şablondan boş tanımları getirir. **Kaydet** ile uygularsınız.
+Önek, kayıttan sonra oluşturulan yeni kartlarda kullanılır. Örneğin `KNV-0001` ve `01.1.01-0001` geçerli stok kodlarıdır.
 
 > **İpucu:** listeye yeni ad eklemek için bölümü seçip **Yeni ekle**'ye basın; yazımı düzeltmek için satırı seçip
 > **Düzelt** deyin — o adı kullanan bütün kayıtlar yeni yazımı gösterir. Kullanılmayan bir adı **Pasif yap** ile
@@ -1113,7 +1075,7 @@ Yalnız bilgi amaçlıdır; **stoğu ve hareketleri etkilemez**.
 | **Bildirim ve arka plan** | Pencere kapalıyken arka planda çalışma, Windows açılışında başlatma; günlük e-posta özeti ve haftalık Excel raporu |
 | **Web sunucusu** | Telefon / tablet erişimi: başlat / durdur, port, adres ve QR, sertifika (*Bu bilgisayara güven*), açık oturumlar, erişim kaydı ([Bölüm 14](#14-saha-terminali)) |
 | **Destek** | Sistem bilgisini kopyala, destek paketi oluştur, işlem günlüğünü aç |
-| **Hakkında** | Sürüm; **Cihaz kilidi:** bu bilgisayarın durumu, **Kayıtlı** (koddaki ad), cihaz kodu, *Etkinleştirme kodu gir…*; **Güncelleme:** ağ klasöründeki yeni sürümü denetler, **Güncelle** düğmesi önce yedek alır, kurulum dosyasının imzasını denetler ve kurulumu başlatır (imzasız ya da değiştirilmiş dosya çalıştırılmaz); **Lisans ve sözleşmeler** (MIT lisansı, kullanım bilgileri ve KVKK metni) |
+| **Hakkında** | Sürüm; **Güncelleme:** ağ klasöründeki yeni sürümü denetler, **Güncelle** düğmesi önce yedek alır, kurulum dosyasının imzasını denetler ve kurulumu başlatır (imzasız ya da değiştirilmiş dosya çalıştırılmaz); **Lisans ve sözleşmeler** (MIT lisansı, kullanım bilgileri ve KVKK metni) |
 
 > **Yedek kopyası mutlaka ayarlanmalı.** Resimler de kopyalanır; son 30 yedek ve son 12 ayın birer yedeği saklanır.
 > Geri yüklerken resimleri kopyadaki `foto` klasöründen veri klasöründeki `foto` klasörüne kopyalayın. Ayarlanmazsa yedekler yalnız bu bilgisayarda durur; disk bozulursa veri
@@ -1122,10 +1084,14 @@ Yalnız bilgi amaçlıdır; **stoğu ve hareketleri etkilemez**.
 > **Veri güvenliği:** Her hareket bir öncekine bağlı bir mühürle kaydedilir. Veritabanı uygulama dışından
 > değiştirilirse *Stok tutarlılığını kontrol et* ve saatlik arka plan denetimi bunu bildirir.
 >
-> **Bilgisayar değişince:** yeni bilgisayar kendi cihaz koduyla yeniden etkinleştirilir. Verileri taşımak için
+> **Bilgisayar değişince:** verileri taşımak için
 > eski bilgisayarda yedek alıp yenisinde *Veri ve yedek → Geri yükle* kullanın.
 
 ---
+
+**Ayarlar → Hakkında → Sürüm bilgileri** kurulu sürümü ve kaydı bulunan sürümleri gösterir. **Sürüm notları** düğmesi sürüm başlıklarıyla aranabilen değişiklik geçmişini açar.
+
+![Sürüm](guide/tr/28_about.png)
 
 ## 21. İlk kurulum (yönetici)
 
@@ -1133,7 +1099,7 @@ Uygulamayı yeni kurduysanız şu sırayı izleyin; her adım bir sonrakinin ön
 
 | # | Adım | Nerede |
 |---|---|---|
-| 1 | Bilgisayarı etkinleştirin, yönetici hesabını oluşturun | İlk açılış |
+| 1 | Yönetici hesabını oluşturun | İlk açılış |
 | 2 | **Yedek kopyası** klasörünü (ağ / USB) ayarlayın | Ayarlar → Veri ve yedek |
 | 3 | Raf adreslerini üretin, raf etiketlerini basıp yapıştırın | Adresler → Toplu adres üret; Etiketler → adres etiketleri |
 | 4 | Kategorileri ve ürünleri tanımlayın (veya Excel'den aktarın) | Ürünler |
@@ -1154,7 +1120,7 @@ Hiç miktar yazılmamış dosya yalnız rafları ve bilgileri kaydeder; toplu y�
 
 | Sayfa | Ne yazılır |
 |---|---|
-| **Veri Girişi** | Her satır bir ürün: bilgileri, ana / küçük depo rafı, miktarı, min ve hedefi. Yazdığınız raf kendiliğinden açılır. |
+| **Veri Girişi** | Her satır bir ürün: bilgileri, ana depo rafı ve iki deponun miktar, min ve hedef değerleri. Yazdığınız ana depo rafı kendiliğinden açılır. |
 | **Ek stok** | Yalnız ürün birden çok raftaysa veya **SKT**'si varsa. Ürünün stok kodunu, ürün kodunu ya da tam adını yazın. |
 | **Adresler** | İsteğe bağlı: henüz ürünü olmayan raflar. |
 | **Makineler, Kategoriler** | İsteğe bağlı. |
@@ -1198,6 +1164,7 @@ Hiç miktar yazılmamış dosya yalnız rafları ve bilgileri kaydeder; toplu y�
 - *Son kullanma* ve *parti yaşı* raporları: süresi geçen ve atıl stoğu ayıklayın.
 - *Kullanıma göre öner* ile min / max değerlerini güncelleyin.
 - Yedek kopyası klasöründe güncel yedek olduğunu kontrol edin.
+- **Ayarlar → Veri ve yedek → Yedeği sına…** ile bir kopyayı sınayın. Prova geçici veritabanında şemayı, stok bakiyelerini ve kayıt mühürlerini kontrol eder.
 
 ---
 
@@ -1219,7 +1186,6 @@ Hiç miktar yazılmamış dosya yalnız rafları ve bilgileri kaydeder; toplu y�
 | "Veritabanı meşgul" | Başka bir bilgisayar o an kayıt yapıyordur. Birkaç saniye sonra tekrar deneyin; hiçbir şey yarım kaydedilmez. |
 | Kritik stok uyarısı sürüyor | *Raporlar → Eksik / sipariş listesi* ile satın almayı başlatın. Küçük depo uyarısında **Transfer et** düğmesine basın. |
 | Hesabım kilitlendi | Çok sayıda hatalı parola girildi. Birkaç dakika bekleyin veya yönetici *Kullanıcılar → Kilidi aç* der. |
-| Açılışta etkinleştirme penceresi çıkıyor | Bu bilgisayar etkin değil. Penceredeki cihaz kodunu satıcınıza iletin, gelen kodu girin. |
 
 Sorun sürerse **Ayarlar → Destek → Destek paketi oluştur** ile oluşan dosyayı destek sorumlusuna gönderin.
 

@@ -214,3 +214,14 @@ def test_network_database_does_not_use_wal(tmp_path, monkeypatch):
         e.dispose()
         with closing(sqlite3.connect(f)) as c:
             assert c.execute("PRAGMA journal_mode").fetchone()[0] == want
+
+
+def test_failed_restore_trial_keeps_live_ledger(engine, tmp_path, monkeypatch):
+    with session_scope(engine) as s:
+        _with_stock(s)
+    backup = db.backup_database(engine, tmp_path)
+    before = db.inspect_backup(engine.url.database)
+    monkeypatch.setattr(db, "health_check", lambda trial: ["trial failed"])
+    with pytest.raises(ValueError, match="trial failed"):
+        db.restore_database(engine, backup)
+    assert db.inspect_backup(engine.url.database) == before

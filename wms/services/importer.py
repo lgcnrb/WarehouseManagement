@@ -43,9 +43,11 @@ def _write(path: str, title: str, headers: list[str], rows: list[list], widths: 
     return path
 
 
-def export_stock(s: Session, path: str, *, text: str = "", warehouse: str = "") -> str:
-    balances = (stock.search_stock(s, text, warehouse, limit=None)[0] if text or warehouse
-                else stock.stock_rows(s, by_batch=True))
+def export_stock(s: Session, path: str, *, text: str = "", warehouse: str = "",
+                 balances: list[dict] | None = None) -> str:
+    if balances is None:
+        balances = (stock.search_stock(s, text, warehouse, limit=None)[0] if text or warehouse
+                    else stock.stock_rows(s, by_batch=True))
     rows = [[r["location"], r["sku"], r["batch"], r["brand"], r["code"], r["name"], r["category"], r["qty"], r["unit"]]
             for r in balances]
     return _write(path, "Stok", ["Adres", "Stok Kodu", "Parti", "Marka", "Üretici Kodu", "Ürün Adı", "Kategori",

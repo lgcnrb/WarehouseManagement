@@ -43,9 +43,10 @@ MAIN, SMALL = "ANA", "KUCUK"
 WAREHOUSES = {MAIN: "Ana depo", SMALL: "Küçük depo"}
 # columns of the product sheet after the stock code: key → title
 COLUMNS = {(MAIN, "shelf"): "Ana depo rafı", (MAIN, "qty"): "Ana depo miktarı",
-           (SMALL, "shelf"): "Küçük depo rafı", (SMALL, "qty"): "Küçük depo miktarı",
+           (SMALL, "qty"): "Küçük depo miktarı",
            (MAIN, "min"): "Ana depo min", (MAIN, "max"): "Ana depo hedef",
            (SMALL, "min"): "Küçük depo min", (SMALL, "max"): "Küçük depo hedef"}
+LEGACY_SMALL_SHELF = "Küçük depo rafı"
 EXTRA_HEADS = {"product": "Ürün", "wh": "Depo", "shelf": "Raf", "qty": "Miktar", "expiry": "SKT"}
 MAX_LOTS, MAX_SUB = 9999, 99                   # a lot code has a 4-digit number per day, a sub-lot two digits
 SHELF_CODE = re.compile(r"[^\W_]+(?:[-./_][^\W_]+)*")
@@ -181,6 +182,7 @@ def _read(s: Session, wb, source: bytes, folder: Path | None) -> dict:
     if len(cols) != len(COLUMNS) or any(heads.count(picklists.key(t)) > 1 for t in COLUMNS.values()):
         raise FullLoadError("Bu dosya yükleme Excel'i değil: raf ve miktar sütunları eksik ya da iki kez var. "
                             "'Yükleme Excel'ini indir' ile alın, sütun başlıklarını değiştirmeyin.")
+    legacy_column = heads.index(picklists.key(LEGACY_SMALL_SHELF)) if picklists.key(LEGACY_SMALL_SHELF) in heads else None
     issues: list[dict] = []
 
     def issue(state, sheet, row, title, note):
@@ -193,7 +195,7 @@ def _read(s: Session, wb, source: bytes, folder: Path | None) -> dict:
                 issue(ERROR if r["state"] == xs.ERROR else WARNING, sheet, r["row"], r["title"], r["note"])
     for sheet, part in ((xs.SHEET[xs.PRODUCTS], prod), (xs.SHEET[xs.MACHINES], mach)):
         for head in part["ignored"]:
-            if xs._head(head) not in {picklists.key(t) for t in COLUMNS.values()} and INFO_MARK not in head.lower():
+            if xs._head(head) not in {picklists.key(t) for t in (*COLUMNS.values(), LEGACY_SMALL_SHELF)} and INFO_MARK not in head.lower():
                 issue(WARNING, sheet, xs.HEADER_ROW, head, "Bu sütun tanınmadı, yüklenmez")
 
     # --- products by id (stored) or by row (new)
@@ -225,6 +227,8 @@ def _read(s: Session, wb, source: bytes, folder: Path | None) -> dict:
     shelves: dict[str, tuple[str, int]] = {}                 # full code → first place in the file
 
     def shelf(v, wh, sheet, row) -> str:
+        if wh == SMALL:
+            return ""  # older spreadsheets may still contain small-depot shelf cells
         code = _shelf(v, wh)
         if not code:
             return ""
@@ -238,7 +242,10 @@ def _read(s: Session, wb, source: bytes, folder: Path | None) -> dict:
 
     for n, rec in _rows(wb, SHELVES, {"wh": "Depo", "shelf": "Raf"}):
         try:
-            if not shelf(rec["shelf"], _warehouse(rec["wh"]), SHELVES, n):
+            wh = _warehouse(rec["wh"])
+            if wh == SMALL:
+                continue  # old workbooks listed individual small-depot shelves
+            if not shelf(rec["shelf"], wh, SHELVES, n):
                 raise xs._RowError("Raf boş")
         except xs._RowError as e:
             issue(ERROR, SHELVES, n, str(rec["shelf"] or ""), str(e))
@@ -247,7 +254,7 @@ def _read(s: Session, wb, source: bytes, folder: Path | None) -> dict:
     places: dict[tuple, tuple[str, int]] = {}
     asked: set[tuple] = set()                                # products that have a quantity cell (0 is a quantity)
 
-    def put(key, wh, full, qty, expiry, sheet, row):
+    def put(key, wh, full, qty, expiry, sheet, row, legacy_shelf=""):
         if full:
             assigned[key].add(full)
         if qty is None:
@@ -261,13 +268,13 @@ def _read(s: Session, wb, source: bytes, folder: Path | None) -> dict:
             if expiry:
                 raise xs._RowError("SKT var ama miktar 0")
             return
-        place = (key, full or f"{wh}:GIRIS", expiry)
+        place = (key, full or (wh, shelf_key(legacy_shelf)), expiry)
         if place in places:
             sh, r = places[place]
             raise xs._RowError(f"Bu ürün aynı rafta ikinci kez yazılmış ({sh}, {r}. satır). Toplam miktarı tek satıra yazın")
         places[place] = (sheet, row)
         entries.append({"key": key, "wh": wh, "shelf": full, "qty": qty, "expiry": expiry, "sheet": sheet, "row": row})
-        if not full:
+        if not full and wh == MAIN:
             issue(WARNING, sheet, row, info[key]["title"], f"Raf boş: {units.fmt(qty)} {info[key]['unit']} giriş alanına konur")
         if not expiry and info[key]["has_expiry"]:
             issue(WARNING, sheet, row, info[key]["title"], "SKT'li ürün ama SKT yazılmamış; yüklemeden sonra eklenemez")
@@ -288,8 +295,10 @@ def _read(s: Session, wb, source: bytes, folder: Path | None) -> dict:
             if cell[wh, "qty"] not in (None, ""):
                 asked.add(key)                               # also a wrong quantity: it is an error, not "empty"
             try:
-                put(key, wh, shelf(cell[wh, "shelf"], wh, sheet, n),
-                    _quantity(cell[wh, "qty"], COLUMNS[wh, "qty"], unit), None, sheet, n)
+                legacy_shelf = (_shelf(cells[legacy_column], wh)
+                                if wh == SMALL and legacy_column is not None and legacy_column < len(cells) else "")
+                put(key, wh, shelf(cell.get((wh, "shelf")), wh, sheet, n),
+                    _quantity(cell[wh, "qty"], COLUMNS[wh, "qty"], unit), None, sheet, n, legacy_shelf)
             except xs._RowError as e:
                 issue(ERROR, sheet, n, title, f"{name}: {e}" if name not in str(e) else str(e))
             try:
@@ -320,7 +329,8 @@ def _read(s: Session, wb, source: bytes, folder: Path | None) -> dict:
             qty = _quantity(rec["qty"], "Miktar", info[key]["unit"])
             if not full and qty is None:
                 raise xs._RowError("Raf ve miktar boş")
-            put(key, wh, full, qty, _expiry(rec["expiry"]), EXTRA, n)
+            legacy_shelf = _shelf(rec["shelf"], wh) if wh == SMALL else ""
+            put(key, wh, full, qty, _expiry(rec["expiry"]), EXTRA, n, legacy_shelf)
         except xs._RowError as e:
             issue(ERROR, EXTRA, n, text, str(e))
     for key in sorted({*assigned, *(e["key"] for e in entries)}):
@@ -382,7 +392,7 @@ def _apply(s: Session, plan: dict, actor: str, staged: dict, backup: dict) -> di
     for full in plan["new_shelves"]:
         stock.add_location(s, full)
     ids = {("row", r["row"]): r for r in changed}
-    xs._save_products(s, changed, actor, staged)
+    xs._save_products(s, changed, actor, staged, extra_categories=plan["prod"].get("categories", ()))
     xs._save_machines(s, [r for r in plan["mach"]["rows"] if r["state"] in (xs.NEW, xs.UPDATE)], actor)
     pid = lambda key: key[1] if key[0] == "id" else ids[key]["id"]
     for key, fulls in plan["assigned"].items():
@@ -500,7 +510,7 @@ def _stored_stock(s: Session) -> tuple[dict, list[list]]:
                             .where(StockBalance.qty > 0)):
         wh = loc.warehouse.code
         if wh in WAREHOUSES and loc.kind in ("NORMAL", "GIRIS"):
-            shelf = loc.code if loc.kind == "NORMAL" else ""
+            shelf = loc.code if wh == MAIN and loc.kind == "NORMAL" else ""
             items[b.product_id][wh][shelf, stock.lot_expiry(s, b.batch)] += b.qty
             seen[b.product_id, wh].add(shelf)
         else:
@@ -526,7 +536,7 @@ def workbook(s: Session, path: str, pictures: bool = False) -> str:
     """Everything that is stored, in the form that `run` reads. An empty application gives the empty form."""
     importer._xl()
     items, left = _stored_stock(s)
-    rules = stock.get_rules(s)
+    rules = stock.get_rules(s, include_disabled=True)
     prods = catalog.list_products(s, "", active_only=True)
     cells, more = {}, []
     for p in prods:
@@ -536,7 +546,9 @@ def workbook(s: Session, path: str, pictures: bool = False) -> str:
             first = next((r for r in rows if r[2] is None), None)
             if first is not None:
                 rows.remove(first)
-            row += [first[0], first[1]] if first else ["", ""]
+            if wh == MAIN:
+                row.append(first[0] if first else "")
+            row.append(first[1] if first else "")
             more += [[p["sku"], WAREHOUSES[wh], sh, q, f"{exp:%d.%m.%Y}" if exp else "", p["name"]] for sh, q, exp in rows]
         for wh in WAREHOUSES:
             low, high = rules.get((p["id"], wh), ("", None))
@@ -558,7 +570,7 @@ def workbook(s: Session, path: str, pictures: bool = False) -> str:
                    [("Depo", 18, True), ("Raf", 18, True)])
     rows = [[WAREHOUSES[wh], code] for wh, code in s.execute(
         select(Warehouse.code, Location.code).join(Location, Location.warehouse_id == Warehouse.id)
-        .where(Location.kind == "NORMAL", Location.active.is_(True), Warehouse.code.in_(list(WAREHOUSES)))
+        .where(Location.kind == "NORMAL", Location.active.is_(True), Warehouse.code == MAIN)
         .order_by(Warehouse.code, Location.code))]
     xs._fill_sheet(ws, 2, rows, total)
     xs._dropdown(ws, 1, depots, len(rows) + total, True)

@@ -6,14 +6,14 @@ from dataclasses import replace
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPixmap
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout,
+from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout,
                              QLabel, QLineEdit, QMessageBox, QScrollArea, QSlider, QSpinBox, QVBoxLayout, QWidget)
 
 from ..services import label_templates as lt
 from ..services.label_content import SAMPLE, calibration_items
 from . import label_render as lr
 from .theme import T
-from .widgets import button, label
+from .widgets import Card, button, dialog_header, divider, label
 
 class LabelDesigner(QDialog):
     def __init__(self, ctx, template: lt.LabelTemplate, parent=None):
@@ -22,24 +22,29 @@ class LabelDesigner(QDialog):
         self.t = replace(template, show=dict(template.show), content=dict(template.content))
         self.saved_name: str | None = None
         self.setWindowTitle("Etiket şablonu tasarla")
-        self.setMinimumSize(1060, 700)
-        root = QHBoxLayout(self)
-        root.setContentsMargins(22, 20, 22, 18)
-        root.setSpacing(18)
+        area = (parent.screen() if parent else self.screen()).availableGeometry()
+        self.resize(min(1060, area.width() - 40), min(700, area.height() - 60))
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(20, 16, 20, 16)
+        outer.setSpacing(12)
+        hint = "Hazır şablon: değiştirip yeni bir adla kaydedin." if template.builtin else "Kendi şablonunuz."
+        outer.addWidget(dialog_header("Etiket şablonu", hint, "tag"))
+        root = QHBoxLayout()
+        root.setSpacing(16)
+        outer.addLayout(root, 1)
 
         scroll = QScrollArea()                 # the settings are long: reachable by scrolling on small screens too
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        scroll.setMinimumWidth(380)
         host = QWidget()
         host.setObjectName("page")
         scroll.setWidget(host)
         left = QVBoxLayout(host)
         left.setContentsMargins(0, 0, 10, 0)
-        left.setSpacing(10)
-        left.addWidget(label("Etiket şablonu", h2=True))
-        hint = "Hazır şablon: değiştirip yeni bir adla kaydedin." if template.builtin else "Kendi şablonunuz."
-        left.addWidget(label(hint, muted=True, wrap=True))
+        left.setSpacing(12)
+        base_card = Card("Temel bilgiler", icon_name="tag")
         form = QFormLayout()
         form.setVerticalSpacing(8)
         self.name = QLineEdit(template.name if not template.builtin else f"{template.name} (kopya)")
@@ -55,10 +60,12 @@ class LabelDesigner(QDialog):
         size.addWidget(QLabel("×"))
         size.addWidget(self.h)
         form.addRow("Etiket (mm)", size)
-        left.addLayout(form)
+        base_card.body.addLayout(form)
+        left.addWidget(base_card)
 
-        self.grid_box = QGroupBox("A4 yerleşimi")
-        g = QFormLayout(self.grid_box)
+        self.grid_box = Card("A4 yerleşimi", icon_name="layers")
+        g = QFormLayout()
+        g.setVerticalSpacing(8)
         self.cols, self.rows = QSpinBox(), QSpinBox()
         self.cols.setRange(1, 10)
         self.rows.setRange(1, 30)
@@ -87,10 +94,12 @@ class LabelDesigner(QDialog):
         auto = button("Ortala", tip="Kenar boşluklarını etiketler sayfaya ortalanacak şekilde hesapla")
         auto.clicked.connect(self._center)
         g.addRow("", auto)
+        self.grid_box.body.addLayout(g)
         left.addWidget(self.grid_box)
 
-        look = QGroupBox("Görünüm")
-        lf = QFormLayout(look)
+        look = Card("Görünüm", icon_name="sliders")
+        lf = QFormLayout()
+        lf.setVerticalSpacing(8)
         self.qr = QSlider(Qt.Orientation.Horizontal)
         self.qr.setRange(40, 100)
         self.qr.setValue(int(template.qr_pct))
@@ -108,12 +117,14 @@ class LabelDesigner(QDialog):
         lf.addRow("Yazı (punto)", pts)
         lf.addRow("Firma adı", self.company)
         lf.addRow("", self.border)
+        look.body.addLayout(lf)
         left.addWidget(look)
 
         # ---- label printer (roll) ----
         from ..services import rawprint
-        self.pbox = QGroupBox("Etiket yazıcısı")
-        pf = QFormLayout(self.pbox)
+        self.pbox = Card("Etiket yazıcısı", icon_name="printer")
+        pf = QFormLayout()
+        pf.setVerticalSpacing(8)
         self.dpi = QComboBox()
         for v, txt in ((203, "203 dpi (8 nokta/mm) — çoğu masaüstü termal"), (300, "300 dpi (12 nokta/mm)"),
                        (600, "600 dpi (24 nokta/mm)")):
@@ -155,39 +166,40 @@ class LabelDesigner(QDialog):
         tools.addWidget(zs)
         tools.addStretch(1)
         pf.addRow("", tools)
+        self.pbox.body.addLayout(pf)
         left.addWidget(self.pbox)
 
-        fields = QGroupBox("Parti etiketinde gösterilecekler (diğerleri Etiketler sayfasında seçilir)")
-        ff = QVBoxLayout(fields)
+        fields = Card("Parti etiketinde gösterilecekler (diğerleri Etiketler sayfasında seçilir)", icon_name="list")
         self.checks = {}
         for k, text in lt.FIELDS.items():
             cb = QCheckBox(text)
             cb.setChecked(k in template.fields("lot"))
-            ff.addWidget(cb)
+            fields.body.addWidget(cb)
             self.checks[k] = cb
         left.addWidget(fields)
         left.addStretch(1)
         root.addWidget(scroll, 5)
 
-        right = QVBoxLayout()
-        right.setSpacing(10)
-        right.addWidget(label("Önizleme (gerçek orana göre)", muted=True))
+        pcard = Card("Önizleme (gerçek orana göre)", icon_name="search")
         self.pic = QLabel()
         self.pic.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.pic.setFixedHeight(270)
+        self.pic.setMinimumWidth(260)
+        self.pic.setFixedHeight(260)
         self.pic.setStyleSheet(f"background:{T.c['grid']}; border-radius:8px;")
-        right.addWidget(self.pic)
+        pcard.body.addWidget(self.pic)
         self.sheet_pic = QLabel()
         self.sheet_pic.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.sheet_pic.setFixedHeight(230)
+        self.sheet_pic.setFixedHeight(220)
         self.sheet_pic.setToolTip("A4 tabakada yerleşim")
-        right.addWidget(self.sheet_pic)
-        right.addStretch(1)
+        pcard.body.addWidget(self.sheet_pic)
+        pcard.body.addStretch(1)
         self.info = label("", muted=True, wrap=True)
-        right.addWidget(self.info)
+        pcard.body.addWidget(self.info)
         self.warn = label("", wrap=True)
         self.warn.setProperty("error", True)
-        right.addWidget(self.warn)
+        pcard.body.addWidget(self.warn)
+        root.addWidget(pcard, 5)
+        outer.addWidget(divider())
         btns = QHBoxLayout()
         if not template.builtin:
             d = button("Şablonu sil", "trash", variant="danger")
@@ -200,8 +212,7 @@ class LabelDesigner(QDialog):
         ok = button("Kaydet ve kullan", "check", variant="primary")
         ok.clicked.connect(self._save)
         btns.addWidget(ok)
-        right.addLayout(btns)
-        root.addLayout(right, 6)
+        outer.addLayout(btns)
 
         for w in (self.w, self.h, self.ml, self.mt, self.gx, self.gy, self.title_pt, self.text_pt):
             w.valueChanged.connect(self._update)
@@ -275,11 +286,24 @@ class LabelDesigner(QDialog):
         self.ml.setValue(max(0.0, (lt.A4_W - t.cols * t.w_mm - (t.cols - 1) * t.gap_x_mm) / 2))
         self.mt.setValue(max(0.0, (lt.A4_H - t.rows * t.h_mm - (t.rows - 1) * t.gap_y_mm) / 2))
 
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        self._update()
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        self._update()
+
     def _update(self, *_):
         t = self._collect()
         self.grid_box.setVisible(t.sheet == "A4")
-        scale = min(440 / t.w_mm, 240 / t.h_mm)
-        self.pic.setPixmap(QPixmap.fromImage(lr.preview(t, SAMPLE, scale)))
+        avail_w = self.pic.width() - 16
+        max_w = max(200, min(440, avail_w)) if avail_w > 180 else 300
+        scale = min(max_w / t.w_mm, 240 / t.h_mm)
+        pm = QPixmap.fromImage(lr.preview(t, SAMPLE, scale))
+        if pm.width() > max_w or pm.height() > 244:
+            pm = pm.scaled(max_w, 244, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        self.pic.setPixmap(pm)
         if t.sheet == "A4":
             self.sheet_pic.setPixmap(QPixmap.fromImage(lr.sheet_preview(t, SAMPLE, 0.74)))
             self.sheet_pic.setVisible(True)

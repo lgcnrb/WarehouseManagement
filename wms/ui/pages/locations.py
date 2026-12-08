@@ -6,6 +6,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QComboBox, QFormLayout, QHBoxLayout, QLineEdit, QSpinBox
 
 from ...config import LOCATION_KINDS
+from ...db import SMALL_STOCK
 from ...services import stock
 from ..base import Cell, Page, make_table, selected_key, set_rows
 from ..widgets import Card, Segmented, button, label
@@ -13,7 +14,7 @@ from ..widgets import Card, Segmented, button, label
 
 class LocationsPage(Page):
     title = "Adresler"
-    subtitle = "Ana depo ve küçük depo rafları (A1-1, B2-3…) ve özel alanlar"
+    subtitle = "Ana depo rafları, küçük depo stoku ve özel alanlar"
 
     def __init__(self, ctx):
         super().__init__(ctx)
@@ -37,17 +38,13 @@ class LocationsPage(Page):
         row.addWidget(left, 3)
 
         right = QVBoxLayout_()
-        guide = Card("Adres nasıl oluşturulur?")
-        guide.body.addWidget(label("Raf kodu: raf harfi + bölme - kat (ör. A3-2 = A rafı, 3. bölme, 2. kat). "
-                                   "Önce Toplu adres üret ile rafların hepsini birden oluşturun; sonradan tek "
-                                   "raf eklemek için Tek adres ekle. Hem Ana depo hem Küçük depo "
-                                   "için geçerlidir. Giriş alanı, ekipman alanı, yolda ve karantina sistem adresleridir; "
-                                   "elle oluşturulmaz.", muted=True, wrap=True))
-        c1 = Card("Tek adres ekle", "Depoyu seçin, raf kodunu yazın")
+        guide = Card("Adres nasıl oluşturulur?", icon_name="info")
+        guide.body.addWidget(label("Ana depoda raf kodunu harf, bölme ve kat ile oluşturun (ör. A3-2). "
+                                   "Küçük depoda ürünler raf adresi olmadan, miktarlarıyla izlenir.", muted=True, wrap=True))
+        c1 = Card("Tek adres ekle", "Depoyu seçin, raf kodunu yazın", icon_name="plus")
         f1 = QFormLayout()
         self.one_wh = QComboBox()
         self.one_wh.addItem("Ana depo", "ANA")
-        self.one_wh.addItem("Küçük depo", "KUCUK")
         self.one = QLineEdit()
         self.one.setPlaceholderText("E1-1")
         self.one.setMinimumHeight(36)
@@ -62,11 +59,10 @@ class LocationsPage(Page):
         c1.body.addWidget(b)
         self.one.textChanged.connect(self._one_preview)
         self.one_wh.currentIndexChanged.connect(self._one_preview)
-        c2 = Card("Toplu adres üret", "Raf harfi × bölme × kat")
+        c2 = Card("Toplu adres üret", "Raf harfi × bölme × kat", icon_name="layers")
         f = QFormLayout()
         self.g_wh = QComboBox()
         self.g_wh.addItem("Ana depo", "ANA")
-        self.g_wh.addItem("Küçük depo", "KUCUK")
         self.g_rows = QLineEdit("E,F")
         self.g_bays = QSpinBox()
         self.g_bays.setRange(1, 99)
@@ -102,6 +98,7 @@ class LocationsPage(Page):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setWidget(host)
         row.addWidget(scroll, 2)
+        self.shelf_forms = (c1, c2)
         allowed = ctx.can("catalog")
         c1.setEnabled(allowed)
         c2.setEnabled(allowed)
@@ -111,6 +108,9 @@ class LocationsPage(Page):
         if ":" in code:                                   # a full code typed (ANA:E1-1): the warehouse follows it
             wh, code = code.split(":", 1)
             i = self.one_wh.findData(wh)
+            if i < 0:
+                self.one_preview.setText("Raf yalnızca ana depoda oluşturulabilir")
+                return
             if i >= 0 and i != self.one_wh.currentIndex():
                 self.one_wh.setCurrentIndex(i)
         self.one_preview.setText(f"Oluşacak adres: {self.one_wh.currentData()}:{code}" if code else "")
@@ -124,11 +124,12 @@ class LocationsPage(Page):
 
     def refresh(self, *_):
         super().refresh()
-        if self.wh.current in ("ANA", "KUCUK"):        # the forms follow the selected warehouse
+        if self.wh.current == "ANA":        # the forms follow the selected warehouse
             for combo in (self.one_wh, self.g_wh):
                 combo.setCurrentIndex(max(0, combo.findData(self.wh.current)))
         with self.ctx.scope() as s:
-            locs = stock.list_locations(s, self.wh.current or None)
+            locs = [l for l in stock.list_locations(s, self.wh.current or None)
+                    if l["wh"] != "KUCUK" or l["full"] == SMALL_STOCK]
             totals = stock.totals(s)
         agg = {}
         for (lid, pid), q in totals.items():
@@ -136,10 +137,13 @@ class LocationsPage(Page):
             a[0] += 1
             a[1] += q
         tones = {"NORMAL": "primary", "GIRIS": "warning", "TRANSIT": "warning", "KARANTINA": "danger", "ALAN": "success"}
-        set_rows(self.table, [[Cell(l["full"], bold=True), l["wh"], Cell(LOCATION_KINDS[l["kind"]], tones[l["kind"]]),
+        for form in self.shelf_forms:
+            form.setVisible(self.wh.current in ("", "ANA"))
+        set_rows(self.table, [[Cell("Küçük depo" if l["full"] == SMALL_STOCK else l["full"], bold=True), l["wh"],
+                               Cell("Rafsız stok alanı" if l["full"] == SMALL_STOCK else LOCATION_KINDS[l["kind"]], tones[l["kind"]]),
                                agg.get(l["id"], [0, 0])[0], agg.get(l["id"], [0, 0])[1]] for l in locs],
                  [l["full"] for l in locs], preserve_selection=True)
-        self.kinds = {l["full"]: l["kind"] for l in locs}
+        self.kinds = {l["full"]: l["kind"] for l in locs if l["wh"] == "ANA"}
         self._sync()
 
     def _sync(self):
@@ -154,7 +158,9 @@ class LocationsPage(Page):
     def add_one(self):
         code = self.one.text().strip().upper()
         if ":" in code:
-            code = code.split(":", 1)[1]
+            warehouse, code = code.split(":", 1)
+            if warehouse != self.one_wh.currentData():
+                return self.ctx.fail("Raf yalnızca ana depoda oluşturulabilir")
         if not code:
             return self.ctx.fail("Raf kodunu yazın (ör. E1-1)")
         addr = f"{self.one_wh.currentData()}:{code}"

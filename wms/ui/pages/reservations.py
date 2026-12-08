@@ -22,7 +22,7 @@ class ReservationsPage(Page):
     def __init__(self, ctx):
         super().__init__(ctx)
         self.edit = ctx.can("plan")                 # reservations are opened by an engineer / administrator
-        form = Card("Parça ayır", "Planlı bakım / iş emri için gereken parçayı şimdiden ayırın")
+        form = Card("Parça ayır", "Planlı bakım / iş emri için gereken parçayı şimdiden ayırın", icon_name="plus")
         r1 = QHBoxLayout()
         self.f_prod = QComboBox()
         self.f_prod.setEditable(True)
@@ -63,7 +63,7 @@ class ReservationsPage(Page):
         self.setTabOrder(self.f_qty, self.f_note)
         self.body.addWidget(form)
 
-        card = Card("Ayrılan parçalar")
+        card = Card("Ayrılan parçalar", icon_name="archive")
         self.filter = Segmented([("open", "Açık"), ("all", "Tümü")], "open")
         self.filter.changed.connect(lambda *_: self.refresh())
         card.actions.addWidget(self.filter)

@@ -1,0 +1,5 @@
+target-version = "py313"
+extend-exclude = ["_archive", "build", "dist", "release"]
+
+[lint]
+select = ["F", "E9"]

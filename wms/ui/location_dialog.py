@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import QDialog, QHBoxLayout, QLineEdit, QMessageBox, QVBoxL
 
 from ..services import auth, stock
 from .base import Cell, make_table, selected_key, set_rows
-from .widgets import button, label
+from .widgets import Card, button, dialog_header, divider, label
 
 
 class LocationDialog(QDialog):
@@ -14,14 +14,15 @@ class LocationDialog(QDialog):
         super().__init__(parent)
         self.ctx, self.full, self.use = ctx, full, {}
         self.setWindowTitle("Adresi düzenle")
-        self.resize(760, 560)
+        self.resize(780, 600)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(22, 20, 22, 18)
+        lay.setContentsMargins(20, 16, 20, 16)
         lay.setSpacing(12)
-        self.title = label("", h2=True)
-        lay.addWidget(self.title)
+        hdr = dialog_header(full, "Raf kodunu değiştirin veya bu rafa tanımlı ürünleri yönetin", "pin")
+        self.title = hdr.title
+        lay.addWidget(hdr)
+        code_card = Card("Raf kodu", "Stok, ürün tanımları ve geçmiş bu rafta kalır; etiketi yeniden basın", icon_name="edit")
         row = QHBoxLayout()
-        row.addWidget(label("Raf kodu"))
         self.code = QLineEdit(full.split(":", 1)[1])
         self.code.setMaxLength(30)
         self.code.setMinimumHeight(36)
@@ -31,29 +32,30 @@ class LocationDialog(QDialog):
         save.setAutoDefault(False)
         save.clicked.connect(self.rename)
         row.addWidget(save)
-        lay.addLayout(row)
-        lay.addWidget(label("Bu rafa tanımlı ürünler", h2=True))
-        self.table = make_table(["Stok kodu", "Ürün", "Raftaki miktar"], stretch=1, keep=[0])
-        self.table.empty_text = "Bu rafa tanımlı ürün yok"
-        self.table.itemSelectionChanged.connect(self._sync)
-        lay.addWidget(self.table, 1)
-        row = QHBoxLayout()
+        code_card.body.addLayout(row)
+        lay.addWidget(code_card)
+
+        prod_card = Card("Bu rafa tanımlı ürünler", icon_name="box")
         self.add = button("Ürün ekle…", "plus")
         self.add.clicked.connect(self.add_product)
         self.drop = button("Seçileni kaldır", "x", tip="Stoğu bu rafta olan ürün kaldırılamaz")
         self.drop.clicked.connect(self.drop_product)
-        row.addWidget(self.add)
-        row.addWidget(self.drop)
-        row.addStretch(1)
-        lay.addLayout(row)
+        prod_card.actions.addWidget(self.add)
+        prod_card.actions.addWidget(self.drop)
+        self.table = make_table(["Stok kodu", "Ürün", "Raftaki miktar"], stretch=1, keep=[0])
+        self.table.empty_text = "Bu rafa tanımlı ürün yok"
+        self.table.itemSelectionChanged.connect(self._sync)
+        prod_card.body.addWidget(self.table, 1)
+        lay.addWidget(prod_card, 1)
         self.err = label("", wrap=True)
         self.err.setProperty("error", True)
         lay.addWidget(self.err)
+        lay.addWidget(divider())
         row = QHBoxLayout()
         delete = button("Adresi sil", "trash", variant="danger")
         delete.setAutoDefault(False)
         delete.clicked.connect(self.delete)
-        close = button("Kapat")
+        close = button("Kapat", variant="primary")
         close.clicked.connect(self.accept)
         row.addWidget(delete)
         row.addStretch(1)

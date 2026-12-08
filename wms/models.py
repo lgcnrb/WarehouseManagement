@@ -12,6 +12,17 @@ class Base(DeclarativeBase):
     pass
 
 
+class PriceChange(Base):
+    __tablename__ = "price_change"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("product.id"), index=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, index=True)
+    old_price: Mapped[float | None] = mapped_column(Float)
+    new_price: Mapped[float | None] = mapped_column(Float)
+    currency: Mapped[str] = mapped_column(String(3))
+    username: Mapped[str] = mapped_column(String(80))
+
+
 class Warehouse(Base):
     __tablename__ = "warehouse"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -39,8 +50,9 @@ class Category(Base):
     __tablename__ = "category"
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(80), unique=True)
-    prefix: Mapped[str] = mapped_column(String(6), default="")     # stock code prefix: KNV → KNV-0001
+    prefix: Mapped[str] = mapped_column(String(16), default="")     # stock code prefix: KNV → KNV-0001 or 01.1.01 → 01.1.01-0001
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("category.id"), nullable=True)
+    family: Mapped[str] = mapped_column(String(80), default="", server_default="")
     fields_json: Mapped[str] = mapped_column(Text, default="[]")  # [{"key","label","type","unit"}]
 
     @property
@@ -294,6 +306,10 @@ class Movement(Base):
     order_no: Mapped[str] = mapped_column(String(30), default="", index=True)   # linked order (add stock)
     # manufacturer expiry date: entered at goods receipt (RECEIVE), carried to the lot-creating movement at putaway
     expiry: Mapped[date | None] = mapped_column(Date, nullable=True)
+    machine_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    machine_line: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    usage_unit: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    cost_currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     unit_cost: Mapped[float | None] = mapped_column(Float, nullable=True)   # product price at that moment
     # immutability seal: previous movement's seal + this movement's fields (HMAC-SHA256) — see seal.py
     seal: Mapped[str] = mapped_column(String(64), default="")

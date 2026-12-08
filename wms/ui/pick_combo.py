@@ -2,12 +2,13 @@
 # Depo Yönetimi (WarehouseManagement): https://github.com/lgcnrb — see LICENSE.
 # SPDX-License-Identifier: MIT
 """Pick-only list field (brand, supplier, technical value) + "New" for the catalog permission, with a look-alike check.
-Nothing can be typed into the field itself, so two people cannot write the same name two ways."""
-from PyQt6.QtCore import pyqtSignal
-from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QInputDialog, QMessageBox, QWidget
+Typing searches the list; only selected list values can be saved."""
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtWidgets import QComboBox, QCompleter, QHBoxLayout, QInputDialog, QVBoxLayout, QWidget
 
 from ..services import picklists
-from .widgets import button
+from .widgets import button, label
+from ..i18n import t
 
 NONE = "— seçin —"
 
@@ -15,15 +16,25 @@ NONE = "— seçin —"
 class PickCombo(QWidget):
     changed = pyqtSignal(str)
 
-    def __init__(self, ctx, kind: str, optional: bool = True, parent=None, none_text: str = NONE):
+    def __init__(self, ctx, kind: str, optional: bool = True, parent=None, none_text: str = NONE, *, strict: bool = False):
         super().__init__(parent)
         self.none_text = none_text
+        self.strict = strict
         self.ctx, self.kind, self.optional = ctx, kind, optional
-        lay = QHBoxLayout(self)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        lay = QHBoxLayout()
+        layout.addLayout(lay)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
         self.box = QComboBox()
         self.box.setMaxVisibleItems(20)
+        self.box.setEditable(True)
+        self.box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.box.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        self.box.completer().setFilterMode(Qt.MatchFlag.MatchContains)
+        self.box.lineEdit().editingFinished.connect(self._finish_search)
         self.box.setMinimumHeight(36)
         self.box.currentIndexChanged.connect(lambda *_: self.changed.emit(self.value()))
         lay.addWidget(self.box, 1)
@@ -32,7 +43,37 @@ class PickCombo(QWidget):
         self.new.clicked.connect(self.add_new)
         self.new.setVisible(ctx.can("catalog"))
         lay.addWidget(self.new)
+        self.feedback = label("", wrap=True)
+        self.feedback.setProperty("error", True)
+        self.feedback.hide()
+        if strict:
+            layout.addWidget(self.feedback)
+            self.box.lineEdit().textEdited.connect(lambda: self.feedback.hide())
+            self.box.activated.connect(lambda: self.feedback.hide())
         self.reload()
+
+    def _finish_search(self):
+        text = self.box.currentText().strip()
+        if text == self.box.itemText(self.box.currentIndex()):
+            self.feedback.hide()
+            return
+        key = picklists.key(text)
+        matches = [i for i in range(1, self.box.count()) if key and picklists.key(self.box.itemText(i)) == key]
+        if len(matches) == 1:
+            self.box.setCurrentIndex(matches[0])
+        elif self.strict:
+            self.feedback.setText(t("Listeden bir değer seçin. Boş bırakmak için ilk seçeneği kullanın."))
+            self.feedback.show()
+            return
+        self.feedback.hide()
+        self.box.setEditText(self.box.itemText(self.box.currentIndex()))
+
+    def checked_value(self) -> str:
+        self._finish_search()
+        if self.strict and self.box.currentText().strip() != self.box.itemText(self.box.currentIndex()):
+            self.box.setFocus()
+            raise ValueError("Listeden bir değer seçin. Boş bırakmak için ilk seçeneği kullanın.")
+        return self.value()
 
     def set_kind(self, kind: str):
         self.kind = kind
@@ -61,6 +102,8 @@ class PickCombo(QWidget):
             self.box.addItem(v, v)
             i = self.box.count() - 1
         self.box.setCurrentIndex(max(0, i))
+        self.box.setEditText(self.box.itemText(self.box.currentIndex()))
+        self.feedback.hide()
 
     def setEnabled(self, on: bool):          # noqa: N802 (Qt name)
         self.box.setEnabled(on)
@@ -75,13 +118,22 @@ class PickCombo(QWidget):
             with self.ctx.scope() as s:
                 name = picklists.add(s, self.kind, text, self.ctx.username)
         except picklists.SimilarExists as e:
-            if QMessageBox.question(self, "Benzer kayıt var",
-                                    f"Listede benzer kayıt var: {', '.join(e.similar)}\n\nAynı şeyse Hayır deyip listeden "
-                                    f"onu seçin. '{text.strip()}' gerçekten farklı mı, yine de eklensin mi?") \
-                    != QMessageBox.StandardButton.Yes:
-                return self.set_value(e.similar[0])
-            with self.ctx.scope() as s:
-                name = picklists.add(s, self.kind, text, self.ctx.username, confirm_similar=True)
+            can_add = self.kind != picklists.BRAND or self.ctx.user["role"] == "ADMIN"
+            add_distinct = t("Farklı bir kayıt oluştur")
+            choices = [*e.similar, *([add_distinct] if can_add else [])]
+            choice, selected = QInputDialog.getItem(self, t("Benzer kayıt var"),
+                                                     t("Mevcut değeri seçin veya işlemi iptal edin."),
+                                                     choices, 0, False)
+            if not selected:
+                return
+            if choice != add_distinct:
+                self.reload(choice)
+                return
+            try:
+                with self.ctx.scope() as s:
+                    name = picklists.add(s, self.kind, text, self.ctx.username, confirm_similar=True)
+            except picklists.PickListError as error:
+                return self.ctx.warn(str(error))
         except picklists.PickListError as e:
             hit = None
             with self.ctx.scope() as s:

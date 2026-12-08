@@ -86,7 +86,7 @@ function. So the same rule works identically on the desktop screen, the field te
 | `PickValue`, `Supplier` | shared lists |
 | `Setting` | app settings (key → value) |
 
-The schema version is kept in `PRAGMA user_version` (currently 33). When a new version starts, `db.migrate()` adds
+The schema version is kept in `PRAGMA user_version` (currently 36). When a new version starts, `db.migrate()` adds
 missing columns and runs the migrations in order; **an automatic backup is taken before migrating**.
 
 ---

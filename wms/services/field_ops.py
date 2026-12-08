@@ -284,7 +284,7 @@ def execute(s: Session, user: dict, op: str, product_id: int, qty: float, src: s
     else:
         wh = dst if dst in ("ANA", "KUCUK") else "KUCUK"
         stock.area_take(s, product_id, src, qty, consume=False, return_wh=wh, **kw)
-        text = f"{units.fmt(qty)} {u} {p.sku} → {wh}:GIRIS (iade)"
+        text = f"{units.fmt(qty)} {u} {p.sku} → {stock.receiving_address(wh)} (iade)"
     mid = s.scalar(select(func.min(Movement.id)).where(Movement.op_id == op_id))
     return {"movement_id": mid, "text": text, "new_lots": stock.new_lots_of_op(s, op_id)}
 

@@ -53,7 +53,7 @@ def tween(owner, start: float, end: float, ms: int, on_value, easing=QEasingCurv
             old.stop()
         except RuntimeError:
             pass
-    if not enabled() or ms <= 0:
+    if not enabled() or ms <= 0 or float(start) == float(end):
         on_value(end)
         return
     a = QVariantAnimation(owner)

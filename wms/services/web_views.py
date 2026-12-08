@@ -6,10 +6,12 @@ pages use, shaped as plain JSON-ready dicts. Quantities only: price / value fiel
 (user, 2026-11-17: no cost on any screen)."""
 from datetime import date, datetime, timedelta
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import money, units
 from ..config import LOCATION_KINDS, PERMISSIONS, WARNING_FACTOR, can
+from ..models import Warehouse
 from ..navigation import NAV, SECTION_OF
 from . import catalog, report_builder as rb, reports, stock
 
@@ -56,9 +58,7 @@ def todo(s: Session, role, crit: list | None = None) -> list[dict]:
     role = user["role"]
     mine = set(pages_for(user))
     crit = crit if crit is not None else reports.critical_items(s, _factor(s))
-    rows = stock.stock_rows(s)
-    entry = {r["product_id"] for r in rows if r["kind"] == "GIRIS" and r["qty"] > 0}
-    area = {r["product_id"] for r in rows if r["kind"] == "ALAN" and r["qty"] > 0}
+    entry, area = stock.pending_stock_counts(s)
     small = [c for c in crit if c["wh"] == "KUCUK" and c["status"] != "YETERLİ"]
     main = [c for c in crit if c["wh"] == "ANA" and c["status"] == "KRİTİK"]
     from . import maintenance
@@ -82,11 +82,11 @@ def todo(s: Session, role, crit: list | None = None) -> list[dict]:
               rep and can(role, "ifs")),
              (len(main), "ürün kritik seviyede — satın alma gerekli", "danger", "#/report/shortage",
               rep and can(role, "catalog")),
-             (len(entry), "ürün adreslenmeyi bekliyor", "warning", "#/op/putaway", op),
+             (entry, "ürün adreslenmeyi bekliyor", "warning", "#/op/putaway", op),
              (len(small), "ürün küçük depoya transfer bekliyor", "warning", "#/op/transfer", op),
              (len(overdue), "parçanın değişimi gecikti", "warning", "#/report/replacement_interval", rep),
              (len(soon), "parçanın değişimi yaklaştı", "primary", "#/report/replacement_interval", rep),
-             (len(area), "ürün alanda, kapatılmadı", "primary", "#/op/area_close", op),
+             (area, "ürün alanda, kapatılmadı", "primary", "#/op/area_close", op),
              (cs["review"], "sayım onay bekliyor", "danger", "#/stock_adjust/review", cnt and can(role, "approve")),
              (expiring, "partinin son kullanma tarihi yaklaştı / geçti", "warning", "#/report/expiry", rep),
              (cs["open"], "raf sayılmayı bekliyor", "primary", "#/stock_adjust/count", cnt and can(role, "count")),
@@ -116,9 +116,9 @@ def shell(s: Session, role) -> dict:
 
 def dashboard(s: Session, role="VIEWER", days: int = 30, heat_wh: str = "ANA") -> dict:
     f = _factor(s)
-    k = reports.kpis(s, f)
-    k.pop("value", None)                                  # never money
     crit = reports.critical_items(s, f)
+    k = reports.kpis(s, f, critical=crit)
+    k.pop("value", None)                                  # never money
     tr = reports.trend(s, days)
     heat = reports.heatmap(s, heat_wh if heat_wh in ("ANA", "KUCUK") else "ANA")
     return {
@@ -172,19 +172,16 @@ def movements(s: Session, text: str = "", days: int = 30, limit: int = 2000, typ
 
 
 def products(s: Session, text: str = "", category_id: int | None = None, inactive: bool = False) -> dict:
-    tot: dict[int, dict] = {}
-    for r in stock.stock_rows(s):
-        if r["qty"] <= 0 or r["kind"] in ("TRANSIT", "KARANTINA"):
-            continue
-        d = tot.setdefault(r["product_id"], {})
-        key = "area" if r["kind"] == "ALAN" else r["wh"]
-        d[key] = units.norm(d.get(key, 0) + r["qty"])
+    available, totals = stock.available_map(s), stock.product_totals(s)
+    warehouses = dict(s.execute(select(Warehouse.code, Warehouse.id)).all())
     rows = []
-    cat_fields = {c["id"]: c["fields"] for c in catalog.list_categories(s)}
+    categories = catalog.list_categories(s)
+    cat_fields = {c["id"]: c["fields"] for c in categories}
     rules = stock.get_rules(s)
     factor = _factor(s)
-    for p in catalog.list_products(s, text, category_id, active_only=not inactive):
-        q = tot.get(p["id"], {})
+    for p in catalog.list_products(s, text, category_id, inactive_only=inactive):
+        q = {wh: available.get((p["id"], warehouses.get(wh)), 0) for wh in ("ANA", "KUCUK")}
+        area = totals.get(p["id"], {}).get("area", 0)
         st = ""
         for wh, key in (("ANA", "ANA"), ("KUCUK", "KUCUK")):
             r = rules.get((p["id"], wh))
@@ -194,11 +191,11 @@ def products(s: Session, text: str = "", category_id: int | None = None, inactiv
         rows.append({"id": p["id"], "sku": p["sku"], "brand": p["brand"], "code": p["model"], "name": p["name"],
                      "ifs_code": p["ifs_code"], "ifs_state": p["ifs_state"],
                      "category": p["category"], "unit": p["unit"], "ana": q.get("ANA", 0), "kucuk": q.get("KUCUK", 0),
-                     "area": q.get("area", 0), "specs": catalog.specs_summary(p, cat_fields), "active": p["active"],
+                     "area": area, "specs": catalog.specs_summary(p, cat_fields), "active": p["active"],
                      "status": st if p["active"] else "PASİF",
                      "has_expiry": p["has_expiry"], "shelf_life_months": p["shelf_life_months"],
                      "consumable": p.get("consumable", ""), "inactive_reason": p.get("inactive_reason", "")})
-    return {"rows": rows, "categories": [{"id": c["id"], "name": c["name"]} for c in catalog.list_categories(s)]}
+    return {"rows": rows, "categories": [{"id": c["id"], "name": c["name"]} for c in categories]}
 
 
 # ---------------------------------------------------------------- reports
@@ -220,8 +217,10 @@ def params(start: str = "", end: str = "", wh: str = "", category: str = "", lin
 def report_options(s: Session) -> dict:
     """Filter lists of the Reports page (category, line, machine) + the most used parts (left card)."""
     from . import maintenance
+    machines = maintenance.report_machines(s)
     return {"categories": [{"id": c["id"], "name": c["name"]} for c in catalog.list_categories(s)],
-            "lines": maintenance.line_names(s), "machines": maintenance.machine_names(s),
+            "lines": sorted({m["line"] for m in machines if m["line"]}),
+            "machines": sorted({m["name"] for m in machines}),
             "usage": sorted(rb.USAGE_FILTERED),
             "top": reports.top_issued(s, 30, 10)}
 

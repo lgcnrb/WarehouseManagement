@@ -126,6 +126,30 @@ def test_demo_seed_consistent(s):
     assert r.rows and all(x[0] != rb.NO_MACHINE for x in r.rows)
 
 
+def test_screen_printing_demo_preserves_prices_and_machine_lines(s):
+    from tools.screen_printing_sample import seed
+    from wms.services import counting, maintenance
+
+    seed(s)
+    assert not stock.verify_balances(s)
+    assert counting.pending(s) and maintenance.orders(s, open_only=True)
+    products = {p["code"]: p for p in catalog.list_products(s)}
+    paper = products["SP-RP-230"]
+    assert paper["consumable"] == "Baskı sarfı" and paper["specs"]["genislik"] == 230
+    assert all(address.startswith("ANA:") for address in stock.product_addresses(s, paper["id"]))
+
+    params = rb.Params(date.today() - timedelta(days=365), date.today(), product_id=paper["id"], cost=True)
+    by_order = {row[8]: row for row in rb.build(s, "usage_history", params).rows}
+    assert by_order["DEMO-RP-01"][-2:] == [480, 960]
+    assert by_order["DEMO-RP-02"][-2:] == [560, 1680]
+    assert rb.build(s, "price_history", params).rows[0][3:5] == [480, 560]
+
+    params.product_id = products["SP-RFID"]["id"]
+    by_order = {row[8]: row for row in rb.build(s, "usage_history", params).rows}
+    assert by_order["DEMO-AGV-01"][12] == "Kaset lojistiği"
+    assert by_order["DEMO-AGV-02"][12] == "Paketleme lojistiği"
+
+
 def test_export_pack_csv_and_chart(s, tmp_path):
     from openpyxl import load_workbook
     from wms.services import report_export as rx

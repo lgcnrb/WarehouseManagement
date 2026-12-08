@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import QDialog, QFileDialog, QHBoxLayout, QVBoxLayout
 
 from ..services import audit
 from .base import Cell, make_table, set_rows
-from .widgets import button, label
+from .widgets import Card, button, dialog_header, divider, label
 
 TONE = {"error": "danger", "warning": "warning", "info": "muted"}
 
@@ -16,20 +16,24 @@ class AuditDialog(QDialog):
         super().__init__(parent)
         self.ctx = ctx
         self.setWindowTitle("Olası hata denetimi")
-        self.resize(1100, 600)
+        self.resize(1100, 620)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(20, 20, 20, 16)
-        lay.setSpacing(10)
-        lay.addWidget(label("Olası hata denetimi", h2=True))
-        lay.addWidget(label("Hareket defteri ve anlık stok taranır: girişte stok beklerken rafa yeni kabul (stok çift "
-                            "sayılır), mükerrer kayıt, adreslenmemiş giriş stoğu, kapatılmamış alan, aynı partinin iki "
-                            "adreste olması, defter ↔ stok farkı. Hiçbir şey değiştirilmez; geri alınmış kayıtlar "
-                            "şüphe sayılmaz.", muted=True, wrap=True))
+        lay.setContentsMargins(20, 16, 20, 16)
+        lay.setSpacing(12)
+        lay.addWidget(dialog_header(
+            "Olası hata denetimi",
+            "Hareket defteri ve anlık stok taranır: girişte stok beklerken rafa yeni kabul (stok çift "
+            "sayılır), mükerrer kayıt, adreslenmemiş giriş stoğu, kapatılmamış alan, aynı partinin iki "
+            "adreste olması, defter ↔ stok farkı. Hiçbir şey değiştirilmez; geri alınmış kayıtlar "
+            "şüphe sayılmaz.", "shield"))
+        card = Card()
         self.head = label("", wrap=True)
         self.head.setStyleSheet("font-weight:600;")
-        lay.addWidget(self.head)
+        card.body.addWidget(self.head)
         self.table = make_table(["Önem", "Konu", "Stok kodu", "Ayrıntı", "Ne yapmalı"], stretch=[3, 4], keep=[0])
-        lay.addWidget(self.table, 1)
+        card.body.addWidget(self.table, 1)
+        lay.addWidget(card, 1)
+        lay.addWidget(divider())
         row = QHBoxLayout()
         again = button("Yeniden denetle", "refresh")
         again.clicked.connect(lambda: self.load())

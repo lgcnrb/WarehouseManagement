@@ -256,6 +256,10 @@ class _Lists:
             raise _RowError(f"'{text}' kullanılamaz; Latin harfi veya rakam içermeli")
         hit = self.cache[kind].get(k)
         if hit is None:
+            if kind == picklists.BRAND:
+                matches = picklists.similar_brand(text, self.cache[kind].values())
+                if matches:
+                    raise _RowError(f"Benzer marka var: {', '.join(matches)}. Excel'de mevcut markayı seçin.")
             self.cache[kind][k] = hit = text
         elif re.findall(r"\d+", hit) != re.findall(r"\d+", text):
             # the lists ignore punctuation: "1.5" and "15" would silently become the same value
@@ -550,7 +554,8 @@ def _plan_products(s: Session, wb, source: bytes, folder: PhotoFolder | None = N
             rows.append(r)
     ignored = [picklists.tidy(str(raw[i])) for i in free
                if i not in used_free and heads[i] not in INFO_HEADS and not re.fullmatch(r"tur\d+", heads[i])]
-    return {"rows": rows, "ignored": ignored, "unused_files": folder.unused() if folder is not None else []}
+    return {"rows": rows, "ignored": ignored, "categories": list(file_cats.values()),
+            "unused_files": folder.unused() if folder is not None else []}
 
 
 def _picture(pics: excel_pictures.Pictures, part: str | Path) -> bytes:
@@ -594,12 +599,26 @@ def discard_photos(staged: dict):
             (maintenance.PHOTO_DIR / name).unlink(missing_ok=True)
 
 
-def _save_products(s: Session, rows: list[dict], actor: str, staged: dict):
+def _save_products(s: Session, rows: list[dict], actor: str, staged: dict,
+                   extra_categories: list[tuple[str, list[dict]]] = ()):
     cats = {c.name: c for c in s.scalars(select(Category))}
-    for r in sorted(rows, key=lambda r: not r["data"].get("sku")):      # given codes first: the next free number is after them
-        c = cats.get(r["category"])
+    cats_by_key = {picklists.key(name): c for name, c in cats.items()}
+    for cat_name, cat_fields in extra_categories:
+        k = picklists.key(cat_name)
+        c = cats.get(cat_name) or cats_by_key.get(k)
         if c is None:
-            c = cats[r["category"]] = catalog.save_category(s, None, r["category"], r["fields"])
+            c = catalog.save_category(s, None, cat_name, cat_fields)
+            cats[c.name] = cats_by_key[k] = c
+        elif cat_fields:
+            have = {f["key"] for f in c.fields}
+            add = [f for f in cat_fields if f["key"] not in have]
+            if add:
+                c.fields = c.fields + add
+    for r in sorted(rows, key=lambda r: not r["data"].get("sku")):      # given codes first: the next free number is after them
+        c = cats.get(r["category"]) or cats_by_key.get(picklists.key(r["category"]))
+        if c is None:
+            c = catalog.save_category(s, None, r["category"], r["fields"])
+            cats[c.name] = cats_by_key[picklists.key(c.name)] = c
         elif [f["key"] for f in c.fields] != [f["key"] for f in r["fields"]]:
             have = {f["key"] for f in c.fields}
             c.fields = c.fields + [f for f in r["fields"] if f["key"] not in have]

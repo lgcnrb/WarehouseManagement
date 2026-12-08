@@ -47,12 +47,88 @@ def test_product_dialog_adds_a_spec_with_selected_unit(engine):
     w.setText("10")
     specs.add_property("Sızdırmazlık")                     # text value: picked from the shared list only
     box = specs.rows["Sızdırmazlık"][0]
-    assert not box.box.isEditable()
+    assert box.box.insertPolicy() == box.box.InsertPolicy.NoInsert
+    box.set_value("2RS")
+    box.box.setEditText("listede olmayan değer")
+    box._finish_search()
+    assert box.box.currentText() == "listede olmayan değer"
+    with pytest.raises(ValueError, match="Listeden"):
+        specs.value()
     box.set_value("2RS")
     assert specs.value() == {"Çıkış akımı": "10 mA", "Sızdırmazlık": "2RS"}
     specs.remove_property("Çıkış akımı")
     assert specs.value() == {"Sızdırmazlık": "2RS"} and specs.pick.findData("Çıkış akımı") > 0
-    assert not product.unit.isEditable() and not product.brand.box.isEditable() and not product.supplier.box.isEditable()
+    assert not product.unit.isEditable() and product.brand.box.isEditable() and product.supplier.box.isEditable()
+
+
+def test_product_dialog_shows_only_one_section_and_opens_the_section_with_errors(engine, _qapp):
+    from wms.db import session_scope
+    from wms.services import catalog
+    from wms.ui.base import Context
+    from wms.ui.dialogs import ProductDialog
+
+    with session_scope(engine) as s:
+        category_id = catalog.save_category(s, None, "Motorlar", []).id
+    product = ProductDialog(Context(engine, {"username": "admin", "role": "ADMIN"}), many=True)
+    product.resize(680, 480)
+    product.show()
+    try:
+        assert product.tabs.count() == 5
+        for index in range(product.tabs.count()):
+            product.tabs.setCurrentIndex(index)
+            _qapp.processEvents()
+            assert product.tabs.currentWidget().horizontalScrollBar().maximum() == 0
+        product.tabs.setCurrentWidget(product.basic_page)
+        assert product.name.isVisible()
+        assert product.consumable.isVisible() and product.consumable.value() == ""
+        assert not any(field.isVisible() for field in (product.specs, product.supplier, product.addrs, product.photo1))
+
+        product.tabs.setCurrentWidget(product.photo_page)
+        product.save()
+        assert product.tabs.currentWidget() is product.basic_page
+        product.name.setText("Deneme motoru")
+        product.category.setCurrentIndex(product.category.findData(category_id))
+        product.tabs.setCurrentWidget(product.spec_page)
+        _qapp.processEvents()
+        assert product.specs.bar.isVisible()
+        assert product.spec_page.horizontalScrollBar().maximum() == 0
+        product.consumable.box.setEditText("listede olmayan bir sarf türü")
+        product.save()
+        assert product.tabs.currentWidget() is product.basic_page
+        assert product.consumable.box.hasFocus()
+        product.consumable.set_value("Filtre")
+
+        product.supplier.box.setEditText("listede olmayan bir tedarikçi")
+        product.save()
+        assert product.tabs.currentWidget() is product.supply_page
+        assert product.supplier.box.hasFocus()
+        product.supplier.set_value("")
+
+        product.specs.add_property("Çıkış akımı")
+        field, unit, _ = product.specs.rows["Çıkış akımı"]
+        unit.setCurrentText("mA")
+        field.setText("metin")
+        product.save()
+        assert product.tabs.currentWidget() is product.spec_page
+        assert field.hasFocus()
+        field.setText("10")
+
+        mn, mx = product.rule_spins["ANA"]
+        mn.setValue(5)
+        mx.setValue(3)
+        product.save()
+        assert product.tabs.currentWidget() is product.stock_page
+        assert mx.hasFocus()
+        mx.setValue(6)
+        product.save(again=True)
+        assert product.saved_id is not None and product.again
+        edited = ProductDialog(product.ctx, product.saved_id)
+        assert edited.tabs.currentWidget() is edited.basic_page
+        assert edited.consumable.value() == "Filtre"
+        assert edited.specs.value() == {"Çıkış akımı": "10 mA"}
+        assert [spin.value() for spin in edited.rule_spins["ANA"]] == [5, 6]
+    finally:
+        product.close()
 
 
 def test_table_refresh_preserves_record_selection_only_when_it_still_matches():
@@ -169,7 +245,7 @@ def test_all_pages_open(tmp_path, theme):
     gs._update("tüket")
     gs._enter()
     app.processEvents()
-    assert w.current == "operations" and w.pages["operations"].op == "issue"
+    assert w.current == "area_ops" and w.pages["area_ops"].op == "issue"
     gs._update("6205")
     gs._enter()
     app.processEvents()
@@ -181,15 +257,18 @@ def test_all_pages_open(tmp_path, theme):
     w.close()
 
 
-def test_operations_area_flow(tmp_path):
+@pytest.mark.parametrize("dedicated", [False, True])
+def test_operations_area_flow(tmp_path, dedicated):
     """Via the Operations page: issue to area → usage & return; a typed source location is respected."""
     from PyQt6.QtWidgets import QApplication
     from sqlalchemy import select
     from wms.db import init_db, make_engine, session_scope
     from wms.models import User
     from wms.services import auth, catalog, stock
-    from wms.ui.base import Context
+    from wms.ui.base import KEY_ROLE, Context
+    from wms.ui.pages.area_ops import AreaOpsPage
     from wms.ui.pages.operations import OperationsPage
+    from PyQt6.QtCore import Qt
 
     app = QApplication.instance() or QApplication([])
     eng = make_engine(f"sqlite:///{tmp_path / 'a.db'}")
@@ -199,28 +278,40 @@ def test_operations_area_flow(tmp_path):
         from wms.services import maintenance as _mt
         _mt.save_machine(s, None, "Pres 3")
         pid = catalog.save_product(s, None, {"brand": "SKF", "code": "R-1", "name": "Rulman"}).id
-        for addr in ("KUCUK:K1-1", "KUCUK:K1-2"):
-            stock.add_location(s, addr)
-        stock.set_product_addresses(s, pid, ["KUCUK:K1-1", "KUCUK:K1-2"])
         stock.receive(s, pid, 5, warehouse="KUCUK")                     # two packages: 5 and 10
-        stock.putaway(s, pid, 5, "KUCUK:GIRIS", "KUCUK:K1-1")
         stock.receive(s, pid, 10, warehouse="KUCUK")
-        stock.putaway(s, pid, 10, "KUCUK:GIRIS", "KUCUK:K1-2")
+        if dedicated:
+            other = catalog.save_product(s, None, {"brand": "Festo", "code": "FM-2", "name": "Aktüatör"}).id
+            stock.receive(s, other, 3, warehouse="KUCUK")
     with session_scope(eng) as s:
         user = auth.user_dict(s.scalar(select(User).where(User.username == "admin")))
-    page = OperationsPage(Context(eng, user))
+    page = (AreaOpsPage if dedicated else OperationsPage)(Context(eng, user))
     page.show()
 
     page.open_with(op="area_out", product_id=pid, qty=10)
-    assert page.grp_seg.current == "area" and page.op == "area_out"
+    assert page.op == "area_out"
+    if dedicated:
+        assert page.step_seg.current == "area_out"
+        table = page.stable
+        visible = lambda: [table.item(row, 0).data(KEY_ROLE) for row in range(table.rowCount())
+                           if not table.isRowHidden(row)]
+        page.f_brand.set_selected(["SKF"], emit=True)
+        table.sortItems(1, Qt.SortOrder.AscendingOrder)
+        assert visible() == [pid]
+        page.f_brand.clear()
+        page.wsearch.setText("FM-2")
+        assert visible() == [other]
+        page.wsearch.clear()
+    else:
+        assert page.grp_seg.current == "area"
     assert page.f_to.currentText() == "EKIPMAN:ALAN"
-    page.f_from.setCurrentIndex(page.f_from.findData("KUCUK:K1-2"))   # another row than the first in the list
+    page.f_from.setCurrentIndex(page.f_from.findData("KUCUK:STOK"))   # another row than the first in the list
     shown = lambda k: page.rows[k][1].isVisibleTo(page)
     assert not shown("ref") and not shown("who")      # issue to area: no machine / receiver / work order asked
     page.submit()
     assert page.err.text() == ""
 
-    page.open_with(op="area_use", product_id=pid)             # 7 consumed in the area: deducted from stock
+    page.open_with(op="issue" if dedicated else "area_use", product_id=pid)
     assert shown("ref") and not shown("who")                  # consume: only machine · what for (drop-downs)
     page.f_qty.setValue(7)
     assert "Alanda: 10" in page.area_info.text()
@@ -241,7 +332,7 @@ def test_operations_area_flow(tmp_path):
 
     with session_scope(eng) as s:
         bal = lambda a: stock.balance(s, pid, stock.get_location(s, a).id)
-        assert (bal("KUCUK:K1-1"), bal("KUCUK:K1-2"), bal("EKIPMAN:ALAN"), bal("KUCUK:GIRIS")) == (5, 0, 0, 3)
+        assert (bal("KUCUK:STOK"), bal("EKIPMAN:ALAN")) == (8, 0)
 
 
 def test_operations_typed_product_mismatch_is_rejected(tmp_path):
@@ -601,7 +692,7 @@ def test_kpi_and_empty_table_render():
     t.resize(300, 200)
     t.show()
     QApplication.instance().processEvents()
-    assert t.grab().width() == 300                                 # can be drawn with the empty-table message
+    assert t.grab().deviceIndependentSize().width() == 300         # logical pixels at every Windows scale
     t.close()
 
 
@@ -707,7 +798,7 @@ def test_receive_to_shelf_and_direct_transfer(tmp_path):
     with session_scope(eng) as s:
         auth.create_user(s, "admin", "Admin", "ADMIN", "admin12345")
         pid = catalog.save_product(s, None, {"brand": "X", "code": "D"}).id
-        for a in ("ANA:A1-1", "KUCUK:K1-1"):
+        for a in ("ANA:A1-1", "KUCUK:STOK"):
             stock.add_location(s, a)
         stock.set_rule(s, pid, "KUCUK", 2, 6)
     with session_scope(eng) as s:
@@ -721,7 +812,7 @@ def test_receive_to_shelf_and_direct_transfer(tmp_path):
     assert page.err.text() == "" and page.label_panel.isVisibleTo(page)
     page.open_with(op="putaway", product_id=pid, qty=10)       # putaway → shelf
     page.f_to.setCurrentIndex(page.f_to.findText("ANA:A1-1"))
-    assert page.f_to.findText("KUCUK:K1-1") < 0                # putaway to shelves in the same warehouse
+    assert page.f_to.findText("KUCUK:STOK") < 0                # putaway to shelves in the same warehouse
     page.submit()
     assert "parti" in page.err.text()                          # no save without a selected lot
     assert not page.rows["qty"][1].isVisibleTo(page)           # no quantity box: the whole lot
@@ -730,21 +821,20 @@ def test_receive_to_shelf_and_direct_transfer(tmp_path):
     assert page.err.text() == ""
     page.open_with(op="transfer", product_id=pid, qty=4)
     page.f_from.setCurrentIndex(page.f_from.findData("ANA:A1-1"))
-    page.f_to.setCurrentIndex(page.f_to.findText("KUCUK:K1-1"))
+    page.f_to.setCurrentIndex(page.f_to.findText("KUCUK:STOK"))
     assert "ana → küçük" in page._summary()[0]
     page.submit()
     assert page.err.text() == ""
     app.processEvents()
     with session_scope(eng) as s:
-        k = stock.get_location(s, "KUCUK:K1-1").id
+        k = stock.get_location(s, "KUCUK:STOK").id
         assert stock.balance(s, pid, k) == 4 and stock.in_transit(s, pid) == 0   # nothing waiting in transit
     assert not w.alert.isVisibleTo(w)                          # line-side store 4 > min 2 × 1.5: warning cleared
     w.close()
 
 
 def test_first_receipt_of_unknown_product_and_new_shelf(tmp_path, monkeypatch):
-    """Empty warehouse: an unregistered barcode is scanned → a new product is defined; a typed new shelf is created on
-    save; the label panel opens after the receipt."""
+    """An unknown scan leaves receipt empty; the user creates the product explicitly and receives it."""
     from PyQt6.QtWidgets import QApplication
     from sqlalchemy import select
     from wms.db import init_db, make_engine, session_scope
@@ -780,6 +870,8 @@ def test_first_receipt_of_unknown_product_and_new_shelf(tmp_path, monkeypatch):
     assert not page.f_to.isVisibleTo(page)                # add stock: the package goes into the receiving area
     page.scan.setText("8690000012345")                    # unregistered barcode
     page.on_scan()
+    assert page.f_product.currentData() is None and page.scan_info.text() == "Ürün bulunamadı"
+    page.new_product()
     assert page.f_product.currentData() is not None and page.f_product.currentText().startswith("KYS-0001")
     page.f_qty.setValue(12)
     assert "GIRIS" in page._summary()[0]
@@ -827,7 +919,7 @@ def test_save_file_reports_locked_file():
     ("operator", {"rules", "users", "settings", "audit_log", "web_admin", "picklists",        # role
                   "labels", "addr_transfer", "reservations", "movements", "reports", "locations", "products",
                   "machines", "equipment"}),                                                       # short default menu
-    ("izleyici", {"operations", "addr_transfer", "stock_adjust", "terminal", "rules", "labels", "users", "settings", "web_admin",
+    ("izleyici", {"operations", "area_ops", "addr_transfer", "stock_adjust", "terminal", "rules", "labels", "users", "settings", "web_admin",
                   "audit_log", "picklists"}),
 ])
 def test_role_navigation(tmp_path, username, hidden):
@@ -1229,9 +1321,9 @@ def test_operation_product_lists_are_scoped(tmp_path):
         stock.add_location(s, "ANA:A1-1")
         stock.receive(s, a.id, 5, batch="", user="admin")                    # a: in receiving
         stock.receive(s, b.id, 4, to_addr="ANA:A1-1", user="admin")          # b: rafta
-        stock.add_location(s, "KUCUK:K1-1")
-        stock.relocate(s, b.id, 1, "ANA:A1-1", "KUCUK:K1-1", user="admin")   # flow: main → line-side → area
-        stock.to_area(s, b.id, 1, "KUCUK:K1-1", user="admin", ref="Hat")     # b: 1 alanda
+        stock.add_location(s, "KUCUK:STOK")
+        stock.relocate(s, b.id, 1, "ANA:A1-1", "KUCUK:STOK", user="admin")   # flow: main → line-side → area
+        stock.to_area(s, b.id, 1, "KUCUK:STOK", user="admin", ref="Hat")     # b: 1 alanda
         ids = (a.id, b.id, c.id)
         skus = (a.sku, b.sku, c.sku)
     with session_scope(eng) as s:
@@ -1325,7 +1417,7 @@ def test_defined_addresses_and_lot_scan_in_ui(tmp_path):
     page.on_scan()
     assert page.f_product.currentData() == aid and page._from_addr() == "ANA:A1-1"
     assert page._batch_value() == lot_a and page.f_qty.value() == 5
-    assert targets(page.f_to) == {"ANA:A1-3"}                                  # excluding the source, a's assigned one
+    assert targets(page.f_to) == {"ANA:A1-3", "KUCUK:STOK"}                                  # excluding the source, a's assigned one
     page.close()
 
     tr = AddressTransferPage(ctx)
@@ -1335,7 +1427,7 @@ def test_defined_addresses_and_lot_scan_in_ui(tmp_path):
     tr.on_scan()
     assert tr._addr(tr.f_src) == "ANA:A1-1"
     assert tr.table.item(0, 0).checkState() == Qt.CheckState.Checked
-    assert {tr.f_dst.itemData(i) for i in range(tr.f_dst.count())} == {"ANA:A1-3"}
+    assert {tr.f_dst.itemData(i) for i in range(tr.f_dst.count())} == {"ANA:A1-3", "KUCUK:STOK"}
     tr.close()
     app.processEvents()
     eng.dispose()
@@ -1496,12 +1588,12 @@ def test_product_info_page(tmp_path, monkeypatch):
     with session_scope(eng) as s:
         auth.create_user(s, "admin", "Admin", "ADMIN", "admin12345")
         pid = catalog.save_product(s, None, {"brand": "SKF", "code": "6204", "name": "Rulman", "price": 99.5}).id
-        for a in ("ANA:A1-1", "KUCUK:K1-1"):
+        for a in ("ANA:A1-1", "KUCUK:STOK"):
             stock.add_location(s, a)
         stock.receive(s, pid, 10, user="admin")
         stock.putaway(s, pid, 10, "ANA:GIRIS", "ANA:A1-1", user="admin")
-        stock.relocate(s, pid, 4, "ANA:A1-1", "KUCUK:K1-1", user="admin")
-        stock.to_area(s, pid, 1, "KUCUK:K1-1", user="admin", ref="Pres 3")
+        stock.relocate(s, pid, 4, "ANA:A1-1", "KUCUK:STOK", user="admin")
+        stock.to_area(s, pid, 1, "KUCUK:STOK", user="admin", ref="Pres 3")
         stock.set_rule(s, pid, "KUCUK", 5, 8)
         for name, line, station in (("Pres <3>", "Hat 2", "1. istasyon"), ("Fırın", "Hat 1", "")):
             m = maintenance.save_machine(s, None, name, line, user="admin", station=station)
@@ -1518,6 +1610,17 @@ def test_product_info_page(tmp_path, monkeypatch):
     assert not any(r["type"] in product_sheet.BOOKKEEPING for r in d["recent"])
     dlg = ProductInfoDialog(Context(eng, user), pid)
     dlg.show()
+    assert dlg.correct_btn is not None and dlg.correct_btn.isEnabled()
+    from urllib.parse import parse_qs, urlsplit
+
+    from PyQt6.QtGui import QDesktopServices
+
+    opened_urls = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened_urls.append(url) or True)
+    dlg.research_btn.click()
+    assert parse_qs(urlsplit(bytes(opened_urls[-1].toEncoded()).decode("ascii")).query) == {
+        "q": ['SKF "6204" datasheet'],
+    }
     assert dlg.sku.text() == (d["product"]["sku"] or "—") and dlg.photo.pixmap() is not None
     assert dlg.k_ana.value.text() == "6" and dlg.k_small.value.text() == "3" and dlg.k_area.value.text() == "1"
     assert "kritik" in dlg.k_small.sub.text()                                         # 3 ≤ min 5
@@ -1532,9 +1635,29 @@ def test_product_info_page(tmp_path, monkeypatch):
     QTest.mouseClick(dlg.photo2, Qt.MouseButton.LeftButton)                           # no second photo: nothing opens
     assert shown == [d["photo"]]
     assert "₺99,50" in dlg.details.text() and "₺895,50" in dlg.details.text()          # cost permission: price + value
+    from wms.ui.stock_correction import StockCorrectionDialog
+
+    def correct(dialog):
+        dialog.location.setCurrentIndex(dialog.location.findData(stock.SMALL_STOCK))
+        dialog.quantity.setValue(2)
+        assert not dialog.save.isEnabled()
+        dialog.reason.setText("Fiziksel sayım")
+        dialog.save.click()
+        return dialog.result()
+
+    monkeypatch.setattr(StockCorrectionDialog, "exec", correct)
+    dlg.correct_btn.click()
+    assert dlg.k_small.value.text() == "2"
+    assert dlg.data["recent"][0]["type_label"] == "Stok düzeltme"
     dlg.close()
     op = ProductInfoDialog(Context(eng, {"username": "op", "role": "OPERATOR"}), pid)   # no cost permission: no money
+    assert op.correct_btn is None
     assert "99" not in op.details.text() + op.more.text() and "₺" not in op.details.text()
+    op.data["product"]["model"] = ""
+    op.research_btn.click()
+    assert parse_qs(urlsplit(bytes(opened_urls[-1].toEncoded()).decode("ascii")).query) == {
+        "q": ["SKF Rulman teknik özellikler"],
+    }
     op.close()
     page = ProductsPage(Context(eng, user))
     page.show()
@@ -1550,3 +1673,63 @@ def test_product_info_page(tmp_path, monkeypatch):
         del ProductInfoDialog.exec
     assert opened == [pid]
     page.close()
+
+
+def test_products_and_stock_multi_select_filters(tmp_path):
+    """MultiFilterButton supports selecting multiple categories, brands, statuses and location kinds on Products and Stock."""
+    from PyQt6.QtWidgets import QApplication
+    from sqlalchemy import select
+    from wms.db import init_db, make_engine, session_scope
+    from wms.models import User
+    from wms.services import auth, catalog, stock
+    from wms.ui.base import Context
+    from wms.ui.pages.products import ProductsPage
+    from wms.ui.pages.stock import StockPage
+
+    QApplication.instance() or QApplication([])
+    eng = make_engine(f"sqlite:///{tmp_path / 'mf.db'}")
+    init_db(eng)
+    try:
+        with session_scope(eng) as s:
+            auth.create_user(s, "admin", "Admin", "ADMIN", "admin12345")
+            c1 = catalog.save_category(s, None, "Rulman", [], prefix="RLM").id
+            c2 = catalog.save_category(s, None, "Sensör", [], prefix="SNS").id
+            c3 = catalog.save_category(s, None, "Kayış", [], prefix="KYS").id
+            p1 = catalog.save_product(s, None, {"brand": "SKF", "code": "6204", "name": "Rulman 6204", "category_id": c1})
+            p2 = catalog.save_product(s, None, {"brand": "Omron", "code": "E2E", "name": "Sensör E2E", "category_id": c2})
+            p3 = catalog.save_product(s, None, {"brand": "Gates", "code": "5M", "name": "Kayış 5M", "category_id": c3})
+            stock.add_location(s, "ANA:A1-1")
+            for p, q in ((p1, 10), (p2, 2), (p3, 5)):
+                stock.receive(s, p.id, q, user="admin")
+                stock.putaway(s, p.id, q, "ANA:GIRIS", "ANA:A1-1", user="admin")
+            stock.set_rule(s, p2.id, "ANA", 5, 10)
+            user = auth.user_dict(s.scalar(select(User).where(User.username == "admin")))
+        ctx = Context(eng, user)
+
+        pp = ProductsPage(ctx)
+        pp.refresh()
+        assert pp.table.rowCount() == 3
+        pp.cat.set_selected([c1, c2], emit=True)
+        assert pp.table.rowCount() == 2 and "(2)" in pp.cat.text()
+        pp.f_brand.set_selected(["SKF"], emit=True)
+        assert pp.table.rowCount() == 1
+        pp._reset_filters()
+        assert pp.table.rowCount() == 3
+        pp.f_status.set_selected(["KRİTİK"], emit=True)
+        assert pp.table.rowCount() == 1
+        pp.close()
+
+        sp = StockPage(ctx)
+        sp.refresh()
+        assert sp.table.rowCount() == 3
+        sp.f_cat.set_selected(["Rulman", "Kayış"], emit=True)
+        assert sp.table.rowCount() == 2
+        sp.f_brand.set_selected(["SKF"], emit=True)
+        assert sp.table.rowCount() == 1
+        sp.f_kind.set_selected(["GIRIS"], emit=True)
+        assert sp.table.rowCount() == 0
+        sp._reset_filters()
+        assert sp.table.rowCount() == 3
+        sp.close()
+    finally:
+        eng.dispose()

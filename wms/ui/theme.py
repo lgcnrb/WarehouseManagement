@@ -2,11 +2,12 @@
 # Depo Yönetimi (WarehouseManagement): https://github.com/lgcnrb — see LICENSE.
 # SPDX-License-Identifier: MIT
 """Theme system: light / dark colour palettes and the global QSS."""
+import re
 import tempfile
 from functools import lru_cache
 from pathlib import Path
 from PyQt6.QtCore import QObject, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QPalette
+from PyQt6.QtGui import QColor, QFontDatabase, QPalette
 
 # Light / Dark follow the Windows 11 (Fluent) palette: neutral grey window ("Mica"), white / dark-grey cards, a
 # navigation pane in the window colour with a subtle selected item + accent indicator, and the default Windows
@@ -82,7 +83,6 @@ ACCENTS = {
 DEFAULT_ACCENT = "mavi"
 
 QSS = """
-* { font-size: 13px; }
 QWidget { color: @text; }
 QMainWindow, QDialog { background: @bg; }
 QWidget#page, QWidget#scrollBody { background: @bg; }
@@ -108,6 +108,13 @@ QPushButton[nav="true"][mini="true"] { text-align: center; padding: 9px 0px; }
 
 #topbar { background: @bg; border-bottom: 1px solid @border; }
 #card { background: @surface; border: 1px solid @border; border-radius: 8px; }
+#card[alertTone="danger"] { border-top: 2px solid @danger; }
+#card[alertTone="warning"] { border-top: 2px solid @warning; }
+#card[clickable="true"]:hover { background: @surface2; border-color: @primary; }
+#card[clickable="true"]:focus { border-color: @focus; }
+#dashRow { background: @surface2; border: 1px solid @border; border-radius: 8px; }
+#dashRow[clickable="true"]:hover { border-color: @primary; }
+#dashEmpty { background: @surface2; border: 1px dashed @border2; border-radius: 8px; }
 #cardTitle { font-size: 14px; font-weight: 600; background: transparent; }
 QLabel { background: transparent; }
 QLabel[muted="true"] { color: @muted; }
@@ -115,6 +122,9 @@ QLabel[h1="true"] { font-size: 22px; font-weight: 600; }
 QLabel[h2="true"] { font-size: 15px; font-weight: 600; }
 QLabel[kpi="true"] { font-size: 26px; font-weight: 600; }
 QLabel[error="true"] { color: @danger; }
+QLabel#loginErr { background: @danger_soft; color: @danger; border: 1px solid @danger; border-left: 3px solid @danger; border-radius: 6px; padding: 8px 12px; font-weight: 500; }
+QLabel#reportTotals { background: @surface2; border: 1px solid @border2; border-radius: 6px; padding: 8px 12px; font-weight: 600; color: @text; }
+#reportGuide { background: @surface2; border: 1px solid @border2; border-left: 3px solid @primary; border-radius: 8px; }
 
 QPushButton { background: @surface; border: 1px solid @border2; border-radius: 6px; padding: 7px 14px; font-weight: 500; }
 QPushButton:hover { background: @surface2; }
@@ -152,6 +162,14 @@ QDateEdit { padding-right: 4px; min-width: 118px; }      /* the whole date stays
 QDateEdit::drop-down { border: none; width: 26px; subcontrol-origin: padding; subcontrol-position: center right; }
 QDateEdit::down-arrow { image: url(@chevron); width: 12px; height: 12px; }
 QSpinBox, QDoubleSpinBox { color: @text; padding-right: 10px; }
+QDoubleSpinBox[countBox="true"][editing="false"],
+QDoubleSpinBox[countBox="true"][editing="false"]:hover { background: @surface; }
+QDoubleSpinBox[countBox="true"][counted="true"][editing="false"],
+QDoubleSpinBox[countBox="true"][counted="true"][editing="false"]:hover { background: @surface; border-color: @success; border-bottom: 2px solid @success; font-weight: 600; }
+QDoubleSpinBox[countBox="true"][counted="false"][editing="false"],
+QDoubleSpinBox[countBox="true"][counted="false"][editing="false"]:hover { background: @surface; color: @muted; }
+QDoubleSpinBox[countBox="true"][editing="true"],
+QDoubleSpinBox[countBox="true"][editing="true"]:focus { background: @surface; color: @text; border: 1px solid @primary; border-bottom: 2px solid @primary; padding-bottom: 6px; font-weight: 600; }
 QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button, QDoubleSpinBox::down-button { width: 0px; border: none; }
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QDateEdit:disabled,
 QPlainTextEdit:disabled, QTextEdit:disabled { background: @surface2; color: @disabled_text; border-bottom: 1px solid @border2; }
@@ -169,6 +187,7 @@ QTableWidget, QListWidget { background: @surface; border: 1px solid @border; bor
     alternate-background-color: @surface2; selection-background-color: @primary_soft; selection-color: @text; outline: 0; }
 QTableWidget::item { padding: 4px 10px; border-bottom: 1px solid @grid; }
 QTableWidget::item:hover { background: @surface2; }
+QTableWidget#countTable::item:hover { background: transparent; }
 QTableWidget::item:selected { background: @selection; color: @text; border-bottom: 1px solid @selection_edge; }
 QListWidget::item { padding: 8px 10px; border-radius: 6px; }
 QListWidget::item:hover { background: @surface2; }
@@ -198,10 +217,18 @@ QTabBar::tab { background: transparent; color: @muted; padding: 8px 16px; border
 QTabBar::tab:hover { color: @text; }
 QTabBar::tab:selected { color: @text; border-bottom: 3px solid @primary; }
 QListWidget#settingsNav { background: @surface; border: 1px solid @border; padding: 5px; }
+QListWidget#settingsNav[flat="true"] { background: transparent; border: none; padding: 0px; }
 QListWidget#settingsNav::item { padding: 8px 12px; margin: 1px 0px; border-radius: 6px; border-left: 3px solid transparent; color: @text; }
 QListWidget#settingsNav::item:hover { background: @grid; color: @text; }
 QListWidget#settingsNav::item:selected { background: @grid; color: @text; font-weight: 700; border-left: 3px solid @primary; }
 #aboutHero { background: @surface; border: 1px solid @border; border-radius: 8px; }
+#productHero { background: @surface; border: 1px solid @border; border-radius: 10px; }
+#photoSlot { background: @surface2; border: 1px dashed @border2; border-radius: 8px; }
+#photoSlot[filled="true"] { background: @surface2; border: 1px solid @border2; }
+#photoSlot[filled="true"]:hover { border-color: @primary; }
+#heroThumb { background: @surface2; border: 1px solid @border2; border-radius: 10px; }
+#heroThumb[filled="true"]:hover { border-color: @primary; }
+QFrame#divider { background: @grid; border: none; }
 QLabel#appName { font-size: 24px; font-weight: 700; }
 QLabel#chip { background: @primary_soft; color: @text; border-radius: 6px; padding: 3px 10px; font-weight: 600; font-size: 12px; }
 QDialog QLabel[muted="true"] { color: @muted; }
@@ -209,7 +236,7 @@ QGroupBox { border: 1px solid @border; border-radius: 8px; margin-top: 14px; pad
 QGroupBox::title { subcontrol-origin: margin; left: 14px; padding: 0 6px; color: @muted; }
 """
 
-BASE_FONT_FAMILIES = ["Segoe UI Variable Text", "Inter", "Segoe UI", "SF Pro Text", "Noto Sans", "Helvetica Neue",
+BASE_FONT_FAMILIES = ["Segoe UI Variable Text", "Segoe UI", "Inter", "SF Pro Text", "Noto Sans", "Helvetica Neue",
                       "DejaVu Sans"]
 
 
@@ -248,7 +275,7 @@ def _asset(name: str, svg: str) -> str:
     return p.as_posix()
 
 
-def build_qss(c: dict) -> str:
+def build_qss(c: dict, body_points: float = 10.5) -> str:
     chevron = _asset(f"chevron_{c['name']}.svg",
                      f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{c["muted"]}" '
                      'stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>')
@@ -257,7 +284,8 @@ def build_qss(c: dict) -> str:
                                 'stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>')
     tokens = {**{k: v for k, v in c.items() if isinstance(v, str) and k not in ("accent", "name")}, "chevron": chevron,
               "check": check}
-    out = QSS
+    # Typography uses the same body-size preference across navigation, headings and tables.
+    out = re.sub(r"font-size: (\d+)px", lambda m: f"font-size: {int(m[1]) * body_points / 14:.2f}pt", QSS)
     for k in sorted(tokens, key=len, reverse=True):
         out = out.replace("@" + k, tokens[k])
     return out
@@ -288,12 +316,12 @@ def apply_theme(app, name: str = "light", accent: str | None = None):
         from ..config import APP_ORG
         accent = str(QSettings(APP_ORG, "WMS").value("accent", DEFAULT_ACCENT))
     T.c = palette_for(name, accent)
-    f = QFont()
+    f = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont)
     f.setFamilies(BASE_FONT_FAMILIES)
-    f.setPixelSize(13)
+    f.setPointSizeF(max(10.5, f.pointSizeF()))
     app.setFont(f)
     app.setPalette(_qt_palette(T.c))
-    app.setStyleSheet(build_qss(T.c))
+    app.setStyleSheet(build_qss(T.c, f.pointSizeF()))
     T.changed.emit()
 
 

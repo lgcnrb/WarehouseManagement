@@ -44,3 +44,42 @@ def test_enter_submits_once(tmp_path):
     assert d.user and d.user["username"] == "ali"
     d.close()
     e.dispose()
+
+
+def test_forgot_password_requires_admin_and_resets_user(tmp_path, monkeypatch):
+    from PyQt6.QtWidgets import QApplication, QMessageBox
+    from wms.ui.login import ForgotPasswordDialog, LoginDialog
+
+    QApplication.instance() or QApplication([])
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **kw: QMessageBox.StandardButton.Ok)
+    e = make_engine(f"sqlite:///{tmp_path / 'fp.db'}")
+    init_db(e)
+    try:
+        with session_scope(e) as s:
+            auth.create_user(s, "admin", "Admin", "ADMIN", "Admin1234!")
+            auth.create_user(s, "ayse", "Ayse", "OPERATOR", "OldPass123!")
+
+        login = LoginDialog(e)
+        assert not (login.windowFlags() & Qt.WindowType.FramelessWindowHint)
+        assert login.forgot_btn.isVisibleTo(login) or not login.first_run
+        dlg = ForgotPasswordDialog(e, "ayse", login)
+
+        # Non-admin or wrong admin password must be rejected
+        dlg.admin_user.setText("ayse")
+        dlg.admin_pw.setText("OldPass123!")
+        dlg.submit()
+        assert dlg.reset_username is None and dlg.err.isVisibleTo(dlg) or dlg.err.text()
+
+        # Valid admin credentials reset target user & force must_change
+        dlg.admin_user.setText("admin")
+        dlg.admin_pw.setText("Admin1234!")
+        dlg.new_pw.setText("TempPass99!")
+        dlg.submit()
+        assert dlg.reset_username == "ayse"
+
+        with session_scope(e) as s:
+            u = auth.authenticate(s, "ayse", "TempPass99!")
+            assert u["must_change"] is True
+        login.close()
+    finally:
+        e.dispose()

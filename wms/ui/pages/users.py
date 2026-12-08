@@ -85,7 +85,7 @@ class UsersPage(Page):
         self.ucard.body.addWidget(btns_host)
         self.users_box.addWidget(self.ucard, 7)
 
-        self.dcard = Card("Ayrıntı")
+        self.dcard = Card("Ayrıntı", icon_name="user")
         self.d_name = label("", h2=True)
         self.d_meta = label("", muted=True, wrap=True)
         self.d_status = QHBoxLayout()
@@ -104,7 +104,8 @@ class UsersPage(Page):
         self.body.addWidget(self.users_wrap, 1)
 
         # ---- role permissions ----
-        self.rcard = Card("Rol yetkileri", "Her rolün yapabildikleri. Kullanıcıya rol, Düzenle'den verilir.")
+        self.rcard = Card("Rol yetkileri", "Her rolün yapabildikleri. Kullanıcıya rol, Düzenle'den verilir.",
+                          icon_name="shield")
         self.rtable = make_table(["Yetki"] + list(ROLES.values()), stretch=[0])
         self.rtable.setSortingEnabled(False)
         self.rtable.verticalHeader().setDefaultSectionSize(34)

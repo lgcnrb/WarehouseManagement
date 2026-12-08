@@ -271,6 +271,8 @@ const META = {
   "dollar": "<line x1=\"12\" y1=\"1\" x2=\"12\" y2=\"23\"/><path d=\"M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6\"/>",
   "download": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"7 10 12 15 17 10\"/><line x1=\"12\" y1=\"15\" x2=\"12\" y2=\"3\"/>",
   "edit": "<path d=\"M12 20h9\"/><path d=\"M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z\"/>",
+  "eye": "<path d=\"M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>",
+  "eye-off": "<path d=\"M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24\"/><line x1=\"1\" y1=\"1\" x2=\"23\" y2=\"23\"/>",
   "home": "<path d=\"M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/><polyline points=\"9 22 9 12 15 12 15 22\"/>",
   "inbox": "<polyline points=\"22 12 16 12 14 15 10 15 8 12 2 12\"/><path d=\"M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\"/>",
   "info": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"12\" y1=\"16\" x2=\"12\" y2=\"12\"/><line x1=\"12\" y1=\"8\" x2=\"12.01\" y2=\"8\"/>",
@@ -321,6 +323,7 @@ const META = {
  },
  "pageWords": {
   "addr_transfer": "adres transfer raf bosalt tasima",
+  "area_ops": "alana ver cikis makine hat kullanim ekipman alani iade",
   "dashboard": "ana sayfa ozet panel",
   "equipment": "ekipman demirbas alet olcu kalibrasyon zimmet kimde nerede",
   "labels": "etiket qr yazdir",
@@ -349,6 +352,26 @@ const META = {
    "menu": "Adres transferi",
    "subtitle": "Bir adresteki ürünleri toplu taşı",
    "title": "Adres transferi"
+  },
+  "area_ops": {
+   "help": [
+    [
+     "Üç adım",
+     "1 · Alana ver: parça küçük depodan ekipman alanına verilir, henüz tüketilmez. 2 · Kullanıldı: parça kullanıldığında makine seçilip stoktan düşülür. 3 · Kullanılmayanı geri getir: alanda artan parça depoya geri alınır."
+    ],
+    [
+     "Kolay ürün bulma",
+     "Soldaki listede ürün adı, stok kodu, marka veya üretici kodu arayın. Kategori ve Marka filtrelerinde birden çok değer seçebilirsiniz. Ürünü tıklayın veya sağdaki kutuda parti etiketini okutun."
+    ],
+    [
+     "İade adresi",
+     "Küçük depoya dönen parça ortak stok alanına eklenir. Ana depoya dönen parçayı giriş alanından Rafa koy ile adresleyin."
+    ]
+   ],
+   "icon": "upload",
+   "menu": "Alana ver",
+   "subtitle": "Küçük depodan makine / ekipman alanına parça verin, kullanılanı düşün veya artanı geri getirin",
+   "title": "Alana ver"
   },
   "audit_log": {
    "help": [
@@ -434,7 +457,7 @@ const META = {
    "help": [
     [
      "Depo ve raflar",
-     "Toplu adres üret: depoyu (Ana depo / Küçük depo), raf harflerini, bölme ve kat sayısını girin. Tek adres ekle: depoyu seçin, raf kodunu yazın (ör. E1-1). Raf kodu = raf harfi + bölme - kat; etiketini Etiketler sayfasından basıp rafa yapıştırın."
+     "Ana depoda raf kodunu harf, bölme ve kat ile oluşturun (ör. A3-2). Küçük depoda ürünler raf adresi olmadan, miktarlarıyla izlenir."
     ],
     [
      "Özel alanlar",
@@ -447,7 +470,7 @@ const META = {
    ],
    "icon": "pin",
    "menu": "Adresler",
-   "subtitle": "Ana depo ve küçük depo rafları (A1-1, B2-3…) ve özel alanlar",
+   "subtitle": "Ana depo rafları, küçük depo stoku ve özel alanlar",
    "title": "Adresler"
   },
   "machines": {
@@ -481,12 +504,12 @@ const META = {
   "operations": {
    "help": [
     [
-     "Akış: dört adım",
-     "Üstteki adımlar parçanın yolunu soldan sağa izler: 1 · Giriş (Stok ekle) → 2 · Adresleme (ürünü ana depoda rafına koyma — depoya yalnızca böyle girilir) → 3 · Depolar arası transfer (ana → küçük depo; sağdaki Ana depo / Küçük depo sekmelerinden raftaki stok seçilir) → 4 · Alan (Alana ver, Tüket, Alandan iade). Alana yalnızca küçük depodan verilir."
+     "Depo akışı",
+     "Mal geldi ile ürünü kabul edin. Rafa koy ile ana depodaki rafa yerleştirin. Küçük depoya gönder ile depolar arasında taşıyın. Adres transferi ile raflar arasında birden çok kalem taşıyabilirsiniz."
     ],
     [
      "Stok ekle",
-     "Gelen ürünü giriş alanına alır; her kayıt bir parti kodu ve etiket alır. Tanınmayan barkod okutulursa seçili ürüne bağlayabilir veya yeni ürün tanımlayabilirsiniz."
+     "Gelen ürünü giriş alanına alır; her kayıt bir parti kodu ve etiket alır. Ürün adı veya stok koduyla arayın ya da barkodu okutun. Eşleşme yoksa önceki seçim temizlenir."
     ],
     [
      "Raf",
@@ -497,8 +520,8 @@ const META = {
      "Önce parti etiketini okutun (veya yandaki listeden seçin), sonra rafı seçin. Miktar partinin tamamıdır. Partisiz eski stoğa önce 'Parti kodu ver' ile kod verilir."
     ],
     [
-     "Kullanım: üç adım",
-     "1) Alana ver: parça küçük depodan makineye / hatta verilir, henüz tüketilmez; teslim alan olarak sizin adınız yazılır. 2) Tüket: makine listeden seçilir (zorunlu), ne için isteğe bağlı; önce alandaki stoktan düşer. 3) Alandan iade: kullanılmayan parça depo giriş alanına döner."
+     "Saha işlemleri",
+     "Parçayı alana vermek, kullanılanı kaydetmek ve artanı iade etmek için Alana ver sayfasını açın."
     ],
     [
      "Geri al",
@@ -611,7 +634,7 @@ const META = {
    ],
    "icon": "shield",
    "menu": "Stok kuralları",
-   "subtitle": "Min = kritik seviye, Max = hedef seviye (transfer önerileri bu değere göre hesaplanır)",
+   "subtitle": "Min = kritik seviye, max = hedef seviye. Her iki değer 0 ise bu depoda stok hedefi izlenmez.",
    "title": "Kritik stok kuralları"
   },
   "settings": {
@@ -791,7 +814,7 @@ const META = {
   "Ayar değiştirdi",
   "Ayarlar ve yedekleme",
   "Açık",
-  "Açık sayım ve stok düzeltme",
+  "Açık sayım",
   "Açılan sayımları say (kör sayım)",
   "Bir adresteki ürünleri toplu taşı, raf boşalt",
   "Bulunamadı",
@@ -801,6 +824,7 @@ const META = {
   "Değişim sıklığı",
   "Dil dosyası",
   "Diğer",
+  "Doğrudan stok düzeltme",
   "Ekipman alanı",
   "Eksik / sipariş listesi",
   "Etiket PDF'i",
@@ -898,6 +922,7 @@ const META = {
   "Raf ömrü tanımlı parçalarda süresi geçen / yaklaşan partiler",
   "Rafa koy",
   "Raflar için sayım emri aç",
+  "Rafsız stok alanı",
   "Rafın başında okut → miktar → kaydet",
   "Rapor",
   "Rapor Excel indirildi",

@@ -22,8 +22,8 @@ def env(tmp_path):
         stock.add_location(s, "ANA:A1-1")
         lot = stock.receive(s, pid, 10, user="admin").batch
         stock.putaway(s, pid, 10, "ANA:GIRIS", "ANA:A1-1", batch=lot, user="admin")
-        stock.add_location(s, "KUCUK:K1-1")
-        stock.relocate(s, pid, 5, "ANA:A1-1", "KUCUK:K1-1", user="admin")      # line-side stock for issue to area
+        stock.add_location(s, "KUCUK:STOK")
+        stock.relocate(s, pid, 5, "ANA:A1-1", "KUCUK:STOK", user="admin")      # line-side stock for issue to area
     ctx = Context(e, {"username": "admin", "role": "ADMIN", "full_name": "Ad Soyad"})
     yield e, ctx, pid
     e.dispose()

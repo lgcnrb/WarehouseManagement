@@ -36,12 +36,11 @@ WHEN = {
                "yapılmaz.",
     "transfer": "Akışın 3. adımı: ana depodaki ürünü küçük depoya gönderin (alana yalnızca küçük depodan verilir). "
                 "Küçük depodan ana depoya geri almak veya rafını değiştirmek için de kullanılır. Tek adımda tamamlanır.",
-    "area_out": "1) Parçayı makineye / hatta verirken. Küçük depodan alınır, ekipman alanına geçer; henüz "
-                "tüketilmiş sayılmaz. Ürün ana depodaysa önce 'Küçük depo' adımında Taşı ile gönderin.",
+    "area_out": "Parça küçük depodan ekipman alanına geçer. Toplam stok korunur. Ana depodaki parçayı önce "
+                "İşlemler → Küçük depoya gönder ile taşıyın.",
     "area_use": "Alana verilen parça makinede kullanıldığında: kullanılan miktar stoktan düşer.",
-    "area_close": "3) Alanda kullanılmayan parça depoya geri getirildiğinde: seçilen deponun giriş alanına döner.",
-    "issue": "2) Parça kullanıldığında: alandaki (veya doğrudan raftaki) miktar stoktan düşer. Alandakiler listenin "
-             "başındadır.",
+    "area_close": "Artan parça küçük deponun ortak stok alanına veya ana deponun giriş alanına döner.",
+    "issue": "Makineyi ve kullanılan miktarı kaydedin. Bu miktar alandaki veya seçtiğiniz raftaki stoktan düşer.",
     "return_use": "Depodan çıkmış ama kullanılmadan geri getirilen ürün için.",
 }
 
@@ -50,7 +49,7 @@ GROUPS = [
     ("in", "1 · Mal geldi", ["receive"]),                               # goods receipt: the package gets its lot code
     ("main", "2 · Rafa koy", ["putaway"]),                         # the package goes onto its shelf (only way into a store)
     ("small", "3 · Küçük depoya gönder", ["transfer"]),          # main → line-side (back / shelf change also allowed)
-    ("area", "4 · Makine", ["area_out", "issue", "area_close"]),      # issue to area → consume → return from area
+    ("area", "4 · Alana ver", ["area_out", "issue", "area_close"]),      # issue to area → consume → return from area
 ]
 AREA_SOURCE_WH = "KUCUK"                                 # issue to area only from the line-side store (= stock.AREA_SOURCE_WH)
 GROUP_OF = {op: g for g, _, ops in GROUPS for op in ops}

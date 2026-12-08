@@ -382,7 +382,7 @@ class TerminalPage(Page):
                 return self._say(f"{p.sku} şu an {item['src']} adresinde — alana yalnızca küçük depodan verilir; "
                                  "önce Taşı ile küçük depoya gönderin", "danger")
             if item["kind"] not in SOURCE[mode]:
-                need = {"area_out": "alana yalnız küçük depodaki (raf / giriş) stok verilir",
+                need = {"area_out": "alana yalnız küçük depodaki stok verilir",
                         "issue": "yalnız alandaki veya depodaki stok tüketilir",
                         "area_close": "iade yalnız alandaki parça için yapılır"}[mode]
                 return self._say(f"{p.sku} şu an {item['src']} adresinde — {need}", "danger")
@@ -488,7 +488,7 @@ class TerminalPage(Page):
             return self._say(str(e), "danger")
         what = {"area_out": f"{fmt(qty)} {it['unit']} {it['sku']} → {target}",
                 "issue": f"{fmt(qty)} {it['unit']} {it['sku']} tüketildi · {machine}",
-                "area_close": f"{fmt(qty)} {it['unit']} {it['sku']} → {target}:GIRIS (iade)"}[mode]
+                "area_close": f"{fmt(qty)} {it['unit']} {it['sku']} → {stock.receiving_address(target or 'KUCUK')} (iade)"}[mode]
 
         def undo():
             try:

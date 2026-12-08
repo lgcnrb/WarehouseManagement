@@ -39,16 +39,16 @@ def source_db(tmp_path_factory):
         auth.authenticate(s, "admin", "Parola1234")
         a = catalog.save_product(s, None, {"brand": "X", "code": "A", "name": "Rulman"}).id
         b = catalog.save_product(s, None, {"brand": "X", "code": "B", "name": "Kayış"}).id
-        for ad in ("ANA:A1-1", "ANA:A1-2", "KUCUK:K1-1"):
+        for ad in ("ANA:A1-1", "ANA:A1-2", "KUCUK:STOK"):
             stock.add_location(s, ad)
         lots = [m.batch for m in (stock.receive(s, a, 10, user="admin") for _ in range(3))]
         for lot in lots[:2]:
             stock.putaway(s, a, 10, "ANA:GIRIS", "ANA:A1-1", batch=lot, user="admin")
         lb = stock.receive(s, b, 5, user="admin").batch
         stock.putaway(s, b, 5, "ANA:GIRIS", "ANA:A1-2", batch=lb, user="admin")
-        stock.relocate(s, a, 4, "ANA:A1-1", "KUCUK:K1-1", user="admin")
-        stock.relocate(s, a, 6, "ANA:A1-1", "KUCUK:K1-1", user="admin")     # flow: main → line-side → area
-        stock.to_area(s, a, 6, "KUCUK:K1-1", user="admin")
+        stock.relocate(s, a, 4, "ANA:A1-1", "KUCUK:STOK", user="admin")
+        stock.relocate(s, a, 6, "ANA:A1-1", "KUCUK:STOK", user="admin")     # flow: main → line-side → area
+        stock.to_area(s, a, 6, "KUCUK:STOK", user="admin")
         stock.area_take(s, a, stock.DEFAULT_AREA, 2, consume=True, user="admin", ref="Pres 3")
         stock.area_take(s, a, stock.DEFAULT_AREA, 4, consume=False, return_wh="ANA", user="admin")
         m = stock.issue(s, b, 1, "ANA:A1-2", user="admin", ref="Hat 1")
@@ -130,3 +130,36 @@ def test_newer_database_is_refused(source_db, tmp_path):
     from wms.errors import SchemaVersionError
     with pytest.raises(SchemaVersionError):
         init_db(make_engine(f"sqlite:///{path}"))
+
+
+def test_small_warehouse_migration_preserves_lots_and_old_movement_seals(tmp_path, monkeypatch):
+    from sqlalchemy import select
+    from wms.models import Location, Movement, Warehouse
+    monkeypatch.setattr(db, "DATA_DIR", tmp_path / "data")
+    engine = make_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    init_db(engine)
+    with session_scope(engine) as s:
+        auth.create_user(s, "admin", "Admin", "ADMIN", "Admin12345!")
+        wh = s.scalar(select(Warehouse).where(Warehouse.code == "KUCUK"))
+        for code in ("K1-1", "K2-1"):
+            s.add(Location(warehouse_id=wh.id, code=code, kind="NORMAL"))
+        s.flush()
+        p = catalog.save_product(s, None, {"name": "Conta"})
+        first = stock.receive(s, p.id, 6, "KUCUK", to_addr="KUCUK:K1-1")
+        second = stock.receive(s, p.id, 3, "KUCUK", to_addr="KUCUK:K2-1")
+        counting.open_counts(s, ["KUCUK:K1-1"], "admin")
+        original = {m.id: m.seal for m in (first, second)}
+        lots = {first.batch: 6, second.batch: 3}
+        pid = p.id
+    with engine.begin() as c:
+        c.exec_driver_sql("PRAGMA user_version = 36")
+    init_db(engine)
+    with session_scope(engine) as s:
+        assert [row["full"] for row in stock.list_locations(s, "KUCUK")] == ["KUCUK:STOK"]
+        assert dict(stock.batches_at(s, pid, stock.get_location(s, "KUCUK:STOK").id)) == lots
+        assert all(s.get(Movement, mid).seal == value for mid, value in original.items())
+        assert seal.verify(s)["ok"] and seal.verify(s, seal.AUDIT)["ok"]
+        assert stock.verify_balances(s) == []
+        assert not counting.open_list(s)
+        with pytest.raises(stock.StockError, match="ortak stok"):
+            stock.add_location(s, "KUCUK:K3-1")

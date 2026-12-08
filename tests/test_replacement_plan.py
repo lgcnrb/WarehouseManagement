@@ -16,10 +16,10 @@ def eng(tmp_path):
     e = make_engine(f"sqlite:///{tmp_path / 'r.db'}")
     init_db(e)
     with session_scope(e) as s:
-        stock.add_location(s, "KUCUK:K1-1")
+        stock.add_location(s, "KUCUK:STOK")
         m = maintenance.save_machine(s, None, "Pres 3", line="Hat 1")
         p = catalog.save_product(s, None, {"brand": "X", "code": "BELT"})
-        stock.set_product_addresses(s, p.id, ["KUCUK:K1-1"])
+        stock.set_product_addresses(s, p.id, ["KUCUK:STOK"])
         maintenance.set_machine_parts(s, m.id, [p.id])
         e.ids = (m.id, p.id)
     return e
@@ -50,9 +50,8 @@ def test_interval_is_set_and_drives_due_list_and_report(eng):
         assert maintenance.machine_parts(s, mid)[0]["interval"] == 30
         rep = rb.replacement_interval(s, rb.Params(date.today(), date.today()))
         assert [r[9] for r in rep.rows] == ["GECİKTİ"] and rep.rows[0][10] == 30
-        lot = stock.receive(s, pid, 2, warehouse="KUCUK").batch
-        stock.putaway(s, pid, 2, "KUCUK:GIRIS", "KUCUK:K1-1", batch=lot)
-        stock.issue(s, pid, 1, "KUCUK:K1-1", ref="Pres 3")              # replaced today → normal again
+        stock.receive(s, pid, 2, warehouse="KUCUK")
+        stock.issue(s, pid, 1, "KUCUK:STOK", ref="Pres 3")              # replaced today → normal again
     with session_scope(eng) as s:
         assert maintenance.due_replacements(s) == []
         maintenance.set_part_interval(s, mid, pid, 0, "admin")           # not periodic: never notified
@@ -90,10 +89,9 @@ def test_dashboard_counts_equal_the_bell(eng):
     from wms.services import web_views
     mid, pid = eng.ids
     with session_scope(eng) as s:
-        lot = stock.receive(s, pid, 3, warehouse="KUCUK").batch
-        stock.putaway(s, pid, 3, "KUCUK:GIRIS", "KUCUK:K1-1", batch=lot)
+        stock.receive(s, pid, 3, warehouse="KUCUK")
         for days_ago in (40, 30, 20):                               # estimate only: every 10 days, last 20 days ago
-            stock.issue(s, pid, 1, "KUCUK:K1-1", ref="Pres 3", ts=datetime.now() - timedelta(days=days_ago))
+            stock.issue(s, pid, 1, "KUCUK:STOK", ref="Pres 3", ts=datetime.now() - timedelta(days=days_ago))
         report = rb.replacement_interval(s, rb.Params(date.today(), date.today())).rows
         assert [r[9] for r in report] == ["GECİKTİ"]                # the report still shows the estimate
         texts = {t["text"]: t["n"] for t in web_views.todo(s, "ADMIN")}

@@ -4,25 +4,24 @@
 """Technical properties of a product in one list: the category's properties come by themselves, others are added below
 them and removed with the button on their row. Values stay when the category changes. Nothing is typed as free text:
 numbers, or values picked from the property's shared list."""
+import math
 import re
+from decimal import Decimal
 
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFormLayout, QGridLayout, QHBoxLayout, QLineEdit,
+from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFormLayout, QGridLayout, QLineEdit,
                              QVBoxLayout, QWidget)
 
 from ..services import catalog, picklists, spec_presets
 from .pick_combo import PickCombo
-from .widgets import button, label
+from .widgets import button, flow_host, label
 
 
 def number_edit() -> QLineEdit:
-    """Value box that accepts only a number (24, 0,75, -5)."""
-    from PyQt6.QtCore import QRegularExpression
-    from PyQt6.QtGui import QRegularExpressionValidator
-    e = QLineEdit()
-    e.setPlaceholderText("sayı")
-    e.setMinimumHeight(36)
-    e.setValidator(QRegularExpressionValidator(QRegularExpression(r"[+-]?\d{0,9}([.,]\d{0,6})?"), e))
-    return e
+    """Keep pasted input visible so it can be corrected if it is invalid."""
+    field = QLineEdit()
+    field.setPlaceholderText("sayı")
+    field.setMinimumHeight(36)
+    return field
 
 
 def known_properties(cats: list[dict]) -> dict[str, tuple]:
@@ -56,20 +55,27 @@ class SpecEditor(QWidget):
         self.grid.setVerticalSpacing(8)
         self.grid.setColumnStretch(1, 1)
         lay.addLayout(self.grid)
-        bar = QHBoxLayout()
+        self.bar = flow_host(8)
+        bar = self.bar.layout()
         self.pick = QComboBox()
         self.pick.setMinimumHeight(36)
         self.pick.setMaxVisibleItems(20)
-        self.add_btn = button("Ekle", "plus", tip="Seçilen özelliği yalnız bu ürüne ekler")
-        self.add_btn.clicked.connect(lambda: self.add_property(self.pick.currentData()))
+        self.pick.setEditable(True)
+        self.pick.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.pick.setMinimumContentsLength(16)
+        self.pick.setProperty("flowFill", True)
+        self.pick.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        from PyQt6.QtCore import Qt
+        from PyQt6.QtWidgets import QCompleter
+        self.pick.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        self.pick.completer().setFilterMode(Qt.MatchFlag.MatchContains)
+        self.add_btn = button("Ürüne ekle", "plus", tip="Seçilen özelliği yalnız bu ürüne ekler")
+        self.add_btn.clicked.connect(self._add_selected)
         self.new_btn = button("Kategoriye yeni özellik…", "tag", tip="Bu kategorideki bütün ürünlerde sorulur")
         self.new_btn.clicked.connect(self.new_property)
-        bar.addWidget(self.pick, 1)
+        bar.addWidget(self.pick)
         bar.addWidget(self.add_btn)
         bar.addWidget(self.new_btn)
-        self.bar = QWidget()
-        self.bar.setLayout(bar)
-        bar.setContentsMargins(0, 0, 0, 0)
         lay.addWidget(self.bar)
         self._draw()
 
@@ -84,13 +90,18 @@ class SpecEditor(QWidget):
         self._draw()
 
     def set_category(self, category_id: int | None):
-        self._remember()
+        self._remember(validate=True)
+        destination = next((c["fields"] for c in self.cats if c["id"] == category_id), [])
+        conflicts = catalog.incompatible_spec_fields(self.fields(), destination, self.values)
+        if conflicts:
+            raise ValueError(f"Kategori değişince şu alanların türü veya birimi değişiyor: {', '.join(conflicts)}. "
+                             "Değerleri not edip bu alanları boşaltın.")
         self.category_id = category_id
         self._draw()
 
-    def _remember(self):
+    def _remember(self, *, validate=False):
         for k, (w, unit, number) in self.rows.items():
-            text = w.text().strip()
+            text = (w.checked_value() if validate and isinstance(w, PickCombo) else w.text()).strip()
             if not text:
                 self.values.pop(k, None)
             elif unit is not None and unit.currentText():
@@ -102,13 +113,16 @@ class SpecEditor(QWidget):
 
     def value(self) -> dict:
         """{property: value}; ValueError names the property whose value is not a number."""
-        self._remember()
+        self._remember(validate=True)
         out = {}
         shown = {f["key"]: f for f in self.fields()}
         for k, v in self.values.items():
             number = shown[k]["type"] == "number" if k in shown else bool(self.extra.get(k))
             pattern = r"[+-]?\d+([.,]\d+)?" + ("" if k in shown else r"( \S+)?")
-            if number and isinstance(v, str) and not re.fullmatch(pattern, v):
+            if number and isinstance(v, str) and (not re.fullmatch(pattern, v)
+                                                  or not math.isfinite(float(v.split()[0].replace(",", ".")))):
+                if k in self.rows:
+                    self.rows[k][0].setFocus()
                 raise ValueError(f"'{shown[k]['label'] if k in shown else k}' alanı sayı olmalı")
             out[k] = v
         return out
@@ -160,10 +174,11 @@ class SpecEditor(QWidget):
             if picklists.key(name) not in taken:
                 self.pick.addItem(name, name)
         self.new_btn.setEnabled(self.category_id is not None)
+        self.bar.setVisible(self.category_id is not None or row > 0)
 
     def _row(self, row: int, key: str, title: str, number: bool, units: list[str] | None, removable: bool):
         value, unit_text = self.values.get(key, ""), ""
-        text = f"{value:g}".replace(".", ",") if isinstance(value, (int, float)) else str(value)
+        text = format(Decimal(str(value)), "f").replace(".", ",") if isinstance(value, (int, float)) else str(value)
         unit = None
         if units:
             m = re.match(r"^([+-]?\d+(?:[.,]\d+)?)\s*(\S*)$", text)
@@ -174,7 +189,7 @@ class SpecEditor(QWidget):
         if number:
             w = number_edit()
         else:
-            w = PickCombo(self.ctx, picklists.spec_kind(key))
+            w = PickCombo(self.ctx, picklists.spec_kind(key), strict=True)
         w.setText(text)
         if units:
             unit = QComboBox()
@@ -193,10 +208,17 @@ class SpecEditor(QWidget):
         self.rows[key] = (w, unit, number)
 
     # ---- adding and removing ----
+    def _add_selected(self):
+        index = self.pick.findText(self.pick.currentText())
+        self.add_property(self.pick.itemData(index) if index >= 0 else "")
+
     def add_property(self, name: str):
         if not name:
             return self.ctx.fail("Önce listeden bir özellik seçin")
-        self._remember()
+        try:
+            self._remember(validate=True)
+        except ValueError as error:
+            return self.ctx.fail(str(error))
         self.extra[name] = known_properties(self.cats)[name]
         self._draw()
         w = self.rows[name][0]
@@ -250,8 +272,9 @@ class SpecEditor(QWidget):
 
 
 def _num(text: str):
-    try:
-        v = float(text.replace(",", "."))
-    except ValueError:
+    if not re.fullmatch(r"[+-]?\d+(?:[.,]\d+)?", text):
         return text
-    return int(v) if v.is_integer() else v
+    value = float(text.replace(",", "."))
+    if not math.isfinite(value):
+        return text
+    return int(value) if value.is_integer() else value

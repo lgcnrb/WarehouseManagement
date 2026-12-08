@@ -121,6 +121,8 @@ def compute(prev: str, row, chain: Chain = MOVEMENT) -> str:
     for f in chain.fields:
         v = getattr(row, f, None)
         vals.append(f"{float(v):.6f}" if f in chain.num_fields and v is not None else _fmt(v))
+    if chain is MOVEMENT and getattr(row, "machine_line", None) is not None:
+        vals.extend(_usage_fields(row.machine_id, row.machine_line, row.unit_cost, row.cost_currency, row.usage_unit))
     msg = "\x1f".join([prev or ""] + vals)
     return hmac.new(chain.key, msg.encode("utf-8"), hashlib.sha256).hexdigest()
 
@@ -163,6 +165,15 @@ def install(model_cls, chain: Chain | None = None):
         event.listen(Engine, "rollback_savepoint", _forget)
 
 
+def _usage_fields(machine_id, line, price, currency, unit):
+    return ["usage-v1", _fmt(machine_id), line, "" if price is None else float(price).hex(), currency or "", unit or ""]
+
+
+def _read_fields(chain):
+    # Old rows have a NULL line and keep their original seal.
+    return chain.fields + (("machine_id", "machine_line", "unit_cost", "cost_currency", "usage_unit") if chain is MOVEMENT else ())
+
+
 def _raw_msg(prev: str, vals, chain: Chain = MOVEMENT) -> bytes:
     """The exact same message as compute(), from raw values read from the database (SQLite text / number)."""
     out = [prev or ""]
@@ -176,12 +187,16 @@ def _raw_msg(prev: str, vals, chain: Chain = MOVEMENT) -> bytes:
             out.append(v if len(v) > 19 else v + ".000000")
         else:
             out.append(str(v))
+    if chain is MOVEMENT and len(vals) > len(chain.fields):
+        machine_id, line, price, currency, unit = vals[len(chain.fields):]
+        if line is not None:
+            out.extend(_usage_fields(machine_id, line, price, currency, unit))
     return "\x1f".join(out).encode("utf-8")
 
 
 def verify(s, chain: Chain = MOVEMENT) -> dict:
     """Recomputes the whole chain (with raw SQLite rows, fast). {ok, checked, first_bad (id | None), unsealed}"""
-    sql = "SELECT id, seal, " + ", ".join(f'"{f}"' for f in chain.fields) + f" FROM {chain.table} ORDER BY id"
+    sql = "SELECT id, seal, " + ", ".join(f'"{f}"' for f in _read_fields(chain)) + f" FROM {chain.table} ORDER BY id"
     prev, n = "", 0
     key, new, cmp = chain.key, hmac.new, hmac.compare_digest
     for row in s.connection().exec_driver_sql(sql):
@@ -197,7 +212,7 @@ def verify(s, chain: Chain = MOVEMENT) -> dict:
 def seal_all(conn, chain: Chain = MOVEMENT) -> int:
     """Migration: seals an unsealed (old) chain from start to end. Only during schema migration, while guards are
     temporarily removed."""
-    sql = "SELECT id, " + ", ".join(f'"{f}"' for f in chain.fields) + f" FROM {chain.table} ORDER BY id"
+    sql = "SELECT id, " + ", ".join(f'"{f}"' for f in _read_fields(chain)) + f" FROM {chain.table} ORDER BY id"
     prev, updates = "", []
     for row in conn.exec_driver_sql(sql).fetchall():
         prev = hmac.new(chain.key, _raw_msg(prev, row[1:], chain), hashlib.sha256).hexdigest()

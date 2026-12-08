@@ -15,7 +15,8 @@ def test_admin_chooses_pages_and_menus_follow(tmp_path):
         auth.create_user(s, "ali", "Ali", "OPERATOR", "parola1234")
         uid = s.scalar(select(User.id).where(User.username == "ali"))
         u = auth.user_dict(s.get(User, uid))
-        assert pages_for(u) == ["dashboard", "stock", "operations", "stock_adjust", "terminal"]   # role default
+        default_pages = ["dashboard", "stock", "operations", "area_ops", "terminal", "stock_adjust"]
+        assert pages_for(u) == default_pages
         with authz.acting("ADMIN", "admin"):
             auth.set_user_pages(s, uid, ["operations", "labels", "users"], "admin")   # users: role may not → dropped
         u = auth.user_dict(s.get(User, uid))
@@ -23,7 +24,7 @@ def test_admin_chooses_pages_and_menus_follow(tmp_path):
         assert [n["key"] for n in web_views.nav(u)] == ["dashboard", "operations", "labels"]
         with authz.acting("ADMIN", "admin"):
             auth.set_user_pages(s, uid, None, "admin")
-        assert pages_for(auth.user_dict(s.get(User, uid)))[-1] == "terminal"
+        assert pages_for(auth.user_dict(s.get(User, uid))) == default_pages
     assert pages_for({"role": "ADMIN", "pages": ["stock"]})[-1] == "web_admin"   # administrators see everything
 
 

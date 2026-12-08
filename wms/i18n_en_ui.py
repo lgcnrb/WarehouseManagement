@@ -67,6 +67,7 @@ Teknik özellikler || Technical specifications
 Kategoriye özel alanlar yok. Teknik bilgileri aşağıya yazın. || No category-specific fields. Write technical details below.
 Kritik stok kuralları (min = kritik seviye, max = hedef seviye) || Critical stock rules (min = critical level, max = target level)
 Tanımlı adresler (ürün yalnız bu raflara konabilir) || Assigned locations (the product can only go on these shelves)
+Raf seçilirse ürün yalnız seçili raflara konabilir. || When shelves are assigned, the product can only be placed on those shelves.
 örn. ANA:A1-1, KUCUK:K1-2 — boşsa her depodaki ilk adresleme tanımı oluşturur || e.g. ANA:A1-1, KUCUK:K1-2 — if empty, the first putaway in each warehouse creates it
 Tedarikçi barkodu ve raf ömrü || Supplier barcode and shelf life
 Kutudaki üretici / tedarikçi barkodları, virgülle (okutunca bu ürün bulunur) || Manufacturer / supplier barcodes on the box, comma-separated (scanning finds this product)
@@ -332,6 +333,20 @@ Aralık || December
 Adresler || Locations
 Makineler || Machines
 Depo işlemleri || Warehouse operations
+Saha işlemleri || Field operations
+Depo akışı || Warehouse flow
+Mal geldi ile ürünü kabul edin. Rafa koy ile ana depodaki rafa yerleştirin. Küçük depoya gönder ile depolar arasında taşıyın. Adres transferi ile raflar arasında birden çok kalem taşıyabilirsiniz. || Use Goods arrived to receive the product. Use Put on shelf to put it away in the main warehouse. Use Send to line-side store to move it between warehouses. Address transfer can move multiple items between shelves.
+Parçayı alana vermek, kullanılanı kaydetmek ve artanı iade etmek için Alana ver sayfasını açın. || Open Give to area to issue a part, record consumption or return unused stock.
+Stok kontrolü || Stock control
+Soldaki listede ürün adı, stok kodu, marka veya üretici kodu arayın. Kategori ve Marka filtrelerinde birden çok değer seçebilirsiniz. Ürünü tıklayın veya sağdaki kutuda parti etiketini okutun. || Search the left-hand list by product name, stock code, brand or manufacturer code. You can select more than one category or brand. Click the product or scan the lot label in the box on the right.
+İade adresi || Return location
+Küçük depoya dönen parça ortak stok alanına eklenir. Ana depoya dönen parçayı giriş alanından Rafa koy ile adresleyin. || Parts returned to the line-side store enter shared stock. Use Put on shelf for parts returned to receiving in the main warehouse.
+Parça küçük depodan ekipman alanına geçer. Toplam stok korunur. Ana depodaki parçayı önce İşlemler → Küçük depoya gönder ile taşıyın. || The part moves from the line-side store to the equipment area. Total stock stays the same. For parts in the main warehouse, use Operations → Send to line-side store first.
+Artan parça küçük deponun ortak stok alanına veya ana deponun giriş alanına döner. || Unused parts return to the shared line-side stock or to receiving in the main warehouse.
+Makineyi ve kullanılan miktarı kaydedin. Bu miktar alandaki veya seçtiğiniz raftaki stoktan düşer. || Record the machine and quantity used. The quantity is deducted from the equipment area or selected shelf.
+Ürün, stok kodu, marka veya model ara… || Search name, stock code, brand or model…
+Ürünü seçin veya kategori ve markaya göre süzün. || Select a product or filter by category and brand.
+Ürünü seçin. Ekipman alanı forma aktarılır. || Select a product to fill in the equipment area.
 Tanımlar || Definitions
 Sistem || System
 Ekipman deposu || Equipment store
@@ -479,6 +494,8 @@ Bütün satırları yeniden 'sayılmadı' / sistem miktarı yap || Reset all row
 Adreste bulunan ama listede olmayan ürün (yalnız bu rafa tanımlı olanlar)… || Product found at the location but not in the list (only those assigned to this shelf)…
 Önce adres seçin || Select a location first
 Listeden bir ürün seçin || Choose a product from the list
+Ürün adı veya stok kodu yazın, ya da barkod okutun || Type a product name or stock code, or scan a barcode
+Ürün bulunamadı || Product not found
 Önce sayılan adresi seçin || Select the counted location first
 {} için yeni satır zaten var || A new row already exists for {}
 Adres, parti kodu veya ürün / parti etiketi okutun || Scan a location, lot code or product / lot label
@@ -678,6 +695,12 @@ Bu makineye henüz parça bağlanmadı || No parts linked to this machine yet
 Parça makineye bağlandı || Part linked to the machine
 Parça makineden çıkarıldı || Part removed from the machine
 Makineyi düzenle || Edit machine
+Etiket bilgileri || Nameplate details
+Takip || Tracking
+Makineyi kaldır || Remove machine
+Önce aktif bir makine seçin || Select an active machine first
+{} aktif listeden kaldırılsın mı? Geçmiş kayıtları korunur. || Remove {} from the active list? Its history will be preserved.
+Makine pasife alındı || Machine deactivated
 Yeni makine / hat || New machine / line
 Ad değiştirilirse eski kayıtlardaki ad değişmez; raporlarda iki ayrı ad görünür. || If the name changes, old records keep the old name; reports will show two names.
 Bölüm || Department
@@ -1347,6 +1370,7 @@ Diğer bilgiler (raf, stok sınırı, fotoğraf, barkod…) || Other data (shelf
 Diğer bilgileri gizle || Hide the other data
 Raflar, stok sınırları, fotoğraf, tedarikçi, barkod, SKT ve muadiller || Shelves, stock limits, photo, supplier, barcode, expiry and equivalents
 Tedarik ve kullanım || Supply and use
+Kullanım yeri || Where used
 Stoğu duran bir adres tanımdan çıkarılamaz. || A location that still holds stock cannot be removed.
 Kaydet ve yeni || Save and new
 Kaydeder, marka, kategori ve birimi koruyarak yeni ürün açar || Saves, then opens a new product with the same brand, category and unit
@@ -1694,6 +1718,7 @@ Stok kodu, parti, ürün, adres, referans… || Stock code, lot, product, locati
 Sıra harfleri || Row letters
 Tedarikçi barkodları (her satıra bir) || Supplier barcodes (one per line)
 Temel bilgiler || Basic data
+Depo ve stok || Warehouse and stock
 adres: || locations:
 birim: || unit:
 depodaki güncel durum || current state of the store
@@ -2307,6 +2332,8 @@ Parola / uygulama parolası || Password / app password
 Gönderen (boşsa kullanıcı) || Sender (user if empty)
 Alıcılar, virgülle: bakim@firma.com, sef@firma.com || Recipients, comma-separated: maintenance@company.com, chief@company.com
 Haftalık Excel raporu da gönder (kullanım, eksikler, sayım farkları, son kullanma…) || Also send a weekly Excel report (usage, shortages, counts, expiry…)
+Haftalık Excel raporu da gönder || Also send a weekly Excel report
+Kullanım, eksikler, sayım farkları ve son kullanma tarihleri || Usage, shortages, count discrepancies and expiry dates
 Deneme gönder || Send test
 Arka planda çalışma || Running in the background
 Bu bilgisayar için · yedek, yedek kopyası, e-posta özeti, stok uyarıları ve tutarlılık nöbeti pencere kapalıyken de sürer || For this computer · backup, backup copy, email summary, stock alerts and consistency watch continue while the window is closed
@@ -2328,6 +2355,14 @@ Klasör seç… || Choose folder…
 Güncelle || Update
 Neler yapar || What it does
 Teknik bilgi || Technical info
+Ana depo rafları, küçük depo stoku ve özel alanlar || Main warehouse shelves, line-side stock and special areas
+Rafsız stok alanı || Stock area without shelves
+alana yalnız küçük depodaki stok verilir || only stock in the line-side store can be issued to an area
+Gelen ürünü giriş alanına alır; her kayıt bir parti kodu ve etiket alır. Ürün adı veya stok koduyla arayın ya da barkodu okutun. Eşleşme yoksa önceki seçim temizlenir. || Receive incoming goods into the receiving area. Each receipt gets a lot code and a label. Search by product name or stock code, or scan a barcode. An unmatched search clears the previous selection.
+Raf yalnızca ana depoda oluşturulabilir || Shelves can only be created in the main warehouse
+Ana depoda raf kodunu harf, bölme ve kat ile oluşturun (ör. A3-2). Küçük depoda ürünler raf adresi olmadan, miktarlarıyla izlenir. || In the main warehouse, use a letter, bay and level for each shelf (e.g. A3-2). The line-side store tracks quantities without shelf addresses.
+Teknik ayrıntılar || Technical details
+Ayar bölümü || Settings section
 Açık kaynak bileşenler || Open source components
 Bu uygulama aşağıdaki açık kaynak yazılımlarla geliştirilmiştir || This application is built with the following open source software
 ✕ {} adres/ürün/partide fark bulundu. || ✕ Differences found in {} location/product/lot rows.
@@ -2728,6 +2763,7 @@ Alanda artan parçayı depoya geri al; kalanı alanda kalır || Return the remai
 Alanda: {} || In area: {}
 Alanda <b>{} {}</b> kalır. || <b>{} {}</b> remains in the area.
 {} alanından <b>{} {}</b> {}{} {} giriş alanına iade edilir.{} || From area {}, <b>{} {}</b> {}{} is returned to {} receiving.{}
+{} alanından <b>{} {}</b> {}{} → <b>{}</b> adresine iade edilir.{} || From area {}, <b>{} {}</b> {}{} is returned to <b>{}</b>.{}
 Alanda yalnızca <b>{} {}</b> var; daha fazlası girilemez. || The area holds only <b>{} {}</b>; no more can be entered.
 {} alanından <b>{} {}</b> {}{} <b>tüketildi</b> sayılır, stoktan düşer.{} || From area {}, <b>{} {}</b> {}{} counts as <b>consumed</b> and is deducted from stock.{}
 Hangi depoya iade || Return to which warehouse
@@ -3240,4 +3276,223 @@ Sayı || Number
 Günlük yedek ve resimler ağ klasörüne / USB'ye de kopyalanır. Son 30 yedek ve son 12 ayın birer yedeği tutulur; kopyalanan resimler silinmez. || The daily backup and the pictures are also copied to a network folder / USB. The last 30 backups and one for each of the last 12 months are kept; copied pictures are never deleted.
 Bugün verilebilecek parti kodu sayısı doldu ({}). Yarın devam edin || The number of lot codes that can be given in one day is used up ({}). Continue tomorrow
 {} partisi en çok {} kez bölünebilir || Lot {} can be divided at most {} times
+Farkları işlemeden kapat || Close without applying the differences
+Sayımı kapat || Close the count
+{} sayımı kapat || Close {} counts
+Sayım kapanır, stok değişmez. Raf yeniden işlem görebilir || The count is closed and the stock does not change. The shelf can be used again
+Seçili raflardaki açık sayımı kapatır; stok değişmez || Closes the open count of the selected shelves; the stock does not change
+Pasife alınanlar || Deactivated
+Pasife alınanlar ({}) || Deactivated ({})
+Ürün silinmez: listeden kalkar, 'Pasife alınanlar' bölümünde bilgileriyle durur ve yeniden aktifleştirilebilir || The product is never deleted: it leaves the list, stays under 'Deactivated' with all its data and can be activated again
+Ürün pasife alındı; 'Pasife alınanlar' bölümünde duruyor || Product deactivated; it is under 'Deactivated'
+Pasife alınmış ürün yok || No deactivated products
+Açık sayımı olan bir raf seçin || Select a shelf with an open count
+Sayım kapatılamadı || The count could not be closed
+{} sayım kapatıldı; stok değişmedi || {} counts closed; the stock did not change
+Sayım #{} kapatıldı; stok değişmedi || Count #{} closed; the stock did not change
+Sayım #{} kapatıldı; farklar işlenmedi, stok değişmedi || Count #{} closed; the differences were not applied, the stock did not change
+Sayım #{} kapatılsın mı? Farklar stoğa işlenmez. || Close count #{}? The differences are not applied to the stock.
+{} rafın sayımı kapatılsın mı? Stok değişmez. || Close the count of {} shelves? The stock does not change.
+Sayılmış ve onay bekleyen {} rafın farkları işlenmez: {} || The differences of {} counted shelves waiting for approval are not applied: {}
+Sayım kapatıldı; farklar işlenmedi, stok değişmedi || Count closed; the differences were not applied, the stock did not change
+Sayım kapatıldı; stok değişmedi || Count closed; the stock did not change
+Bu sayım zaten kapanmış || This count is already closed
+İşlenmeden kapatıldı || Closed without applying
+{} rafında açık sayım var (#{}). Sayım bitene ya da kapatılana kadar bu rafa stok girmez, bu raftan stok çıkmaz || Shelf {} has an open count (#{}). Until the count is finished or closed, no stock goes in or out of this shelf
+Bu rafta açık sayım var; sayım bitene ya da kapatılana kadar stok girip çıkamaz || This shelf has an open count; no stock can go in or out until the count is finished or closed
+Ürün pasife alındı — {} || Product deactivated — {}
+Gerekmiyorsa kapatın || Close it if it is not needed
+Seçili sayımı kapat || Close the selected count
+Seçili rafların sayımı kapatılsın mı? Stok değişmez. || Close the count of the selected shelves? The stock does not change.
+Sayım kapatılsın mı? Farklar stoğa işlenmez. || Close the count? The differences are not applied to the stock.
+Fiyatı bilinen kullanım || Usage with a known price
+{} parçanın birim fiyatı girilmemiş: bu parçaların {} kullanımı maliyete katılmadı (tabloda '—'). Toplam bu yüzden gerçek maliyetten düşüktür. Fiyat: Ürünler → ürün kartı → Birim fiyat. || {} parts have no unit price: {} of their usages are not in the cost ('—' in the table). The total is therefore lower than the real cost. Price: Products → product card → Unit price.
+Maliyet = kullanılan miktar × parçanın kullanıldığı gündeki birim fiyatı. Fiyat sonradan değişse de geçmiş maliyet değişmez. Kullanılmadan geri dönen parçalar maliyetten düşülür, iptal edilen işlemler sayılmaz. || Cost = quantity used × the unit price on the day it was used. A later price change does not change past costs. Parts returned unused are deducted, cancelled operations are not counted.
+Kullanım maliyeti (eksik) || Usage cost (incomplete)
+Dönem maliyeti || Cost of the period
+Dönem maliyeti (eksik) || Cost of the period (incomplete)
+Toplam tutar || Total amount
+Toplam tutar (eksik) || Total amount (incomplete)
+Maliyet özeti || Cost summary
+Dönemde nereye ne kadar harcandı; önceki dönemle karşılaştırma || Where the money went in the period; compared with the previous period
+Payı || Share
+Önceki dönem || Previous period
+Değişim || Change
+Günlük ortalama || Daily average
+Önceki dönem: {} – {} (aynı uzunlukta, {} gün). Değişim = bu dönem ile önceki dönem arasındaki fark. || Previous period: {} – {} (the same length, {} days). Change = the difference between this period and the previous one.
+Pasife alma nedeni || Reason for deactivation
+Yalnız görünen satırları aktar || Export visible rows only
+Ürüne ekle || Add to product
+Kullanım geçmişinde işlem anındaki makine adı ve hat gösterilir. || Usage history shows the machine name and line recorded at the time.
+Sonraki adım: <b>{}</b> rafına koy. || Next step: put away on shelf <b>{}</b>.
+Fiyat geçmişi || Price history
+Ürün kartındaki birim fiyat değişiklikleri || Unit price changes on product records
+Önceki fiyat || Previous price
+Yeni fiyat || New price
+Kod, ad veya teknik özellik ara (ör. 12,5 mm)… || Search code, name or specification (e.g. 12.5 mm)…
+Toplam yalnız seçili para birimindeki kayıtları içerir. Diğer tutarlar kullanım geçmişindedir. || Totals include only entries in the selected currency. See usage history for other amounts.
+Yedeği sına… || Test backup…
+Sınanacak yedek || Backup to test
+Son başarılı geri yükleme provası: {} || Last successful restore test: {}
+Yedek doğrulandı || Backup verified
+{} parçanın birim fiyatı girilmemiş: {} hareketin tutarı bilinmiyor. || No unit price was recorded for {} parts. The amount is unknown for {} movements.
+Para birimi kaydedilmemiş || Currency not recorded
+Ayrı tutarlar: {} || Separate amounts: {}
+Çift tıklayın: bu satırın kullanım geçmişi açılır || Double-click to open the usage history for this row
+Küçük depo ortak stok alanı kullanır. Raflar ana depoda tanımlanır. || The line-side store uses one shared stock area. Shelves are defined in the main warehouse.
+Raflar ana depoda tanımlanır. || Shelves are defined in the main warehouse.
+Benzer marka var: {}. Mevcut markayı seçin. || A similar brand exists: {}. Choose the existing brand.
+Listeden bir değer seçin. Boş bırakmak için ilk seçeneği kullanın. || Choose a list value. To leave it blank, select the first option.
+Farklı bir kayıt oluştur || Create a distinct entry
+Mevcut değeri seçin veya işlemi iptal edin. || Choose an existing value or cancel.
+Benzer ürün bulundu || Similar product found
+Kayıtlı ürünleri kontrol edin. Farklı bir ürün olduğundan eminseniz devam edin. || Check the existing products. Continue if you are registering a different item.
+Farklı ürünü kaydet || Save as a different product
+Forma dön || Back to the form
+Listeden bir değer seçin veya aramayı temizleyin. || Choose a list value or clear the search.
+Listede ara… || Search the list…
+Bu marka ve model kayıtlı. Mevcut ürün kartını açın. || This brand and model already exist. Open the existing product.
+Kategori değişince şu alanların türü veya birimi değişiyor: {}. Değerleri not edip bu alanları boşaltın. || The new category changes the type or unit for {}. Write down these values, then clear the fields.
+Kategori değişince şu alanların türü veya birimi değişiyor: {}. Değerleri yeni kategoriye göre girin. || The new category changes the type or unit for {}. Enter the values for the new category.
+Benzer marka var. Listeden mevcut markayı seçin. || A similar brand exists. Choose the existing brand from the list.
+Çok fazla başarısız giriş denemesi. Birkaç dakika sonra tekrar deneyin || Too many failed sign-in attempts. Please try again in a few minutes
+Hücreyi kopyala || Copy cell
+Stok kodunu kopyala || Copy stock code
+Stok kodu kopyalandı || Stock code copied
+Tüm hareketler || All movements
+Min = kritik seviye · max = hedef seviye || Min = critical level · max = target level
+Ürün yalnız bu raflara konabilir || The product can only go onto these shelves
+Etiket || Label
+Otomatik kod || Auto code
+Zorunlu bilgiler || Required information
+Yalnızca ad ve kategori yeterlidir || Only name and category are required
+Kimlik ve sınıflandırma || Identity and classification
+İsteğe bağlı — sonradan da eklenebilir || Optional — can be added later
+Kategori özellikleri || Category properties
+Seçili kategoriye göre teknik alanlar || Technical fields for the selected category
+Tedarikçi ve fiyat || Supplier and price
+Ürün fotoğrafları || Product photos
+En çok 3 fotoğraf — ana görünüm, ürün etiketi ve tedarikçi etiketi || Up to 3 photos — main view, product label and supplier label
+✓ Kaydetmeye hazır || ✓ Ready to save
+* Ürün adı ve kategori gerekli || * Product name and category are required
+Raf seçilirse ürün yalnız seçili raflara konabilir || If shelves are selected, the product can only go onto them
+Ayarlar bu bilgisayar ve depo veritabanı için yönetilir. || Settings are managed for this computer and the warehouse database.
+Her kategorinin stok kodu öneki ve teknik özellik alanları || Stock code prefix and technical fields for each category
+Kategori bilgileri || Category details
+Kullanıcı ilk girişte yeni parolasını belirler || The user sets a new password on first sign-in
+Hesap bilgileri || Account details
+Makine bilgileri || Machine details
+Ekipman bilgileri || Equipment details
+Kimde, nerede, kalibrasyon tarihleri ve fotoğraflar (yalnız bilgi, stoğu etkilemez) || Holder, location, calibration dates and photos (information only, does not affect stock)
+Raf kodunu değiştirin veya bu rafa tanımlı ürünleri yönetin || Rename the shelf code or manage products assigned to this shelf
+Bu bilgisayarın cihaz kodu || This computer's device code
+Satıcının gönderdiği WMS3-… metnini yapıştırın || Paste the WMS3-… text your vendor sent
+Tabloda ara (kod, ürün, parti)… || Filter list (code, product, lot)…
+Yalnız sayılmayanlar || Uncounted only
+Tıklayıp değeri yazın · Enter: kilitle · Esc: sayılmadıya al || Click to type · Enter: lock · Esc: reset to uncounted
+{} / {} sayıldı || {} / {} counted
+{} bekleyen || {} pending
+Temiz || All clear
+Küçük depoda {} ürün min seviyesinde; otomatik çekme önerisi için Stok kuralları sayfasında hedef (max) miktarı tanımlayın. || {} products in the line-side store are at/below min; set a target (max) quantity in Stock rules for automatic transfer suggestions.
+Stok kurallarını aç || Open stock rules
+Transfer ekranı || Transfer screen
+Küçük: {} / {} · Ana: {} || Line-side: {} / {} · Main: {}
+✓ Tüm ürünler yeterli seviyede || ✓ All products are at adequate levels
+✓ Küçük depo hedef seviyelerinde || ✓ Line-side store is at target levels
+✓ Atıl stok bulunmuyor || ✓ No dead stock
+Ürün kartını aç || Open product card
+Önce ürün seçin || Select a product first
+Eksik listesine geç || Go to shortage list
+Makineleri aç || Open machines
+Hareketleri aç || Open movements
+Kullanım özetine geç || Go to usage summary
+Stok durumunu aç || Open stock status
+Sayım sayfasını aç || Open counting
+Ürünleri aç || Open products
+Seçili dönemde hangi parçadan ne kadar harcandığını ve mevcut stoğun kaç gün yeteceğini gösterir. 14 günden az yetecek satırlara çift tıklayıp stok kurallarını kontrol edin. || Shows how much of each part was used in the selected period and how many days current stock will last. Double-click rows with fewer than 14 days left to review stock rules.
+Hangi makine / hatta hangi parçanın ne sıklıkla harcandığını gösterir. Yukarıdan Hat veya Makine seçerek tek bir ekipmana odaklanabilirsiniz. || Shows which parts are consumed on each machine or line. Pick a Line or Machine above to focus on a single piece of equipment.
+Her kullanım işlemini tek tek listeler. Arıza veya bakım geçmişini incelemek için tarih, makine ya da parça süzün; Excel / PDF ile paylaşın. || Lists every individual usage record. Filter by date, machine or part to inspect maintenance history, then export to Excel or PDF.
+En sık parça tüketen makineleri ve arıza / bakım dağılımını karşılaştırır. Bir makine satırına çift tıklayarak o makinenin tek tek kullanım geçmişini açabilirsiniz. || Compares machines by part usage and breakdown/maintenance split. Double-click a machine row to open its detailed usage history.
+Tüketimin haftalık / aylık artış ve azalışını önceki dönemle karşılaştırır. Ani yükseliş görülen dönemlerde hangi parçaların harcandığını Kullanım özeti'nden inceleyin. || Compares weekly or monthly consumption against the previous period. Check Usage summary to see which parts drove sudden spikes.
+GECİKTİ ve YAKLAŞIYOR satırları planlı değişim zamanı gelen parçalardır. Değişim aralığı eklemek veya güncellemek için Makineler sayfasını kullanın. || OVERDUE and DUE SOON rows mark parts due for scheduled replacement. Use the Machines page to add or update replacement intervals.
+KRİTİK (kırmızı) ve UYARI (sarı) satırlar stok kuralının altındadır. Sağ üstten Talep listesi ile satın alma Excel'i çıkarın veya bir satıra çift tıklayıp ürün detayını açın. || CRITICAL (red) and WARNING (amber) rows are below stock rules. Export the Purchase request Excel from the top right or double-click a row for product details.
+Belirlediğiniz gün eşiğinden uzun süredir depoda bekleyen partileri listeler. Kayış, conta gibi yaşlanan malzemeleri öncelikli tüketmek için kontrol edin. || Lists lots sitting in stock longer than the threshold. Review ageing materials such as belts and seals so they are consumed first.
+GEÇTİ (kırmızı) partileri kullanmayın; YAKLAŞTI (sarı) partileri öncelikli tüketin. Parti ve raf ayrıntısı için satıra çift tıklayın. || Do not use EXPIRED (red) lots; consume EXPIRING SOON (amber) lots first. Double-click a row for lot and shelf details.
+Sayımda sistemden fazla veya eksik çıkan parçaları özetler. Bekleyen sayımları onaylamak ya da yeni sayım açmak için Sayım sayfasına geçin. || Summarises parts that were over or short during stock counts. Open Counting to approve pending differences or start a new count.
+Hangi işlemlerin hangi nedenle geri alındığını gösterir. Sık tekrarlanan hataları tespit edip depo akışını iyileştirmek için kullanın. || Shows which operations were reversed and why. Use it to spot recurring mistakes and refine warehouse workflows.
+Seçili dönemdeki parça kullanım maliyetlerini makine ve ürün bazında özetler. Birim fiyatı eksik ürünleri tamamlamak için Ürünler sayfasını kullanın. || Summarises part usage costs by machine and product for the selected period. Open Products to fill in any missing unit prices.
+Ürün birim fiyatlarının zaman içindeki değişimini listeler. Güncel fiyatı görmek veya değiştirmek için satırdaki ürüne çift tıklayın. || Lists unit price changes over time. Double-click a product row to inspect or update its current price.
+Depodaki kullanılabilir stoğun parasal değerini ürün ve depo bazında gösterir. Envanter paylaşımı için sağ üstten Excel veya PDF alabilirsiniz. || Shows the monetary value of available stock by product and warehouse. Export to Excel or PDF from the top right to share inventory valuation.
+Güvenli yerel oturum || Secure local session
+Parolamı unuttum? || Forgot password?
+Parola kurtarma || Password recovery
+Yönetici onayıyla geçici parola oluşturun; ilk girişte yeni parolanızı belirlersiniz || Create a temporary password with administrator approval; you will set your own password on next sign-in
+Yönetici onayı ile parola sıfırla || Reset password with administrator approval
+Parolası sıfırlanacak kullanıcı adı || Username to reset
+Yönetici kullanıcı || Administrator
+Yönetici kullanıcı adı || Administrator username
+Yönetici parolası || Administrator password
+Güçlü geçici parola üret || Generate strong temporary password
+Geçici parolayı kopyala || Copy temporary password
+Yönetici yanınızda değilse || If an administrator is not nearby
+Sistem yöneticiniz kendi hesabıyla giriş yapıp Kullanıcılar → Parola sıfırla ekranından sizin için geçici parola oluşturabilir. || Your administrator can sign in with their own account and create a temporary password for you under Users → Reset password.
+Parolayı sıfırla || Reset password
+Parola sıfırlandı || Password reset
+Sıfırlanacak kullanıcı adını girin || Enter the username to reset
+Sıfırlanacak kullanıcı bulunamadı || User to reset was not found
+Markasız || No brand
+Kural yok || No rule
+IFS yok / onaysız || Missing / unapproved IFS
+Arama ve süzgeçlere uyan tüm stok satırlarını aktarır || Exports all stock rows matching the search and filters
+Tüm süzgeçleri temizle || Clear all filters
+4 · Alana ver || 4 · Issue to area
+1 · Alana ver || 1 · Issue to area
+2 · Kullanıldı || 2 · Consumed
+3 · Kullanılmayanı geri getir || 3 · Return unused
+Küçük depodan makine / ekipman alanına parça verin, kullanılanı düşün veya artanı geri getirin || Issue parts from the line-side store to the equipment area, record usage or return leftovers
+Stok kodu, ürün adı, marka, üretici kodu veya parti ara… || Search stock code, product, brand, maker code or lot…
+Satıra tıklayın: ürün sağdaki forma dolar. Kategori veya marka seçerek kolayca süzün. || Click a row to fill the form on the right. Filter easily by category or brand.
+Satıra tıklayın: ürün ve ekipman alanı sağdaki forma dolar. || Click a row to fill the product and equipment area on the right.
+ürün ekipman alanında bekliyor || items waiting in equipment area
+Hızlı QR akışı || Fast QR flow
+Yerleştirme ve çıkış || Putaway and issue
+Depo transferi || Store transfer
+Ana ve küçük depo || Main and line-side
+Kritik uyarılar || Critical alerts
+Akıllı stok takibi || Smart stock tracking
+Rol yetkileri || Role permissions
+Tam işlem geçmişi || Full audit trail
+Kod öneki 2–6 harf/rakam (örn. KNV) veya noktalı kod (örn. 01.1.01) olmalı || Code prefix must be 2–6 letters/digits (e.g. KNV) or a dotted code (e.g. 01.1.01)
+ör. RLM veya 01.1.01 (boşsa addan üretilir) || e.g. RLM or 01.1.01 (derived from name if empty)
+01 · Güç Dağıtımı, Şalt ve Kablolama || 01 · Power Distribution, Switchgear & Cabling
+02 · Otomasyon, Kontrol ve Sürücüler || 02 · Automation, Control & Drives
+03 · Sensörler, Ölçüm ve Emniyet || 03 · Sensors, Measurement & Safety
+04 · Mekanik, Rulman ve Bağlantı || 04 · Mechanics, Bearings & Fasteners
+05 · Vakum, Pnömatik ve Akışkan || 05 · Vacuum, Pneumatics & Fluids
+06 · Kayış, Konveyör ve Proses Bantları || 06 · Belts, Conveyors & Process Tapes
+07 · Proses ve Optik Ekipmanlar || 07 · Process & Optical Equipment
+08 · Sızdırmazlık, Yağlama, Filtre ve Sarf || 08 · Sealing, Lubrication, Filters & Consumables
+Ad, önek veya özellik ara || Search name, prefix or property
+Şablondan yalnız eksik alanları ekler || Adds only missing fields from the template
+Üç adım || Three steps
+1 · Alana ver: parça küçük depodan ekipman alanına verilir, henüz tüketilmez. 2 · Kullanıldı: parça kullanıldığında makine seçilip stoktan düşülür. 3 · Kullanılmayanı geri getir: alanda artan parça depoya geri alınır. || 1 · Give to area: move the part from the line-side store to the equipment area. 2 · Used: select the machine and record consumption. 3 · Bring back unused: return the remaining part to the store.
+Kolay ürün bulma || Find products
+Soldaki geniş listeden arama, çoktan seçmeli Kategori ve Marka filtreleriyle ürünü hızlıca bulup satıra tıklayın; sağdaki form otomatik dolar. || Search or use the multi-select Category and Brand filters. Select a product on the left to fill the form on the right.
+İnternetten araştır || Search online
+İnternetten bilgi getir || Look up model online
+Stok düzelt || Correct stock
+Stok düzeltme || Stock correction
+Düzeltmeyi kaydet || Save correction
+Doğru miktar || Correct quantity
+Gerekçe || Reason
+Depo / raf || Warehouse / shelf
+Yeni parti || New lot
+Son kullanım tarihi gir || Enter expiry date
+Stok düzeltmesi kaydedildi. || Stock correction saved.
+Düzenlemek için kategori seçin || Select a category to edit
+Sürüm bilgileri || Version information
+Sürüm notları || Release notes
+Min = kritik seviye, max = hedef seviye. Her iki değer 0 ise bu depoda stok hedefi izlenmez. || Min = critical level, max = target. If both values are zero, this warehouse has no tracked stock target.
+Özellik şablonu seç… || Choose a property template…
+Eksikleri ekle || Add missing fields
 """

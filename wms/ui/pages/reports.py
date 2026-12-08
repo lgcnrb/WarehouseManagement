@@ -2,27 +2,96 @@
 # Depo Yönetimi (WarehouseManagement): https://github.com/lgcnrb — see LICENSE.
 # SPDX-License-Identifier: MIT
 """Reports: parameterised reports, highlight values, chart, table; Excel / PDF / print."""
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 
-from PyQt6.QtCore import QDate, QSize, Qt
-from PyQt6.QtWidgets import (QComboBox, QDateEdit, QFileDialog, QHBoxLayout, QListWidget, QListWidgetItem, QSpinBox,
-                             QVBoxLayout, QWidget)
+from PyQt6.QtCore import QAbstractTableModel, QDate, QEvent, QObject, QSize, Qt
+from PyQt6.QtGui import QBrush, QColor
+from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QFileDialog, QFrame, QHBoxLayout, QLabel, QListWidget,
+                             QListWidgetItem, QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
 from sqlalchemy import select
 
+from ...i18n import t
 from ...models import Category
 from ...services import report_builder as rb
 from ...services.report_export import cell_text, to_csv, to_excel, to_excel_pack
-from ..base import Cell, Page, make_table, set_rows
-from ..widgets import Card, HBarChart, KpiCard, Segmented, button, label
+from .. import icons
+from ..base import KEY_ROLE, Page, key_at, make_model_table, make_table
+from ..theme import T, qcolor
+from ..widgets import (Badge, Card, ElideLabel, HBarChart, KpiCard, Segmented, TileRow, button, dialog_header, divider,
+                       label, search_edit)
 
 TONE = {"KRİTİK": "danger", "UYARI": "warning", "A": "danger", "B": "warning", "C": "muted", "GEÇTİ": "danger",
         "YAKLAŞTI": "warning", "İYİ": "success", "GECİKTİ": "danger", "YAKLAŞIYOR": "warning"}
 # report list sections (most used first)
 GROUPS = [("Kullanım", ["usage_summary", "usage_by_machine", "usage_history", "machine_analysis", "usage_trend",
                         "replacement_interval"]),
-          ("Stok ve sipariş", ["shortage", "stock_value", "lot_aging", "expiry"]),
+          ("Stok ve sipariş", ["shortage", "lot_aging", "expiry"]),
+          ("Maliyet", ["cost_summary", "price_history", "stock_value"]),         # only with the 'cost' permission
           ("Kontrol", ["count_diffs", "cancel_reasons"])]
 PRESETS = [("month", "Bu ay"), ("last_month", "Geçen ay"), ("30", "Son 30 gün"), ("90", "Son 90 gün"), ("year", "Bu yıl")]
+
+
+# Plain-language "what to do with this report" guidance + optional quick-action target:
+# key -> (guidance text, button label, target kind ("page" | "report"), target key, params, required perm | None)
+REPORT_GUIDE = {
+    "usage_summary": (
+        "Seçili dönemde hangi parçadan ne kadar harcandığını ve mevcut stoğun kaç gün yeteceğini gösterir. "
+        "14 günden az yetecek satırlara çift tıklayıp stok kurallarını kontrol edin.",
+        "Eksik listesine geç", "report", "shortage", {}, None),
+    "usage_by_machine": (
+        "Hangi makine / hatta hangi parçanın ne sıklıkla harcandığını gösterir. Yukarıdan Hat veya Makine "
+        "seçerek tek bir ekipmana odaklanabilirsiniz.",
+        "Makineleri aç", "page", "machines", {}, None),
+    "usage_history": (
+        "Her kullanım işlemini tek tek listeler. Arıza veya bakım geçmişini incelemek için tarih, makine "
+        "ya da parça süzün; Excel / PDF ile paylaşın.",
+        "Hareketleri aç", "page", "movements", {}, None),
+    "machine_analysis": (
+        "En sık parça tüketen makineleri ve arıza / bakım dağılımını karşılaştırır. Bir makine satırına "
+        "çift tıklayarak o makinenin tek tek kullanım geçmişini açabilirsiniz.",
+        "Makineleri aç", "page", "machines", {}, None),
+    "usage_trend": (
+        "Tüketimin haftalık / aylık artış ve azalışını önceki dönemle karşılaştırır. Ani yükseliş görülen "
+        "dönemlerde hangi parçaların harcandığını Kullanım özeti'nden inceleyin.",
+        "Kullanım özetine geç", "report", "usage_summary", {}, None),
+    "replacement_interval": (
+        "GECİKTİ ve YAKLAŞIYOR satırları planlı değişim zamanı gelen parçalardır. Değişim aralığı eklemek "
+        "veya güncellemek için Makineler sayfasını kullanın.",
+        "Makineleri aç", "page", "machines", {}, None),
+    "shortage": (
+        "KRİTİK (kırmızı) ve UYARI (sarı) satırlar stok kuralının altındadır. Sağ üstten Talep listesi ile "
+        "satın alma Excel'i çıkarın veya bir satıra çift tıklayıp ürün detayını açın.",
+        "Stok kurallarını aç", "page", "rules", {}, "rules"),
+    "lot_aging": (
+        "Belirlediğiniz gün eşiğinden uzun süredir depoda bekleyen partileri listeler. Kayış, conta gibi "
+        "yaşlanan malzemeleri öncelikli tüketmek için kontrol edin.",
+        "Stok durumunu aç", "page", "stock", {}, None),
+    "expiry": (
+        "GEÇTİ (kırmızı) partileri kullanmayın; YAKLAŞTI (sarı) partileri öncelikli tüketin. Parti ve raf "
+        "ayrıntısı için satıra çift tıklayın.",
+        "Stok durumunu aç", "page", "stock", {}, None),
+    "count_diffs": (
+        "Sayımda sistemden fazla veya eksik çıkan parçaları özetler. Bekleyen sayımları onaylamak ya da "
+        "yeni sayım açmak için Sayım sayfasına geçin.",
+        "Sayım sayfasını aç", "page", "stock_adjust", {}, "count"),
+    "cancel_reasons": (
+        "Hangi işlemlerin hangi nedenle geri alındığını gösterir. Sık tekrarlanan hataları tespit edip "
+        "depo akışını iyileştirmek için kullanın.",
+        "Hareketleri aç", "page", "movements", {}, None),
+    "cost_summary": (
+        "Seçili dönemdeki parça kullanım maliyetlerini makine ve ürün bazında özetler. Birim fiyatı eksik "
+        "ürünleri tamamlamak için Ürünler sayfasını kullanın.",
+        "Ürünleri aç", "page", "products", {}, None),
+    "price_history": (
+        "Ürün birim fiyatlarının zaman içindeki değişimini listeler. Güncel fiyatı görmek veya değiştirmek "
+        "için satırdaki ürüne çift tıklayın.",
+        "Ürünleri aç", "page", "products", {}, None),
+    "stock_value": (
+        "Depodaki kullanılabilir stoğun parasal değerini ürün ve depo bazında gösterir. Envanter paylaşımı "
+        "için sağ üstten Excel veya PDF alabilirsiniz.",
+        "Stok durumunu aç", "page", "stock", {}, None),
+}
 
 
 def preset_range(key: str) -> tuple[date, date]:
@@ -35,6 +104,124 @@ def preset_range(key: str) -> tuple[date, date]:
     if key == "year":
         return t.replace(month=1, day=1), t
     return t - timedelta(days=int(key) - 1), t
+
+
+class _NoWheelFilter(QObject):
+    """Prevents mouse-wheel scrolling on the reports page from accidentally mutating filter combos/spinboxes."""
+
+    def eventFilter(self, obj, event):        # noqa: N802 (Qt name)
+        if event.type() == QEvent.Type.Wheel:
+            event.ignore()
+            return True
+        return super().eventFilter(obj, event)
+
+
+def _kpi_icon(title: str, tone: str) -> str:
+    low = title.lower()
+    if any(k in low for k in ("maliyet", "değer", "tutar", "fiyat", "cost", "value")):
+        return "dollar"
+    if tone in ("danger", "warning") or any(k in low for k in ("kritik", "gecik", "fark", "eksik", "iptal", "uyarı")):
+        return "alert"
+    if any(k in low for k in ("gün", "süre", "skt", "bekle", "day", "expir")):
+        return "clock"
+    if any(k in low for k in ("parça", "kalem", "çeşit", "ürün", "stok", "part", "item")):
+        return "box"
+    if any(k in low for k in ("işlem", "makine", "kullanım", "hareket", "machine", "usage")):
+        return "activity"
+    return "trend"
+
+
+class ReportTableModel(QAbstractTableModel):
+    """Project formatted cells on demand and retain the original row IDs for exports and drill-down."""
+
+    def __init__(self, report):
+        super().__init__()
+        self.report = report
+        self.visible = list(range(len(report.rows)))
+        self._search_text: list[str] | None = None
+        self._words: tuple[str, ...] = ()
+        self._sort_column = -1
+        self._sort_order = Qt.SortOrder.AscendingOrder
+
+    def rowCount(self, parent=None):
+        return 0 if parent is not None and parent.isValid() else len(self.visible)
+
+    def columnCount(self, parent=None):
+        return 0 if parent is not None and parent.isValid() else len(self.report.columns)
+
+    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
+        if (orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole
+                and 0 <= section < len(self.report.columns)):
+            return self.report.columns[section].title
+        return super().headerData(section, orientation, role)
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return None
+        row = self.visible[index.row()]
+        if role == KEY_ROLE:
+            return row
+        col = index.column()
+        kind = self.report.columns[col].kind
+        value = self.report.rows[row][col]
+        if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
+            text = cell_text(value, kind)
+            return text if role == Qt.ItemDataRole.DisplayRole or len(text) > 24 else None
+        if role == Qt.ItemDataRole.UserRole and kind in NUM:
+            return value
+        if role == Qt.ItemDataRole.TextAlignmentRole:
+            align = (Qt.AlignmentFlag.AlignRight if kind in NUM else Qt.AlignmentFlag.AlignHCenter if kind == "status"
+                     else Qt.AlignmentFlag.AlignLeft)
+            return align | Qt.AlignmentFlag.AlignVCenter
+        if role == Qt.ItemDataRole.ForegroundRole and kind == "status" and value in TONE:
+            return QBrush(qcolor(T.tone(TONE[value])[0]))
+        if role == Qt.ItemDataRole.FontRole and kind == "status" and value in TONE and self.parent() is not None:
+            font = self.parent().font()
+            font.setBold(True)
+            return font
+        return None
+
+    def _order_rows(self):
+        column = self._sort_column
+        if column < 0:
+            self.visible.sort()
+            return
+        kind = self.report.columns[column].kind
+
+        def sort_key(row):
+            value = self.report.rows[row][column]
+            if kind in NUM:
+                return value if isinstance(value, (int, float)) else -1
+            if kind in ("date", "datetime"):
+                return value.isoformat() if isinstance(value, date) else ""
+            return cell_text(value, kind).lower()
+
+        self.visible.sort(key=sort_key, reverse=self._sort_order == Qt.SortOrder.DescendingOrder)
+
+    def sort(self, column, order=Qt.SortOrder.AscendingOrder):
+        self._sort_column, self._sort_order = column, order
+        if column < 0:
+            return
+        self.beginResetModel()
+        self._order_rows()
+        self.endResetModel()
+
+    def filter_words(self, words):
+        words = tuple(words)
+        if words == self._words:
+            return
+        self._words = words
+        from ..global_search import norm
+        if words and self._search_text is None:
+            columns = self.report.columns
+            self._search_text = [norm(" ".join(cell_text(v, c.kind) for v, c in zip(row, columns)))
+                                 for row in self.report.rows]
+        visible = ([i for i, text in enumerate(self._search_text) if all(word in text for word in words)]
+                   if words else list(range(len(self.report.rows))))
+        self.beginResetModel()
+        self.visible = visible
+        self._order_rows()
+        self.endResetModel()
 
 
 class ReportsPage(Page):
@@ -75,9 +262,11 @@ class ReportsPage(Page):
 
         leftcol = QVBoxLayout()
         leftcol.setSpacing(12)
-        left = Card("Rapor seç")
-        left.setFixedWidth(280)
+        left = Card("Rapor seç", icon_name="trend")
+        left.setFixedWidth(252)
         self.list = QListWidget()
+        self.list.setObjectName("settingsNav")
+        self.list.setProperty("flat", "true")
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         reps = rb.reports_for(self.ctx.can("cost"))
         placed = set()
@@ -89,25 +278,24 @@ class ReportsPage(Page):
             head.setFlags(Qt.ItemFlag.NoItemFlags)
             f = head.font()
             f.setBold(True)
+            f.setPointSize(max(8, f.pointSize() - 1))
             head.setFont(f)
-            from PyQt6.QtGui import QBrush, QColor
-            from ..theme import T
             head.setForeground(QBrush(QColor(T.c["muted"])))
-            head.setSizeHint(QSize(232, 30))
+            head.setSizeHint(QSize(224, 28))
             self.list.addItem(head)
             for key in keys:
                 title, desc = reps[key][0], reps[key][1]
-                it = QListWidgetItem("   " + title)   # the description appears under the title on the right
+                it = QListWidgetItem(title)   # the description appears under the title on the right
                 it.setData(Qt.ItemDataRole.UserRole, key)
                 it.setToolTip(desc)
-                it.setSizeHint(QSize(232, 36))
+                it.setSizeHint(QSize(224, 34))
                 self.list.addItem(it)
                 placed.add(key)
         self.list.currentRowChanged.connect(self._row_changed)
         left.body.addWidget(self.list, 1)
         leftcol.addWidget(left, 3)
-        self.ccard = Card("")          # chart on the left: the table uses the full width
-        self.ccard.setFixedWidth(280)
+        self.ccard = Card("", icon_name="activity")          # chart on the left: the table uses the full width
+        self.ccard.setFixedWidth(252)
         self.chart = HBarChart(0)
         self.ccard.body.addWidget(self.chart)
         self.ccard.body.addStretch(1)
@@ -118,19 +306,26 @@ class ReportsPage(Page):
         area, right = scroll_column(12)                  # a low window scrolls here; the table keeps its rows
         row.addWidget(area, 1)
 
-        # parameters: row 1 dates, row 2 filters
+        # parameters grouped in one crisp card (row 1 dates, row 2 filters, row 3 usage filters)
+        self._no_wheel = _NoWheelFilter(self)
+        fcard = Card()
+        fcard.layout().setContentsMargins(10, 10, 10, 10)
+        fcard.layout().setSpacing(0)
+        fcard.body.setSpacing(8)
         pbar = QHBoxLayout()
-        pbar.setSpacing(8)
+        pbar.setSpacing(6)
         fbar = QHBoxLayout()
-        fbar.setSpacing(8)
+        fbar.setSpacing(6)
         self.preset = Segmented(PRESETS, "30")
         self.preset.changed.connect(self._preset)
         self.d_from, self.d_to = QDateEdit(), QDateEdit()
         for d in (self.d_from, self.d_to):
             d.setCalendarPopup(True)
             d.setDisplayFormat("dd.MM.yyyy")
-            d.setMinimumHeight(36)
-            d.setMinimumWidth(124)          # do not cut off the year
+            d.setMinimumHeight(34)
+            d.setMinimumWidth(122)          # do not cut off the year
+            d.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            d.installEventFilter(self._no_wheel)
             d.dateChanged.connect(self._manual_date)
         self.wh = QComboBox()
         self.wh.addItem("Tüm depolar", "")
@@ -158,7 +353,9 @@ class ReportsPage(Page):
         self.f_part.activated.connect(lambda _: self.run())
         self.f_part.lineEdit().editingFinished.connect(self._part_typed)
         for w in (self.wh, self.cat, self.idle, self.f_line, self.f_machine, self.f_part):
-            w.setMinimumHeight(36)
+            w.setMinimumHeight(34)
+            w.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            w.installEventFilter(self._no_wheel)
         self.wh.currentIndexChanged.connect(lambda _: self.run())
         self.cat.currentIndexChanged.connect(lambda _: self.run())
         self.idle.valueChanged.connect(lambda _: self.run())
@@ -185,10 +382,10 @@ class ReportsPage(Page):
         fbar.addWidget(self.idle)
         fbar.addStretch(1)
         self.cat.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.cat.setMinimumContentsLength(12)
-        self.cat.setMinimumWidth(110)
-        right.addLayout(pbar)
-        right.addLayout(fbar)
+        self.cat.setMinimumContentsLength(8)
+        self.cat.setMinimumWidth(96)
+        fcard.body.addLayout(pbar)
+        fcard.body.addLayout(fbar)
         self.ubar = QWidget()                            # usage filters (row 3, only for usage reports)
         ub = QHBoxLayout(self.ubar)
         ub.setContentsMargins(0, 0, 0, 0)
@@ -197,39 +394,70 @@ class ReportsPage(Page):
             ub.addWidget(label(text, muted=True))
             ub.addWidget(w, 1)
         clear = button("", "x", variant="ghost", tip="Süzgeçleri temizle")
-        clear.setFixedWidth(36)
+        clear.setFixedWidth(34)
         clear.clicked.connect(self._clear_usage_filters)
         ub.addWidget(clear)
-        right.addWidget(self.ubar)
+        fcard.body.addWidget(self.ubar)
+        right.addWidget(fcard)
 
+        head_row = QHBoxLayout()
+        head_row.setSpacing(10)
         head = QVBoxLayout()
-        head.setSpacing(0)
+        head.setSpacing(2)
         self.r_title = label("", h2=True)
-        from ..widgets import ElideLabel
         self.r_sub = ElideLabel(weight=400, tone="muted")
         head.addWidget(self.r_title)
         head.addWidget(self.r_sub)
-        right.addLayout(head)
+        head_row.addLayout(head, 1)
+        self.row_badge = Badge("", "primary")
+        self.row_badge.hide()
+        head_row.addWidget(self.row_badge, 0, Qt.AlignmentFlag.AlignVCenter)
+        right.addLayout(head_row)
 
-        self.kpi_row = QHBoxLayout()
-        self.kpi_row.setSpacing(12)
         self.kpis = [KpiCard("", "trend", "primary") for _ in range(5)]
         for k in self.kpis:
-            self.kpi_row.addWidget(k, 1, Qt.AlignmentFlag.AlignTop)
-        right.addLayout(self.kpi_row)
+            k.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.kpi_row = TileRow(self.kpis, min_w=172, spacing=12)
+        right.addWidget(self.kpi_row)
+
+        self.guide_box = QFrame()
+        self.guide_box.setObjectName("reportGuide")
+        gl = QHBoxLayout(self.guide_box)
+        gl.setContentsMargins(12, 9, 12, 9)
+        gl.setSpacing(10)
+        self._guide_ic = QLabel()
+        self._guide_ic.setFixedSize(24, 24)
+        self._guide_ic.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        gl.addWidget(self._guide_ic, 0, Qt.AlignmentFlag.AlignTop)
+        self.guide_lbl = label("", wrap=True)
+        self.guide_lbl.setStyleSheet("font-size:12.5px;")
+        gl.addWidget(self.guide_lbl, 1)
+        self.guide_btn = button("", "chevrons-right", variant="ghost")
+        self.guide_btn.clicked.connect(self._run_guide_action)
+        gl.addWidget(self.guide_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._guide_action = None
+        self.guide_box.hide()
+        right.addWidget(self.guide_box)
 
         self.tcard = Card()
-        from ..widgets import search_edit
         self.tsearch = search_edit("Tabloda ara (yazdıkça süzer)…")
         self.tsearch.textChanged.connect(self._filter_table)
-        self.tcard.body.addWidget(self.tsearch)
+        search_row = QHBoxLayout()
+        search_row.addWidget(self.tsearch, 1)
+        self.visible_output = QCheckBox("Yalnız görünen satırları aktar")
+        self.visible_output.setChecked(True)
+        self.visible_output.hide()
+        search_row.addWidget(self.visible_output)
+        self.tcard.body.addLayout(search_row)
         self.table = make_table(["—"], stretch=[0])
-        self.table.setMinimumHeight(220)
+        self.table.setMinimumHeight(280)
         self.tcard.body.addWidget(self.table, 1)
         self.foot = label("", wrap=True)
-        self.foot.setStyleSheet("font-weight:600;")
+        self.foot.setObjectName("reportTotals")
+        self.foot.hide()
         self.tcard.body.addWidget(self.foot)
         self.notes = label("", muted=True, wrap=True)
+        self.notes.hide()
         self.tcard.body.addWidget(self.notes)
         right.addWidget(self.tcard, 1)
 
@@ -269,6 +497,8 @@ class ReportsPage(Page):
         if it is not None and it.data(Qt.ItemDataRole.UserRole) is None:      # a section title: the next report
             nxt = row + 1 if row + 1 < self.list.count() else row - 1
             return self.list.setCurrentRow(nxt)
+        if it and it.data(Qt.ItemDataRole.UserRole) != "usage_history" and isinstance(self.f_machine.currentData(), (list, tuple)):
+            self._fill_machines()
         self.run()
 
     def open_with(self, report: str | None = None, **kw):
@@ -281,8 +511,8 @@ class ReportsPage(Page):
         from ...services import catalog, maintenance
         line, mach, part = self.f_line.currentData(), self.f_machine.currentData(), self.f_part.currentData()
         with self.ctx.scope() as s:
-            self._machines = maintenance.list_machines(s)
-            lines = maintenance.line_names(s)
+            self._machines = maintenance.report_machines(s)
+            lines = sorted({m["line"] for m in self._machines if m["line"]})
             prods = catalog.list_products(s)
         for w in (self.f_line, self.f_part):
             w.blockSignals(True)
@@ -300,15 +530,19 @@ class ReportsPage(Page):
             w.blockSignals(False)
         self._fill_machines(mach)
 
-    def _fill_machines(self, keep: str | None = None):
+    def _fill_machines(self, keep=None):
         line = self.f_line.currentData()
         self.f_machine.blockSignals(True)
         self.f_machine.clear()
         self.f_machine.addItem("Tüm makineler", "")
-        for m in getattr(self, "_machines", []):
-            if not line or m["line"] == line:
-                self.f_machine.addItem(m["name"], m["name"])
-        self.f_machine.setCurrentIndex(max(0, self.f_machine.findData(keep or "")))
+        names = {m["name"] for m in getattr(self, "_machines", []) if not line or m["line"] == line}
+        for name in sorted(names):
+            self.f_machine.addItem(name, name)
+        if isinstance(keep, (list, tuple)) and (not line or line == keep[2]):
+            self.f_machine.addItem(f"{keep[0] or '—'} · {keep[2] or '—'}", tuple(keep))
+            self.f_machine.setCurrentIndex(self.f_machine.count() - 1)
+        else:
+            self.f_machine.setCurrentIndex(max(0, self.f_machine.findData(keep or "")))
         self.f_machine.blockSignals(False)
 
     def _line_changed(self, *_):
@@ -349,9 +583,12 @@ class ReportsPage(Page):
         if end < start:
             start, end = end, start
         usage = getattr(self, "_usage_report", False)
+        machine = self.f_machine.currentData() if usage else ""
+        recorded = tuple(machine) if isinstance(machine, (list, tuple)) else None
         return rb.Params(start, end, self.wh.currentData() or "", self.cat.currentData(), self.idle.value(),
                          line=(self.f_line.currentData() or "") if usage else "",
-                         machine=(self.f_machine.currentData() or "") if usage else "",
+                         machine=(recorded[0] if recorded else machine) or "",
+                         recorded_machine=recorded,
                          product_id=self.f_part.currentData() if usage else None, cost=self.ctx.can("cost"))
 
     # ---- rapor ----
@@ -388,12 +625,14 @@ class ReportsPage(Page):
                 k.title.setText(title)
                 k.title.setToolTip(title)
                 k.tone = tone
-                k.set(value, "")
+                k.icon_name = _kpi_icon(title, tone)
+                k.set(value, "", tone if tone in ("danger", "warning") else "muted")
                 k.value.setWordWrap(True)
                 k.value.setToolTip(value)
                 k.setVisible(True)
             else:
                 k.setVisible(False)
+        self.kpi_row.reflow()
         self._fill_table(r)
         if r.chart and r.chart[1]:
             self.ccard.title.setText(r.chart[0])
@@ -402,45 +641,53 @@ class ReportsPage(Page):
             self.ccard.setVisible(True)
         else:
             self.ccard.setVisible(False)
-        self.notes.setText("\n".join(f"• {n}" for n in r.notes))
+        notes_text = "\n".join(f"• {n}" for n in r.notes)
+        self.notes.setText(notes_text)
+        self.notes.setVisible(bool(notes_text))
+        self._update_guide(key)
+
+    def _update_guide(self, key: str):
+        info = REPORT_GUIDE.get(key)
+        if not info:
+            self.guide_box.hide()
+            self._guide_action = None
+            return
+        text, btn_label, kind, target, params, perm = info
+        fg, bg = T.tone("primary")
+        self._guide_ic.setStyleSheet(f"background:{bg}; border-radius:6px;")
+        self._guide_ic.setPixmap(icons.pixmap("info", fg, 14))
+        self.guide_lbl.setText(t(text))
+        from ...navigation import pages_for
+        mine = set(pages_for(self.ctx.user))
+        can_go = kind == "report" or (target in mine and (not perm or self.ctx.can(perm)))
+        self.guide_btn.setText(t(btn_label))
+        self.guide_btn.setVisible(can_go)
+        self._guide_action = (kind, target, params) if can_go else None
+        self.guide_box.show()
+
+    def _run_guide_action(self):
+        if not self._guide_action:
+            return
+        kind, target, params = self._guide_action
+        if kind == "report":
+            self.open_with(target)
+        else:
+            self.ctx.navigate.emit(target, dict(params))
 
     def _fill_table(self, r: rb.Report):
         old = self.table
         main = next((i for i, c in enumerate(r.columns) if c.title in ("Ürün", "Kullanıcı", "Product", "User")), 0)
-        self.table = make_table([c.title for c in r.columns], stretch=[main],
-                                keep=[i for i, c in enumerate(r.columns) if c.kind in ("status", "money", "date")])
-        self.table.setSortingEnabled(True)
-        self.table.horizontalHeader().setSortIndicator(-1, Qt.SortOrder.AscendingOrder)   # the report's own order is kept
+        kinds = ("status", "money", "date", "datetime")
+        self.table = make_model_table(ReportTableModel(r), main, [i for i, c in enumerate(r.columns) if c.kind in kinds])
+        self.table.setMinimumHeight(280)
         self.tcard.body.replaceWidget(old, self.table)
         self.table.doubleClicked.connect(self._open_row)
-        self.table.setToolTip("Çift tıklayın: satırdaki ürünün bilgi sayfası açılır")
+        self.table.setToolTip("Çift tıklayın: bu satırın kullanım geçmişi açılır" if r.key == "machine_analysis" else
+                              "Çift tıklayın: satırdaki ürünün bilgi sayfası açılır")
         old.hide()                      # do not show above the new table while waiting for deletion
         old.setParent(None)
         old.deleteLater()
-        rows = []
-        for row in r.rows:
-            cells = []
-            for v, c in zip(row, r.columns):
-                txt = cell_text(v, c.kind)
-                if c.kind == "status":
-                    cells.append(Cell(txt, TONE.get(v), align="center"))
-                elif c.kind in ("qty", "money", "pct", "int", "days"):
-                    cells.append(Cell(txt, num=v if isinstance(v, (int, float)) else -1))
-                elif c.kind == "date":
-                    cells.append(Cell(txt, num=v.timestamp() if isinstance(v, datetime) else
-                                      datetime.combine(v, datetime.min.time()).timestamp() if isinstance(v, date) else 0,
-                                      align="left"))
-                else:
-                    cells.append(Cell(txt))
-            rows.append(cells)
-        set_rows(self.table, rows)
         self._filter_table()
-        tot = r.totals()
-        if tot and r.rows:
-            self.foot.setText("Toplam  ·  " + "   ·   ".join(f"{c.title}: {cell_text(v, c.kind)}"
-                                                           for c, v in zip(r.columns, tot) if c.total))
-        else:
-            self.foot.setText("Bu ölçütlere uyan kayıt yok." if not r.rows else "")
 
     # ---- output ----
     def _need(self) -> bool:
@@ -452,13 +699,23 @@ class ReportsPage(Page):
     def _filename(self, ext: str) -> str:
         return f"{self.report.title.lower().replace(' ', '_')}_{datetime.now():%Y%m%d}.{ext}"
 
+    def _output_report(self):
+        query = self.tsearch.text().strip()
+        if not query or not self.visible_output.isChecked():
+            return self.report
+        rows = [self.report.rows[row] for row in self.table.model().visible]
+        return replace(self.report, rows=rows, kpis=[], chart=None,
+                       subtitle=f"{self.report.subtitle} · {query} · {len(rows)} / {len(self.report.rows)}",
+                       notes=[])
+
     def export_excel(self):
         if not self._need():
             return
         path, _ = QFileDialog.getSaveFileName(self, "Excel kaydet", self._filename("xlsx"), "Excel (*.xlsx)")
         if path:
             who, company = self.ctx.user["full_name"], self._company()
-            self.ctx.save_file(lambda: to_excel(self.report, path, who, company), "Rapor Excel'e kaydedildi")
+            report = self._output_report()
+            self.ctx.save_file(lambda: to_excel(report, path, who, company), "Rapor Excel'e kaydedildi")
 
     def export_pack(self):
         path, _ = QFileDialog.getSaveFileName(self, "Rapor paketi kaydet",
@@ -497,7 +754,8 @@ class ReportsPage(Page):
             return
         path, _ = QFileDialog.getSaveFileName(self, "CSV kaydet", self._filename("csv"), "CSV (*.csv)")
         if path:
-            self.ctx.save_file(lambda: to_csv(self.report, path), "Rapor CSV olarak kaydedildi")
+            report = self._output_report()
+            self.ctx.save_file(lambda: to_csv(report, path), "Rapor CSV olarak kaydedildi")
 
     def _company(self) -> str:
         from ...db import get_setting
@@ -510,14 +768,15 @@ class ReportsPage(Page):
         path, _ = QFileDialog.getSaveFileName(self, "PDF kaydet", self._filename("pdf"), "PDF (*.pdf)")
         if path:
             who, company = self.ctx.user["full_name"], self._company()
-            self.ctx.save_file(lambda: save_pdf(self.report, path, who, company), "Rapor PDF olarak kaydedildi")
+            report = self._output_report()
+            self.ctx.save_file(lambda: save_pdf(report, path, who, company), "Rapor PDF olarak kaydedildi")
 
     def _printer(self):
         from PyQt6.QtPrintSupport import QPrinter
         from ..report_print import ReportPrinter
         printer = QPrinter(QPrinter.PrinterMode.HighResolution)
         printer.setDocName(self.report.title)
-        rp = ReportPrinter(self.report, self.ctx.user["full_name"], self._company())
+        rp = ReportPrinter(self._output_report(), self.ctx.user["full_name"], self._company())
         rp.setup(printer)                     # A4, orientation from the table width, margins
         return printer, rp
 
@@ -532,13 +791,19 @@ class ReportsPage(Page):
         dlg.setWindowTitle(f"Önizleme · {self.report.title}")
         dlg.resize(1100, 820)
         layout = QVBoxLayout(dlg)
-        layout.addWidget(label(self.report.title, h2=True))
-        layout.addWidget(label(self.report.subtitle, muted=True, wrap=True))
+        layout.setContentsMargins(20, 16, 20, 16)
+        layout.setSpacing(12)
+        layout.addWidget(dialog_header(self.report.title, rp.r.subtitle, "printer"))
+        tbar_card = Card()
+        tbar_card.layout().setContentsMargins(12, 8, 12, 8)
+        tbar_card.layout().setSpacing(0)
         bar = QHBoxLayout()
-        layout.addLayout(bar)
+        bar.setSpacing(6)
+        tbar_card.body.addLayout(bar)
+        layout.addWidget(tbar_card)
         view = QPrintPreviewWidget(printer, dlg)
         layout.addWidget(view, 1)
-        page = label("")
+        page = Badge("", "muted")
 
         def step(offset):
             view.setCurrentPage(max(1, min(view.pageCount(), view.currentPage() + offset)))
@@ -553,11 +818,19 @@ class ReportsPage(Page):
             bar.addWidget(action)
         bar.addWidget(page)
         bar.addStretch(1)
-        for title, icon, callback in [("PDF kaydet", "download", self.export_pdf), ("Yazdır", "printer", self.print_report)]:
-            action = button(title, icon)
+        for title, icon, variant, callback in [("PDF kaydet", "download", "", self.export_pdf),
+                                               ("Yazdır", "printer", "primary", self.print_report)]:
+            action = button(title, icon, variant=variant)
             action.clicked.connect(callback)
             bar.addWidget(action)
-        view.previewChanged.connect(lambda: page.setText(f"{view.currentPage()} / {view.pageCount()}"))
+        layout.addWidget(divider())
+        close_row = QHBoxLayout()
+        close_row.addStretch(1)
+        cb = button("Kapat")
+        cb.clicked.connect(dlg.accept)
+        close_row.addWidget(cb)
+        layout.addLayout(close_row)
+        view.previewChanged.connect(lambda: page.set(f"{view.currentPage()} / {view.pageCount()}", "muted"))
         view.paintRequested.connect(rp.render)
         view.updatePreview()
         view.fitInView()
@@ -576,25 +849,49 @@ class ReportsPage(Page):
         """Live search in the report table (all columns, Turkish case-insensitive)."""
         from ..global_search import norm
         words = norm(self.tsearch.text()).split() if hasattr(self, "tsearch") else []
-        t_ = self.table
-        shown = 0
-        for r in range(t_.rowCount()):
-            hay = norm(" ".join(t_.item(r, c).text() for c in range(t_.columnCount()) if t_.item(r, c)))
-            hide = bool(words) and not all(w in hay for w in words)
-            t_.setRowHidden(r, hide)
-            shown += not hide
-        if self.report is not None and words:
-            self.r_sub.setText(self._sub + f"  ·  {shown} / {len(self.report.rows)} satır gösteriliyor")
-        elif self.report is not None:
-            self.r_sub.setText(self._sub + f"  ·  {len(self.report.rows)} satır")
+        self.visible_output.setVisible(bool(words))
+        model = self.table.model()
+        if not isinstance(model, ReportTableModel):
+            return
+        model.filter_words(words)
+        r = self.report
+        if words:
+            subset = [r.rows[row] for row in model.visible]
+            self._show_totals(replace(r, rows=subset))
+            self.r_sub.setText(self._sub)
+            self.row_badge.set(f"{len(subset)} / {len(r.rows)} satır", "warning" if not subset else "primary")
+            self.row_badge.show()
+        else:
+            self._show_totals(r)
+            self.r_sub.setText(self._sub)
+            self.row_badge.set(f"{len(r.rows)} satır", "muted" if not r.rows else "primary")
+            self.row_badge.show()
+
+    def _show_totals(self, r):
+        tot = r.totals()
+        if tot and r.rows:
+            self.foot.setText("Toplam  ·  " + "   ·   ".join(f"{c.title}: {cell_text(v, c.kind)}"
+                                                           for c, v in zip(r.columns, tot) if c.total))
+            self.foot.show()
+        elif not r.rows:
+            self.foot.setText("Bu ölçütlere uyan kayıt yok.")
+            self.foot.show()
+        else:
+            self.foot.clear()
+            self.foot.hide()
 
     def _open_row(self, index):
         """Double click: the product of the row (stock code column) opens in the product info page."""
         if self.report is None:
             return
+        if self.report.key == "machine_analysis":
+            group = self.report.machine_groups[key_at(self.table, index.row())]
+            self.tsearch.clear()
+            self._fill_machines(group)
+            self.open_with("usage_history")
+            return
         col = next((i for i, c in enumerate(self.report.columns) if c.title in ("Stok kodu", "IFS code", "Stok kodu", "Stock code")), None)
-        it = self.table.item(index.row(), col) if col is not None else None
-        sku = it.text().strip() if it else ""
+        sku = str(index.siblingAtColumn(col).data() or "").strip() if col is not None else ""
         if not sku or sku == "—":
             return
         from ...services import catalog

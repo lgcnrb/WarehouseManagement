@@ -9,10 +9,7 @@ from PyQt6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QLabel, QListW
 
 from ..services import catalog, stock
 from .theme import T
-from .widgets import Segmented, button, label, search_edit
-
-WH = [("ANA", "Ana depo"), ("KUCUK", "Küçük depo")]
-
+from .widgets import button, label, search_edit
 
 def _norm(code: str) -> str:
     """'A4-1', 'a4 1', 'a41' → 'a41': search ignores case, dashes and spaces."""
@@ -20,7 +17,7 @@ def _norm(code: str) -> str:
 
 
 class AddressPicker(QWidget):
-    """Defined locations: pick the warehouse, tick its shelves. The ticked ones of both warehouses are kept."""
+    """Select the main warehouse shelves assigned to this product."""
 
     def __init__(self, ctx, init: list[str], parent=None):
         super().__init__(parent)
@@ -28,12 +25,9 @@ class AddressPicker(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
         with ctx.scope() as s:
-            self.shelves = {w: [l["full"] for l in stock.list_locations(s, w, kinds={"NORMAL"})] for w, _ in WH}
-        self.chosen = {a.upper() for a in init}
-        self.wh = Segmented(WH, "ANA")
-        self.wh.changed.connect(lambda *_: self._fill())
+            self.shelves = [l["full"] for l in stock.list_locations(s, "ANA", kinds={"NORMAL"})]
+        self.chosen = {a.upper() for a in init if a.upper().startswith("ANA:")}
         top = QHBoxLayout()
-        top.addWidget(self.wh)
         self.q = search_edit("Raf ara (ör. A4, Z1-2)")       # filters the shelves as you type; Enter ticks a single hit
         self.q.textChanged.connect(lambda *_: self._fill())
         self.q.returnPressed.connect(self._tick_single)
@@ -55,7 +49,7 @@ class AddressPicker(QWidget):
         self.list.blockSignals(True)
         self.list.clear()
         q = _norm(self.q.text())
-        shelves = [a for a in self.shelves.get(self.wh.current, []) if not q or q in _norm(a.split(":", 1)[1])]
+        shelves = [a for a in self.shelves if not q or q in _norm(a.split(":", 1)[1])]
         for a in shelves:
             it = QListWidgetItem(a.split(":", 1)[1])
             it.setData(Qt.ItemDataRole.UserRole, a)
@@ -86,8 +80,7 @@ class AddressPicker(QWidget):
         self.info.setText("Seçili: " + (", ".join(self.value()) or "yok — ilk adresleme tanımı oluşturur"))
 
     def value(self) -> list[str]:
-        order = [a for w, _ in WH for a in self.shelves.get(w, [])]
-        return [a for a in order if a in self.chosen] + sorted(self.chosen - set(order))
+        return [a for a in self.shelves if a in self.chosen] + sorted(self.chosen - set(self.shelves))
 
     def setEnabled(self, on: bool):          # noqa: N802 (Qt name)
         self.list.setEnabled(on)

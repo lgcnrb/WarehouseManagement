@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import QAbstractItemView, QDialog, QHBoxLayout, QMessageBox
 
 from ..services import auth, catalog
 from .base import Cell, key_at, make_table, set_rows
-from .widgets import button, label
+from .widgets import Card, button, dialog_header, divider, label
 
 
 class IfsDialog(QDialog):
@@ -14,21 +14,27 @@ class IfsDialog(QDialog):
         super().__init__(parent)
         self.ctx, self.rows = ctx, []
         self.setWindowTitle("IFS onayı")
-        self.resize(980, 560)
+        self.resize(980, 580)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(22, 20, 22, 18)
+        lay.setContentsMargins(20, 16, 20, 16)
         lay.setSpacing(12)
-        lay.addWidget(label("IFS onayı", h2=True))
-        lay.addWidget(label("Kodları karşılaştırıp onaylayın. Onaylanan kod sipariş listesine girer. Birden çok satır seçebilirsiniz.", muted=True, wrap=True))
+        every = button("Tümünü seç", "check")
+        lay.addWidget(dialog_header("IFS onayı",
+                                    "Kodları karşılaştırıp onaylayın. Onaylanan kod sipariş listesine girer. Birden çok satır seçebilirsiniz.",
+                                    "shield", action=every))
+        card = Card()
         self.table = make_table(["Stok kodu", "Ürün", "Marka", "Model", "Kayıtlı IFS", "Yeni IFS", "Giren"], stretch=1,
                                 keep=[0, 4, 5])
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.table.empty_text = "Onay bekleyen IFS kodu yok"
         self.table.itemSelectionChanged.connect(self._sync)
-        lay.addWidget(self.table, 1)
+        every.clicked.connect(self.table.selectAll)
+        card.body.addWidget(self.table, 1)
+        lay.addWidget(card, 1)
         self.err = label("", wrap=True)
         self.err.setProperty("error", True)
         lay.addWidget(self.err)
+        lay.addWidget(divider())
         row = QHBoxLayout()
         close = button("Kapat")
         close.clicked.connect(self.accept)
@@ -36,10 +42,7 @@ class IfsDialog(QDialog):
         self.no.clicked.connect(lambda: self.decide(False))
         self.ok = button("Onayla", "check", variant="primary")
         self.ok.clicked.connect(lambda: self.decide(True))
-        every = button("Tümünü seç")
-        every.clicked.connect(self.table.selectAll)
         row.addWidget(close)
-        row.addWidget(every)
         row.addStretch(1)
         row.addWidget(self.no)
         row.addWidget(self.ok)

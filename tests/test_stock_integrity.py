@@ -18,7 +18,7 @@ from wms.models import Location, Movement, StockBalance
 from wms.services import catalog, stock
 from wms.ui.base import KEY_ROLE
 
-SHELVES = ["ANA:A1-1", "ANA:A1-2", "KUCUK:K1-1"]
+SHELVES = ["ANA:A1-1", "ANA:A1-2", "KUCUK:STOK"]
 
 
 def _snap(s):
@@ -203,8 +203,8 @@ def test_fault_mid_operation_writes_nothing(tmp_path, monkeypatch, fail_at):
         lot_b = stock.receive(s, pids[0], 4, user="t").batch                 # package B (waiting in receiving)
         stock.receive(s, pids[0], 3, batch="", user="t")                     # old-style unlotted
         stock.putaway(s, pids[0], 6, "ANA:GIRIS", "ANA:A1-1", batch=lot_a, user="t")
-        stock.relocate(s, pids[0], 4, "ANA:A1-1", "KUCUK:K1-1", user="t")   # flow: main → line-side → area
-        stock.to_area(s, pids[0], 4, "KUCUK:K1-1", user="t", ref="Hat")
+        stock.relocate(s, pids[0], 4, "ANA:A1-1", "KUCUK:STOK", user="t")   # flow: main → line-side → area
+        stock.to_area(s, pids[0], 4, "KUCUK:STOK", user="t", ref="Hat")
         stock.receive(s, pids[1], 5, user="t")
         stock.putaway(s, pids[1], 5, "ANA:GIRIS", "ANA:A1-1", user="t")
     real = stock._record
@@ -261,8 +261,8 @@ def test_area_return_goes_back_to_origin_and_integrity_watch(tmp_path, monkeypat
         auth.create_user(s, "admin", "Ad", "ADMIN", "admin12345")
         stock.receive(s, pids[0], 6, user="t")
         stock.putaway(s, pids[0], 6, "ANA:GIRIS", "ANA:A1-1", user="t")       # single package: the lot is unambiguous
-        stock.relocate(s, pids[0], 3, "ANA:A1-1", "KUCUK:K1-1", user="t")   # flow: main → line-side → area
-        stock.to_area(s, pids[0], 3, "KUCUK:K1-1", user="t", ref="Hat")
+        stock.relocate(s, pids[0], 3, "ANA:A1-1", "KUCUK:STOK", user="t")   # flow: main → line-side → area
+        stock.to_area(s, pids[0], 3, "KUCUK:STOK", user="t", ref="Hat")
         assert stock.area_origin(s, pids[0], stock.DEFAULT_AREA) == "KUCUK"
         user = auth.user_dict(s.scalar(select(User).where(User.username == "admin")))
     page = OperationsPage(Context(eng, user))
@@ -339,7 +339,8 @@ def test_putaway_waiting_list(tmp_path, monkeypatch):
         lot0 = stock.receive(s, pids[0], 4, user="t").batch                   # package: lot code at receipt
         stock.receive(s, pids[1], 2, user="t")
         stock.putaway(s, pids[1], 2, "ANA:GIRIS", "ANA:A1-2", user="t")      # on the shelf: must not be in the list
-        stock.receive(s, pids[1], 3, "KUCUK", batch="", user="t")             # old-style unlotted
+        stock.receive(s, pids[1], 3, "ANA", batch="", user="t")             # old-style unlotted
+        stock.receive(s, pids[1], 1, "KUCUK", user="t")                     # ready to use, no putaway needed
         user = auth.user_dict(s.scalar(select(User).where(User.username == "admin")))
     page = OperationsPage(Context(eng, user))
     page.show()
@@ -347,21 +348,21 @@ def test_putaway_waiting_list(tmp_path, monkeypatch):
     page.refresh()
     assert page.wcard.isVisible() and page.wtable.rowCount() == 2
     keys = {page.wtable.item(r, 0).data(KEY_ROLE) for r in range(2)}
-    assert keys == {(pids[0], "ANA:GIRIS", lot0), (pids[1], "KUCUK:GIRIS", "")}
-    row = next(r for r in range(2) if page.wtable.item(r, 0).data(KEY_ROLE)[1] == "KUCUK:GIRIS")
-    assert page.wtable.item(row, 5).text() == "K1-1"                          # assigned shelf in that warehouse
-    assert "partisiz" in page.wtable.item(row, 3).text() and page.wtable.item(row, 2).text() == "KUCUK:GIRIS"
+    assert keys == {(pids[0], "ANA:GIRIS", lot0), (pids[1], "ANA:GIRIS", "")}
+    row = next(r for r in range(2) if page.wtable.item(r, 0).data(KEY_ROLE)[0] == pids[1])
+    assert "A1-2" in page.wtable.item(row, 5).text()                          # assigned shelf in that warehouse
+    assert "partisiz" in page.wtable.item(row, 3).text() and page.wtable.item(row, 2).text() == "ANA:GIRIS"
     page._pick_waiting(row)                                                    # unlotted: save disabled
-    assert page.f_product.currentData() == pids[1] and page.f_from.currentText().split()[0] == "KUCUK:GIRIS"
+    assert page.f_product.currentData() == pids[1] and page.f_from.currentText().split()[0] == "ANA:GIRIS"
     assert page._batch_value() is None and not page.go.isEnabled() and page.b_lot.isVisibleTo(page)
-    page.f_to.setCurrentText("KUCUK:K1-1")
+    page.f_to.setCurrentText("ANA:A1-2")
     assert page._summary()[1] == "need" and "parti" in page._summary()[0]
     from PyQt6.QtWidgets import QInputDialog
     monkeypatch.setattr(QInputDialog, "getInt", lambda *a, **k: (3, True))
     page._assign_lot()                                                         # assign package code → print the label
     new = page.label_panel.lots[0]["batch"]
     assert new and page._batch_value() == new and page.f_qty.value() == 3
-    page.f_to.setCurrentText("KUCUK:K1-1")
+    page.f_to.setCurrentText("ANA:A1-2")
     page.submit()
     assert page.err.text() == ""
     page._pick_waiting(next(r for r in range(page.wtable.rowCount())
@@ -369,8 +370,8 @@ def test_putaway_waiting_list(tmp_path, monkeypatch):
     assert page.f_product.currentData() == pids[0] and page.f_from.currentText().split()[0] == "ANA:GIRIS"
     assert page._batch_value() == lot0 and page.f_qty.value() == 4 and page.f_qty.isReadOnly()   # the whole package
     with session_scope(eng) as s:
-        assert stock.balance(s, pids[1], stock.get_location(s, "KUCUK:K1-1").id, new) == 3
-        assert stock.balance(s, pids[1], stock.get_location(s, "KUCUK:GIRIS").id, "") == 0
+        assert stock.balance(s, pids[1], stock.get_location(s, "ANA:A1-2").id, new) == 3
+        assert stock.balance(s, pids[1], stock.get_location(s, "ANA:GIRIS").id, "") == 0
         assert stock.verify_balances(s) == []
     page.set_op("transfer")                                                    # transfer: shelf stock per store (tabs)
     assert page.wcard.isVisible() and page.rtable.isVisible() and not page.wtable.isVisible()
@@ -393,16 +394,15 @@ def test_part_of_a_lot_to_the_area_splits_it_and_the_rest_stays(tmp_path):
     eng = make_engine(f"sqlite:///{tmp_path / 'split.db'}")
     init_db(eng)
     with session_scope(eng) as s:
-        stock.add_location(s, "KUCUK:K1-1")
+        stock.add_location(s, "KUCUK:STOK")
         pid = catalog.save_product(s, None, {"brand": "X", "code": "S1", "name": "Sigorta"}).id
-        stock.set_product_addresses(s, pid, ["KUCUK:K1-1"])
+        stock.set_product_addresses(s, pid, ["KUCUK:STOK"])
         m = stock.receive(s, pid, 15, warehouse="KUCUK")
         lot = m.batch
-        stock.putaway(s, pid, 15, "KUCUK:GIRIS", "KUCUK:K1-1", batch=lot)
     with session_scope(eng) as s:
-        stock.to_area(s, pid, 10, "KUCUK:K1-1", batch=lot)
+        stock.to_area(s, pid, 10, "KUCUK:STOK", batch=lot)
     with session_scope(eng) as s:
-        shelf = stock.get_location(s, "KUCUK:K1-1")
+        shelf = stock.get_location(s, "KUCUK:STOK")
         area = stock.get_location(s, stock.DEFAULT_AREA)
         assert stock.batches_at(s, pid, shelf.id) == [(lot, 5)]                 # the rest stays in the same lot
         at_area = stock.batches_at(s, pid, area.id)

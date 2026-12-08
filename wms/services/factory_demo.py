@@ -321,7 +321,6 @@ def seed_factory(s, seed: int = 11, days: int = 365, progress=None, intensity: f
     for u, name, role, pw in USERS:
         auth.create_user(s, u, name, role, pw, actor="demo")
     stock.generate_locations(s, "ANA", list("ABCDEFGHIJKLMN"), 10, 5)        # 700 shelves
-    stock.generate_locations(s, "KUCUK", list("KLM"), 8, 4)                   # 96 line-side shelves
     ana = [l["full"] for l in stock.list_locations(s, "ANA", {"NORMAL"})]
     kucuk = [l["full"] for l in stock.list_locations(s, "KUCUK", {"NORMAL"})]
     locs = {l.id: l for l in s.scalars(select(stock.Location))}

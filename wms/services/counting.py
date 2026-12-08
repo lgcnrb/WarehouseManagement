@@ -71,11 +71,24 @@ def open_counts(s: Session, addrs: list[str], user: str, note: str = "") -> list
 
 
 @authz.needs("adjust", CountError)
-def cancel(s: Session, count_id: int, user: str):
+def cancel(s: Session, count_id: int, user: str, note: str = "") -> str:
+    """Closes a count that is not needed; stock never changes. A count waiting for approval is closed without its
+    differences (the approver's right). The shelf is free for operations again. Returns the status it had."""
     cnt = _get(s, count_id)
-    if cnt.status != "OPEN":
-        raise CountError("Yalnız sayılmamış (açık) sayım iptal edilebilir")
-    cnt.status, cnt.closed_by, cnt.closed_at = "CANCELLED", user, datetime.now()
+    if cnt.status not in ("OPEN", "COUNTED"):
+        raise CountError("Bu sayım zaten kapanmış")
+    was, now, note = cnt.status, datetime.now(), " ".join((note or "").split())
+    if was == "COUNTED":
+        authz.require("approve", CountError)
+        for ln in s.scalars(select(StockCountLine).where(StockCountLine.count_id == cnt.id,
+                                                         StockCountLine.status == "PENDING")):
+            ln.status, ln.decided_by, ln.decided_at, ln.decision_note = "REJECTED", user, now, note or "İşlenmeden kapatıldı"
+    cnt.status, cnt.closed_by, cnt.closed_at = "CANCELLED", user, now
+    loc = s.get(Location, cnt.location_id)
+    from .auth import audit
+    audit(s, user, "COUNT_CANCEL", f"Sayım #{cnt.id} {loc.full_code} kapatıldı"
+                                   + (", farklar işlenmedi" if was == "COUNTED" else "") + (f": {note}" if note else ""))
+    return was
 
 
 def open_list(s: Session) -> list[dict]:
@@ -302,8 +315,9 @@ def shelf_overview(s: Session) -> list[dict]:
     """Shelves for opening a count: item count, last count date, open count status. Shelves with stock + receiving areas."""
     last = dict(s.execute(select(StockCount.location_id, func.max(StockCount.counted_at))
                           .where(StockCount.status == "CLOSED").group_by(StockCount.location_id)).all())
-    busy = {c.location_id: c.status for c in s.scalars(select(StockCount)
-                                                         .where(StockCount.status.in_(("OPEN", "COUNTED"))))}
+    counts = list(s.scalars(select(StockCount).where(StockCount.status.in_(("OPEN", "COUNTED")))))
+    busy = {c.location_id: c.status for c in counts}
+    ids = {c.location_id: c.id for c in counts}
     items = defaultdict(int)
     for (lid, _p, _b), q in stock.lots(s).items():
         if q > 0:
@@ -312,7 +326,7 @@ def shelf_overview(s: Session) -> list[dict]:
     for l in s.scalars(select(Location)):
         if l.kind in COUNTABLE and (items.get(l.id) or l.id in busy):
             out.append({"location": l.full_code, "items": items.get(l.id, 0), "last": last.get(l.id),
-                        "state": busy.get(l.id, "")})
+                        "state": busy.get(l.id, ""), "count_id": ids.get(l.id)})
     out.sort(key=lambda r: (r["last"] is not None, r["last"] or datetime.min, r["location"]))   # never counted first
     return out
 

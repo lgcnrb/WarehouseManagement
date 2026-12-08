@@ -12,7 +12,6 @@ def eng(tmp_path):
     with session_scope(e) as s:
         auth.create_user(s, "admin", "Admin", "ADMIN", "Admin12345!")
         stock.generate_locations(s, "ANA", ["A", "B"], 2, 1)
-        stock.generate_locations(s, "KUCUK", ["K"], 2, 1)
     yield e
     e.dispose()
 
@@ -29,7 +28,7 @@ def test_suggestion_prefers_the_row_of_the_same_category_and_skips_used_shelves(
         stock.assign_first_address(s, p1, "ANA:B1-1")
         assert stock.suggest_address(s, p2, "ANA") == "ANA:B2-1"              # next to its category
         assert stock.suggest_address(s, p3, "ANA") == "ANA:A1-1"              # first free shelf
-        assert stock.suggest_address(s, p3, "KUCUK") == "KUCUK:K1-1"          # the small warehouse too
+        assert stock.suggest_address(s, p3, "KUCUK") is None          # the small warehouse too
         assert "ANA:B1-1" not in stock.free_shelves(s, "ANA")
 
 
@@ -104,16 +103,16 @@ def test_locations_page_adds_a_shelf_to_the_chosen_warehouse(eng, qtbot_like):
     with session_scope(eng) as s:
         u = auth.user_dict(s.scalar(select(User).where(User.username == "admin")))
     page = LocationsPage(Context(eng, u))
-    page.one_wh.setCurrentIndex(page.one_wh.findData("KUCUK"))
+    assert page.one_wh.findData("KUCUK") == -1
     page.one.setText("m3-2")
     page.add_one()
     page.one.setText("ANA:Z9-1")                                                 # a full code picks the warehouse
     assert page.one_wh.currentData() == "ANA"
     page.add_one()
     with session_scope(eng) as s:
-        assert stock.get_location(s, "KUCUK:M3-2").kind == "NORMAL"
+        assert stock.get_location(s, "ANA:M3-2").kind == "NORMAL"
         assert stock.get_location(s, "ANA:Z9-1").kind == "NORMAL"
-    assert [page.g_wh.itemData(i) for i in range(page.g_wh.count())] == ["ANA", "KUCUK"]
+    assert [page.g_wh.itemData(i) for i in range(page.g_wh.count())] == ["ANA"]
 
 
 @pytest.fixture

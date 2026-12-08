@@ -15,7 +15,7 @@ from wms.db import init_db, make_engine, session_scope
 from wms.models import Movement, Product
 from wms.services import catalog, label_content, label_templates, labels, maintenance, shelf_life, stock, zpl
 
-ANA, KUCUK = "ANA:A1-1", "KUCUK:B1-1"
+ANA, KUCUK = "ANA:A1-1", "KUCUK:STOK"
 
 
 @pytest.fixture

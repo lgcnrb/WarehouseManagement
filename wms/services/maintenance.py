@@ -56,16 +56,31 @@ def line_names(s: Session) -> list[str]:
     return [x for x in s.scalars(select(Machine.line).distinct().order_by(Machine.line)) if x]
 
 
+def report_machines(s: Session) -> list[dict]:
+    """Offer the current machine name on every line where that machine recorded usage."""
+    current = dict(s.execute(select(Machine.id, Machine.name)).all())
+    choices = set(s.execute(select(Machine.name, Machine.line)))
+    history = select(Movement.machine_id, Movement.ref, Movement.machine_line).where(
+        Movement.type.in_(("ISSUE", "RETURN_USE")), Movement.ref != "").distinct()
+    for mid, name, line in s.execute(history):
+        choices.add((current.get(mid, name), line or ""))
+    return [{"name": name, "line": line} for name, line in sorted(choices)]
+
+
 def machine_names(s: Session) -> list[str]:
     return [m.name for m in s.scalars(select(Machine).where(Machine.active.is_(True)).order_by(Machine.name))]
 
 
 def get_machine(s: Session, name: str) -> Machine | None:
     """Machine by name (ignoring case and whitespace differences)."""
-    n = norm_name(name).casefold()
-    if not n:
+    name = norm_name(name)
+    if not name:
         return None
-    return next((m for m in s.scalars(select(Machine)) if m.name.casefold() == n), None)
+    exact = s.scalar(select(Machine).where(Machine.name == name))
+    if exact is not None:
+        return exact
+    folded = name.casefold()
+    return next((m for m in s.scalars(select(Machine)) if m.name.casefold() == folded), None)
 
 
 MACHINE_INFO = ("station", "maker", "model", "serial")   # optional identity fields (information only)
@@ -88,8 +103,11 @@ def save_machine(s: Session, machine_id: int | None, name: str, line: str = "", 
     m = s.get(Machine, machine_id) if machine_id else Machine()
     if machine_id and m is None:
         raise MaintenanceError("Makine bulunamadı")
-    old = m.name
-    m.name, m.line, m.note, m.active = name, norm_name(line), (note or "").strip(), active
+    old, old_line = m.name, m.line
+    line = norm_name(line)
+    if line:
+        line = next((existing for existing in line_names(s) if existing.casefold() == line.casefold()), line)
+    m.name, m.line, m.note, m.active = name, line, (note or "").strip(), active
     for k, v in info.items():
         setattr(m, k, norm_name(v or ""))
     if plate is not None:                    # nameplate rows (None = keep)
@@ -101,9 +119,23 @@ def save_machine(s: Session, machine_id: int | None, name: str, line: str = "", 
     if not machine_id:
         s.add(m)
     s.flush()
+    if machine_id and (old, old_line) != (m.name, m.line):
+        from . import auth
+        auth.audit(s, user, "MACHINE_SAVE", f"#{m.id} · {old} ({old_line or '—'}) → {m.name} ({m.line or '—'})")
     _log.info("MACHINE %s | %s%s | user=%s", "UPDATED" if machine_id else "NEW", name,
               f" (old: {old})" if machine_id and old != name else "", user or "-")
     return m
+
+
+@authz.needs("catalog", MaintenanceError)
+def archive_machine(s: Session, machine_id: int, user: str = ""):
+    from . import auth
+    machine = s.get(Machine, machine_id)
+    if machine is None:
+        raise MaintenanceError("Makine bulunamadı")
+    if machine.active:
+        machine.active = False
+        auth.audit(s, user, "MACHINE_SAVE", f"#{machine.id} · {machine.name} · pasife alındı")
 
 
 def machine_parts(s: Session, machine_id: int) -> list[dict]:
@@ -115,7 +147,8 @@ def machine_parts(s: Session, machine_id: int) -> list[dict]:
     for (pid, _wh), q in stock.available_map(s).items():
         avail[pid] = avail.get(pid, 0) + q
     uses = {}
-    q = (select(Movement.product_id, Movement.ts).where(Movement.type == "ISSUE", Movement.ref == m.name,
+    q = (select(Movement.product_id, Movement.ts).where(Movement.type == "ISSUE", ((Movement.machine_id == m.id) |
+            (Movement.machine_id.is_(None) & (Movement.ref == m.name))),
                                                         Movement.id.not_in(_undone())).order_by(Movement.ts))
     for pid, ts in s.execute(q):
         uses.setdefault(pid, []).append(ts)
@@ -172,20 +205,20 @@ def due_replacements(s: Session, today: date | None = None) -> list[dict]:
     """Planned replacements that are approaching or overdue, on all active machines (most urgent first)."""
     if s.scalar(select(MachinePart.id).where(MachinePart.interval_days > 0).limit(1)) is None:
         return []                                            # nothing is planned: the history need not be read
-    last: dict[tuple[str, int], datetime] = {}
-    q = (select(Movement.ref, Movement.product_id, func.max(Movement.ts))
+    last: dict[tuple[int | str, int], datetime] = {}
+    q = (select(Movement.machine_id, Movement.ref, Movement.product_id, func.max(Movement.ts))
          .where(Movement.type == "ISSUE", Movement.ref != "", Movement.id.not_in(_undone()))
-         .group_by(Movement.ref, Movement.product_id))
-    for ref, pid, ts in s.execute(q):
-        key = ((ref or "").strip().casefold(), pid)
+         .group_by(Movement.machine_id, Movement.ref, Movement.product_id))
+    for mid, ref, pid, ts in s.execute(q):
+        key = (mid or (ref or "").strip().casefold(), pid)
         last[key] = max(last.get(key, ts), ts)
     out = []
     for mp, m, p in s.execute(select(MachinePart, Machine, Product)
                               .join(Machine, Machine.id == MachinePart.machine_id)
                               .join(Product, Product.id == MachinePart.product_id)
                               .where(MachinePart.interval_days > 0, Machine.active.is_(True))):
-        nxt, left, status = replacement_due(mp.interval_days, last.get((m.name.strip().casefold(), p.id)),
-                                            mp.created_at, today)
+        dates = [last[key] for key in ((m.id, p.id), (m.name.casefold(), p.id)) if key in last]
+        nxt, left, status = replacement_due(mp.interval_days, max(dates, default=None), mp.created_at, today)
         if status in ("GECİKTİ", "YAKLAŞIYOR"):
             out.append({"machine_id": m.id, "machine": m.name, "product_id": p.id, "sku": p.sku or "", "name": p.title,
                         "interval": mp.interval_days, "next": nxt, "days_left": left, "status": status})

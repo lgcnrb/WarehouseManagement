@@ -4,6 +4,7 @@
 import sqlite3
 import sys
 import threading
+import tempfile
 from contextlib import closing, contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -15,9 +16,11 @@ from .config import DATA_DIR, DEFAULT_DB_URL, EMPTY_LOAD, LOAD_ACTION, LOAD_REF
 from .models import Base, Location, Setting, Warehouse
 from .paths import PRE_MIGRATION, PRE_RESTORE
 
+SMALL_STOCK = "KUCUK:STOK"
+
 DEFAULT_WAREHOUSES = [("ANA", "Ana depo"), ("KUCUK", "Küçük depo"), ("YOLDA", "Yolda (transit)"),
                       ("EKIPMAN", "Ekipman alanı")]
-VIRTUAL_LOCATIONS = [("ANA", "GIRIS", "GIRIS"), ("KUCUK", "GIRIS", "GIRIS"),
+VIRTUAL_LOCATIONS = [("ANA", "GIRIS", "GIRIS"), ("KUCUK", "STOK", "NORMAL"),
                      ("ANA", "KARANTINA", "KARANTINA"), ("YOLDA", "TRANSIT", "TRANSIT"),
                      ("YOLDA", "IADE", "TRANSIT"), ("EKIPMAN", "ALAN", "ALAN")]
 
@@ -84,6 +87,10 @@ class NestedTransactionError(RuntimeError):
 _NEW_COLUMNS = [
     ("supplier", "active", "BOOLEAN NOT NULL DEFAULT 1"),
     ("movement", "unit_cost", "REAL"),
+    ("movement", "usage_unit", "VARCHAR(30)"),
+    ("movement", "cost_currency", "VARCHAR(3)"),
+    ("movement", "machine_id", "INTEGER"),
+    ("movement", "machine_line", "VARCHAR(60)"),
     ("product", "photo2", "VARCHAR(200) NOT NULL DEFAULT ''"),
     ("product", "photo3", "VARCHAR(200) NOT NULL DEFAULT ''"),
     ("machine_part", "interval_days", "INTEGER"),
@@ -101,6 +108,7 @@ _NEW_COLUMNS = [
     ("product", "consumable", "VARCHAR(60) NOT NULL DEFAULT ''"),
     ("product", "inactive_reason", "VARCHAR(240) NOT NULL DEFAULT ''"),
     ("category", "prefix", "VARCHAR(6) NOT NULL DEFAULT ''"),
+    ("category", "family", "VARCHAR(80) NOT NULL DEFAULT ''"),
     ("product", "sku", "VARCHAR(20)"),
     ("movement", "batch", "VARCHAR(40) NOT NULL DEFAULT ''"),
     ("movement", "op_id", "VARCHAR(32) NOT NULL DEFAULT ''"),
@@ -147,14 +155,14 @@ def missing_columns(engine) -> list[str]:
     return out
 
 
-def _add_missing_columns(engine):
+def _add_missing_columns(engine, *, backup: bool = True):
     """Adds missing columns. If something must be added, takes an automatic backup into the data folder first."""
     if engine.url.get_backend_name() != "sqlite":
         return
     with engine.connect() as c:
         missing = [(t, col, ddl) for t, col, ddl in _NEW_COLUMNS
                    if col not in {r[1] for r in c.exec_driver_sql(f"PRAGMA table_info({t})")}]
-    if missing and engine.url.database and engine.url.database != ":memory:":
+    if missing and backup and engine.url.database and engine.url.database != ":memory:":
         _kept_backup(engine, PRE_MIGRATION)
     with engine.begin() as c:
         for table, col, ddl in missing:
@@ -177,6 +185,12 @@ def _add_missing_columns(engine):
 # the basis of the stock count must not break: the movement ledger is append-only, quantities are positive, current
 # stock never goes negative, the audit log cannot be deleted. Messages start with "WMS:" (shown via errors.guard_message).
 GUARDS = {
+    "trg_price_change_no_update": """
+        CREATE TRIGGER IF NOT EXISTS trg_price_change_no_update BEFORE UPDATE ON price_change
+        BEGIN SELECT RAISE(ABORT, 'WMS: Fiyat geçmişi değiştirilemez'); END""",
+    "trg_price_change_no_delete": """
+        CREATE TRIGGER IF NOT EXISTS trg_price_change_no_delete BEFORE DELETE ON price_change
+        BEGIN SELECT RAISE(ABORT, 'WMS: Fiyat geçmişi silinemez'); END""",
     # a shelf that is out of use: nothing goes in or out (undo included)
     "trg_movement_inactive_location": """
         CREATE TRIGGER IF NOT EXISTS trg_movement_inactive_location BEFORE INSERT ON movement
@@ -251,6 +265,14 @@ GUARDS = {
          AND NOT EXISTS (SELECT 1 FROM product_location
                          WHERE product_id = NEW.product_id AND location_id = NEW.to_loc_id)
         BEGIN SELECT RAISE(ABORT, 'WMS: Ürün bu rafa tanımlı değil (tanımlı adres kuralı)'); END""",
+    # --- a shelf being counted: nothing goes in or out, except the approval of that very count (ADJUST, ref SAYIM-<id>) ---
+    "trg_movement_counting_shelf": """
+        CREATE TRIGGER IF NOT EXISTS trg_movement_counting_shelf BEFORE INSERT ON movement
+        WHEN NOT EXISTS (SELECT 1 FROM setting WHERE key = '_guard_rebuild')
+         AND EXISTS (SELECT 1 FROM stock_count c WHERE c.status IN ('OPEN','COUNTED')
+                     AND c.location_id IN (NEW.from_loc_id, NEW.to_loc_id)
+                     AND NOT (NEW.type = 'ADJUST' AND NEW.ref = 'SAYIM-' || c.id))
+        BEGIN SELECT RAISE(ABORT, 'WMS: Bu rafta açık sayım var; sayım bitene ya da kapatılana kadar stok girip çıkamaz'); END""",
     # --- a lot code is in only one location at a time (except unlotted ''); decreasing updates are free ---
     "trg_balance_lot_one_place_ins": """
         CREATE TRIGGER IF NOT EXISTS trg_balance_lot_one_place_ins BEFORE INSERT ON stock_balance
@@ -539,6 +561,16 @@ def _load_guards_by_stock(engine):
 MIGRATIONS.append((31, "The first load can be done only once (guards)", lambda e: install_guards(e)))
 MIGRATIONS.append((32, "A load without stock does not use up the first load (guards)", _load_guards_by_stock))
 MIGRATIONS.append((33, "Index for the records with an expiry date", lambda e: _add_missing_columns(e)))
+MIGRATIONS.append((34, "No stock moves in or out of a shelf being counted (guard)", lambda e: install_guards(e)))
+MIGRATIONS.append((35, "Preserve the machine and line at usage", _add_missing_columns))
+MIGRATIONS.append((36, "Product price history", lambda e: Base.metadata.create_all(e)))
+def _consolidate_small_warehouse(engine):
+    from .services.stock import consolidate_small_warehouse
+    with session_scope(engine) as s:
+        consolidate_small_warehouse(s)
+
+
+MIGRATIONS.append((37, "Consolidate the line-side warehouse", _consolidate_small_warehouse))
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 
@@ -555,7 +587,7 @@ def _set_schema_version(engine, v: int):
             c.exec_driver_sql(f"PRAGMA user_version = {int(v)}")
 
 
-def migrate(engine) -> list[str]:
+def migrate(engine, *, backup: bool = True) -> list[str]:
     """Applies pending migrations in order; returns the names of those that ran. Stops if the database of a newer app
     version is opened (an old version must not break a new schema — important for a shared network database)."""
     from .errors import SchemaVersionError
@@ -572,7 +604,7 @@ def migrate(engine) -> list[str]:
     if engine.url.database and engine.url.database != ":memory:":
         with engine.connect() as c:
             has_data = bool(c.exec_driver_sql("SELECT EXISTS(SELECT 1 FROM movement)").scalar())
-    if has_data:                                      # schema changes while there is data: backup first
+    if has_data and backup:                                      # schema changes while there is data: backup first
         b = _kept_backup(engine, PRE_MIGRATION)
         log.info("PRE-MIGRATION BACKUP | %s", b)
     done = []
@@ -645,12 +677,17 @@ def data_revision(conn) -> str | None:
     return row[0] if row else None
 
 
-def init_db(engine):
+def init_db(engine, *, restore_trial: bool = False):
     """Creates the tables, default warehouses / virtual locations and applies schema migrations (re-runnable)."""
+    version = schema_version(engine)
+    if version > SCHEMA_VERSION:
+        migrate(engine)  # raises before any schema changes
+    if version < SCHEMA_VERSION and not restore_trial:
+        from sqlalchemy import inspect
+        if inspect(engine).has_table("movement") and engine.url.database not in (None, ":memory:"):
+            _kept_backup(engine, PRE_MIGRATION)
     Base.metadata.create_all(engine)
-    if schema_version(engine) > SCHEMA_VERSION:   # stop without writing anything to a newer version's database
-        migrate(engine)
-    _add_missing_columns(engine)                   # first: the queries below already name every column of the model
+    _add_missing_columns(engine, backup=version == SCHEMA_VERSION and not restore_trial)  # first: the queries below already name every column of the model
     with Session(engine) as s:                     # warehouses / virtual locations needed by the migrations
         for code, name in DEFAULT_WAREHOUSES:
             if not s.scalar(select(Warehouse).where(Warehouse.code == code)):
@@ -661,13 +698,14 @@ def init_db(engine):
             if not s.scalar(select(Location).where(Location.warehouse_id == wh.id, Location.code == loc_code)):
                 s.add(Location(warehouse_id=wh.id, code=loc_code, kind=kind))
         s.commit()
-    migrate(engine)
+    migrate(engine, backup=False)
     install_guards(engine)                 # rebuilt if deleted
     from .services.catalog import ensure_codes
     with session_scope(engine) as s:
         ensure_codes(s)   # no category without a prefix / product without a stock code left
         from . import money
-        money.load(s)     # the currency of costs (a setting)
+        if not restore_trial:
+            money.load(s)     # the currency of costs (a setting)
         if s.get(Setting, DATA_REV) is None:
             s.add(Setting(key=DATA_REV, value="0"))
 
@@ -714,11 +752,18 @@ def backup_database(engine, dest_dir: str | Path) -> Path:
     if not src or src == ":memory:":
         raise RuntimeError("Yedekleme yalnızca dosya tabanlı SQLite için destekleniyor")
     from . import paths
-    dest = dest_dir / f"{paths.BACKUP_PREFIX}{datetime.now():%Y%m%d_%H%M%S}.db"
-    # Note: the "with" block of an sqlite3 connection does NOT close it (it only commits); a handle left open
-    # locks the backup file on Windows. closing() closes it for sure.
-    with closing(sqlite3.connect(src)) as a, closing(sqlite3.connect(dest)) as b:
-        a.backup(b)
+    with tempfile.NamedTemporaryFile(dir=dest_dir, suffix=".partial", delete=False) as f:
+        staged = Path(f.name)
+    dest = dest_dir / f"{paths.BACKUP_PREFIX}{datetime.now():%Y%m%d_%H%M%S_%f}_{staged.stem}.db"
+    try:
+        with closing(sqlite3.connect(src)) as a, closing(sqlite3.connect(staged)) as b:
+            a.backup(b)
+        with closing(sqlite3.connect(staged)) as b:
+            if b.execute("PRAGMA quick_check").fetchone() != ("ok",):
+                raise ValueError("Yedek bütünlük kontrolünden geçemedi")
+        staged.replace(dest)
+    finally:
+        staged.unlink(missing_ok=True)
     return dest
 
 
@@ -773,18 +818,47 @@ def replace_content(engine, src: str | Path):
     engine.dispose()
 
 
+@contextmanager
+def verified_backup(src: str | Path):
+    """Yield a checked, migrated copy. The source is opened only for backup."""
+    inspect_backup(src)
+    from . import seal
+    from .services.stock import verify_balances
+    with tempfile.TemporaryDirectory(prefix="wms_restore_") as folder:
+        staged = Path(folder) / "restore.db"
+        trial = make_engine(f"sqlite:///{staged.as_posix()}")
+        try:
+            replace_content(trial, src)
+            init_db(trial, restore_trial=True)
+            problems = health_check(trial)
+            with Session(trial) as s:
+                if verify_balances(s):
+                    problems.append("Stok bakiyeleri hareketlerle uyuşmuyor")
+                for chain in (seal.MOVEMENT, seal.AUDIT):
+                    result = seal.verify(s, chain)
+                    if not result["ok"]:
+                        problems.append(f"{chain.table}: kayıt mührü geçersiz (#{result['first_bad']})")
+            if problems:
+                raise ValueError("Yedek geri yüklenemiyor: " + " · ".join(problems))
+            yield staged
+        finally:
+            trial.dispose()
+
+
 def restore_database(engine, src: str | Path) -> Path:
     """Puts the backup in place of the live database. First takes a safety backup of the current state (to go back),
     then schema migrations and guards are applied. Returns the path of the safety backup."""
-    inspect_backup(src)
     dst = engine.url.database
     if not dst or dst == ":memory:":
         raise RuntimeError("Geri yükleme yalnızca dosya tabanlı SQLite için destekleniyor")
     if Path(src).resolve() == Path(dst).resolve():
         raise ValueError("Seçilen dosya zaten kullanılan veritabanı")
-    safety = _kept_backup(engine, PRE_RESTORE)
-    replace_content(engine, src)
-    init_db(engine)                                    # upgrades an old schema, installs the guards
+    from . import money
+    with verified_backup(src) as staged:
+        safety = _kept_backup(engine, PRE_RESTORE)
+        replace_content(engine, staged)
+    with Session(engine) as s:
+        money.load(s)
     from . import log as applog
     applog.get("db").warning("RESTORE | %s → %s (previous state: %s)", src, dst, safety)
     return safety

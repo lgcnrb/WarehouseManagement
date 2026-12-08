@@ -77,6 +77,35 @@ def _moves(e):
         return s.scalar(select(func.count()).select_from(Movement))
 
 
+def test_direct_stock_correction_is_admin_only_and_keeps_history(eng):
+    e, pid, lot = eng
+    n0 = _moves(e)
+    for role in ("ENGINEER", "OPERATOR", "VIEWER"):
+        with authz.acting(role, "deneme"), session_scope(e) as s:
+            with pytest.raises(stock.StockError, match="Yetkiniz yok"):
+                stock.correct_stock(s, pid, "ANA:GIRIS", lot, 6, 10, "Depo kontrolü")
+    assert _moves(e) == n0
+
+    with authz.acting("ADMIN", "yonetici"), session_scope(e) as s:
+        with pytest.raises(stock.StockError, match="stoğu değişti"):
+            stock.correct_stock(s, pid, "ANA:GIRIS", lot, 6, 9, "Depo kontrolü")
+        with pytest.raises(stock.StockError, match="gerekçesini yazın"):
+            stock.correct_stock(s, pid, "ANA:GIRIS", lot, 6, 10, "")
+        move = stock.correct_stock(s, pid, "ANA:GIRIS", lot, 6, 10, "Depo kontrolü")
+        assert (move.qty, move.note, move.user, move.ref) == (4, "Depo kontrolü", "yonetici", stock.CORRECTION_REF)
+        mid = move.id
+        found = stock.correct_stock(s, pid, stock.SMALL_STOCK, None, 2, 0, "Küçük depo kontrolü")
+        assert found.batch and found.batch != lot
+
+    with authz.acting("ENGINEER", "muhendis"), session_scope(e) as s:
+        with pytest.raises(stock.StockError, match="Yetkiniz yok"):
+            stock.reverse_movement(s, mid, user="muhendis")
+        assert stock.balance(s, pid, stock.get_location(s, "ANA:GIRIS").id, lot) == 6
+        assert stock.balance(s, pid, stock.get_location(s, stock.SMALL_STOCK).id) == 2
+        assert stock.verify_balances(s) == []
+    assert _moves(e) == n0 + 2
+
+
 def test_real_flows_by_role(eng):
     e, pid, lot = eng
     n0 = _moves(e)

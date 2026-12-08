@@ -46,7 +46,7 @@ Object.assign(L, {
   stockCode: "Stok kodu", product: "Ürün", brand: "Marka", maker: "Üretici kodu", category: "Kategori", unit: "Birim", where: "Nerede",
   defShelf: "Tanımlı raf", inArea: "Alanda olanlar", waiting: "Adresleme bekleyenler", stockList: "Depodaki stok",
   // operations
-  g1: "1 · Mal geldi", g2: "2 · Rafa koy", g3: "3 · Küçük depoya gönder", g4: "4 · Makine", areaOut: "Alana ver", issue: "Kullanıldı", areaClose: "Kullanılmayanı geri getir",
+  g1: "1 · Mal geldi", g2: "2 · Rafa koy", g3: "3 · Küçük depoya gönder", g4: "4 · Alana ver", areaOut: "Alana ver", issue: "Kullanıldı", areaClose: "Kullanılmayanı geri getir",
   transfer: "Küçük depoya gönder", saveOp: "İşlemi kaydet", scanRecv: "Tedarikçi barkodunu veya ürün etiketini okutun, sonra Enter",
   transferShelfStock: "Raflardaki stok", transferShelfSearch: "Ara: Stok kodu, ürün, parti, adres…",
   transferShelfHelp: "Satıra tıklayın: ürün, kaynak raf ve parti seçilir; sonra nereye gideceğini seçin. Arama yazdıkça süzer.",
@@ -88,7 +88,9 @@ Object.assign(L, {
   counted: "Sayılan", notCounted: "— sayılmadı", submitCount: "Sayımı gönder", leftToCount: "satır sayılmadı. Her satırı sayın; rafta yoksa 0 yazın.",
   revCard: "Onay bekleyen sayımlar", revSub: "Sayılmış, farkı olan raflar", counter: "Sayan", diff: "Fark", diffs: "Farklar",
   diffsSub: "Onaylanana kadar stok değişmez. Onaylayan, sayan kişi olamaz.", system: "Sistem", recount: "Yeniden saydır", approve: "Onayla ve stoğa işle",
-  waitCard: "Sayılmayı bekleyenler", waitSub: "Gerekmiyorsa iptal edin", cancelSel: "Seçili sayımı iptal et", histRows: "Satır", noDiff: "Farksız",
+  waitCard: "Sayılmayı bekleyenler", waitSub: "Gerekmiyorsa kapatın", cancelSel: "Seçili sayımı kapat",
+  closeCounts: "Sayımı kapat", closeAsk: "Seçili rafların sayımı kapatılsın mı? Stok değişmez.", closeNoDiff: "Farkları işlemeden kapat",
+  closeNoDiffAsk: "Sayım kapatılsın mı? Farklar stoğa işlenmez.", closeNeed: "Açık sayımı olan bir raf seçin", histRows: "Satır", noDiff: "Farksız",
   applied: "İşlenen fark", accuracy: "Sayım doğruluğu", countFirst: "Soldan bir sayım seçin", noOpen: "Açık sayım yok. Yönetici sayım açtığında burada görünür.",
   // terminal
   tAreaOut: "Alana ver", tIssue: "Kullanıldı", tBack: "Geri getir", st1: "Parçayı okut", st2a: "Hangi alana", st2i: "Makine · ne için", st2r: "Hangi depoya",
@@ -106,13 +108,13 @@ Object.assign(L, {
   // audit
   year: "1 yıl", auditSearch: "Kullanıcı, işlem veya ayrıntı ara…", detail: "Ayrıntı",
   // locations
-  howCard: "Adres nasıl oluşturulur?", howText: "Raf kodu: sıra harfi + bölme + kat (ör. A3-2 → A sırası, 3. bölme, 2. kat). Önce Toplu adres üret ile rafların hepsini birden oluşturun; sonradan tek tük eklemek için Tek adres ekle. Giriş alanı, ekipman alanı, yolda ve karantina sistem adresleridir; elle oluşturulmaz.",
+  howCard: "Adres nasıl oluşturulur?", howText: "Ana depoda raf kodunu harf, bölme ve kat ile oluşturun (ör. A3-2). Küçük depoda ürünler raf adresi olmadan, miktarlarıyla izlenir.",
   bulkCard: "Toplu adres üret", bulkSub: "Raf harfi + bölme + kat", rowsL: "Sıra harfleri", baysL: "Bölme sayısı", levelsL: "Kat sayısı",
   genBtn: "Adresleri üret", oneCard: "Tek adres ekle", oneSub: "Depoyu seçin, raf kodunu yazın", shelfCode: "Raf kodu", add: "Ekle",
   kinds: "Ürün çeşidi", pieces: "Adet", willCreate: "adres:",
   // products
   importX: "Excel'den aktar", categories: "Kategoriler", deactivate: "Pasife al", activate: "Aktifleştir", newProduct: "Yeni ürün",
-  prodSearch: "Stok kodu, marka, üretici kodu, ad veya açıklama ara…", showInactive: "Pasifleri göster", products2: "ürün",
+  prodSearch: "Stok kodu, marka, üretici kodu, ad veya açıklama ara…", showInactive: "Pasife alınanlar", products2: "ürün",
   specs: "Özellikler", inArea2: "Alanda", editProduct: "Ürünü düzenle", basic: "Temel bilgiler", tech: "Teknik özellikler", name: "Ad",
   description: "Açıklama", supplier: "Tedarikçi", shelfLife: "Raf ömrü (ay)", rulesH: "Kritik stok kuralları", minAna: "Ana depo min",
   maxAna: "Ana depo max", minK: "Küçük depo min", maxK: "Küçük depo max", addresses: "Tanımlı adresler", barcodes: "Tedarikçi barkodları (her satıra bir)",
@@ -162,9 +164,18 @@ ROUTES.dashboard = async root => {
     ["#/addr_transfer", "addrT", "truck", "operate"], ["#/operations/area_out", "areaOut", "upload", "operate"], ["#/stock_adjust", "count", "edit", "count"]];
   header(root, "dashboard", [...quick.filter(q => can(q[3])).map(q => linkBtn(t(q[1]), q[2], q[0], q[4] || "")),
     btn("", "refresh", "ghost", () => render(), t("refresh"))], `${t("hello")} ${first}`, `${today} · ${t("dashSub")}`);
-  const K = { products: kpi(t("kItems"), "box", "primary"), qty: kpi(t("kQty"), "layers", "primary"), crit: kpi(t("kCrit"), "alert", "danger"),
-    small: kpi(t("kSmall"), "truck", "warning"), area: kpi(t("kArea"), "archive", "warning"), today: kpi(t("kToday"), "activity", "success"),
-    use: kpi(t("kUse"), "activity", "primary") };
+  const mine = new Set((ME.nav || []).map(n => n.key));
+  const navTo = (page, href) => (mine.has(page) ? () => go(href || "#/" + page) : null);
+  const op = can("operate") && mine.has("operations");
+  const K = {
+    products: kpi(t("kItems"), "box", "primary", navTo("products")),
+    qty: kpi(t("kQty"), "layers", "primary", navTo("stock")),
+    crit: kpi(t("kCrit"), "alert", "danger", can("rules") && mine.has("rules") ? () => go("#/rules") : navTo("reports", "#/reports/shortage")),
+    small: kpi(t("kSmall"), "truck", "warning", op ? () => go("#/operations/transfer") : navTo("stock")),
+    area: kpi(t("kArea"), "archive", "warning", op ? () => go("#/operations/issue") : navTo("stock")),
+    today: kpi(t("kToday"), "activity", "success", navTo("movements")),
+    use: kpi(t("kUse"), "activity", "primary", navTo("reports", "#/reports/usage_summary")),
+  };
   const todo = h("div", { class: "grid3" }), crit = h("div", { class: "list" }), trl = h("div", { class: "list" }), rec = h("div", { class: "list" });
   const trendBox = h("div"), donut = h("div"), topBox = h("div"), whBox = h("div"), heatBox = h("div"), deadBox = h("div", { class: "list" });
   if (ME.role === "OPERATOR") root.append(card(t("todayTitle"), t("todaySub"), [], todo),   // operators: the day's own work only
@@ -231,15 +242,18 @@ function donutChart(rows) {
   parts.forEach(([, v], i) => {
     const a1 = a0 + 2 * Math.PI * v / tot, large = a1 - a0 > Math.PI ? 1 : 0;
     const p = (r, a) => `${60 + r * Math.cos(a)} ${60 + r * Math.sin(a)}`;
-    s.append(svgEl("path", { d: `M ${p(56, a0)} A 56 56 0 ${large} 1 ${p(56, a1)} L ${p(36, a1)} A 36 36 0 ${large} 0 ${p(36, a0)} Z`, fill: css(cols[i % 7]) }));
+    const pct = Math.round(v / tot * 100);
+    const slice = svgEl("path", { d: `M ${p(56, a0)} A 56 56 0 ${large} 1 ${p(56, a1)} L ${p(36, a1)} A 36 36 0 ${large} 0 ${p(36, a0)} Z`, fill: css(cols[i % 7]) });
+    const title = svgEl("title", {}); title.textContent = `${tr(n)}: ${fmt(v)} (${pct}%)`; slice.append(title);
+    s.append(slice);
     a0 = a1;
   });
-  return h("div", { class: "donut" }, s, h("div", { class: "list" }, parts.map(([n, v], i) => h("div", { class: "li small" },
+  return h("div", { class: "donut" }, s, h("div", { class: "list" }, parts.map(([n, v], i) => h("div", { class: "li small", title: `${tr(n)}: ${fmt(v)} (${Math.round(v / tot * 100)}%)` },
     h("i", { class: "sw", style: `background:${css(cols[i % 7])}` }), h("span", { class: "main", text: tr(n) }), h("b", { text: fmt(v) })))));
 }
 function hbars(rows) {
   const max = Math.max(1, ...rows.map(r => r[1]));
-  return h("div", { class: "list" }, rows.map(([n, v]) => h("div", { class: "hbar" }, h("span", { class: "nm", text: n, title: n }),
+  return h("div", { class: "list" }, rows.map(([n, v]) => h("div", { class: "hbar", title: `${n} — ${fmt(v)}` }, h("span", { class: "nm", text: n }),
     h("div", {}, h("div", { class: "b", style: `width:${Math.max(2, v / max * 100)}%` })), h("span", { class: "n", text: fmt(v) }))));
 }
 function heatGrid(d) {
@@ -259,8 +273,8 @@ ROUTES.stock = (root, query = "") => {
   const xl = linkBtn(t("excelOut"), "download", "/api/x/stock");
   const info = h("span", { class: "muted" });
   const feedback = h("div", { hidden: true });
-  const tb = table([{ t: t("place"), b: 1 }, { t: t("typeCol") }, { t: t("stockCode"), b: 1 }, { t: t("lot") }, { t: t("brand") }, { t: t("maker") },
-    { t: t("product"), wrap: 1 }, { t: t("category") }, { t: t("qty"), n: 1, b: 1 }, { t: t("unit") }], [],
+  const tb = table([{ t: t("place"), b: 1 }, { t: t("typeCol") }, { t: t("stockCode"), b: 1 }, { t: t("product"), wrap: 1 },
+    { t: t("qty"), n: 1, b: 1 }, { t: t("unit") }, { t: t("lot") }, { t: t("brand") }, { t: t("maker") }, { t: t("category") }], [],
     { select: "single", empty: t("emptyStockFilter"), onOpen: k => productInfo(k.split("|")[0]) });
   live(() => load());                  // data saved elsewhere: reload
   const load = async () => {
@@ -284,13 +298,13 @@ ROUTES.stock = (root, query = "") => {
     info.textContent = d.rows.length < d.count ? `${fmt(d.rows.length)} / ${fmt(d.count)} ${t("records")} · ${t("exportIncludesAll")}`
       : [`${fmt(d.count)} ${t("records")}`, ...detail.slice(0, 3)].join(" · ") + (detail.length > 3 ? " …" : "");
     info.title = detail.join("\n");
-    tb.setRows(d.rows.map(r => ({ key: `${r.product_id}|${r.location}|${r.batch || ""}`, cells: [r.location, tr(r.kind_name), r.sku, r.batch || "—",
-      clip(r.brand), clip(modelOf(r)), r.name, tr(r.category) || "—", { t: fmt(r.qty), v: r.qty }, tr(r.unit)] })), true);
+    tb.setRows(d.rows.map(r => ({ key: `${r.product_id}|${r.location}|${r.batch || ""}`, cells: [r.location, tr(r.kind_name), r.sku, r.name,
+      { t: fmt(r.qty), v: r.qty }, tr(r.unit), r.batch || "—", clip(r.brand), clip(modelOf(r)), tr(r.category) || "—"] })), true);
   };
   const search = srch(t("stockSearch"), v => { q = v; load(); });
   search.input.value = q;
   header(root, "stock", [xl]);
-  const warehouses = seg([["", t("all")], ["ANA", t("ana")], ["KUCUK", t("kucuk")], ["EKIPMAN", t("ekipman")]], "", v => { wh = v; load(); });
+  const warehouses = seg([["", t("all")], ["ANA", t("ana")], ["EKIPMAN", t("ekipman")]], "", v => { wh = v; load(); });
   const reset = btn(t("resetFilters"), "x", "ghost", () => {
     q = wh = warehouses.value = search.input.value = ""; warehouses.redraw(); load();
   });
@@ -303,20 +317,25 @@ ROUTES.stock = (root, query = "") => {
 const OPS = { receive: ["g1", "receive", "whenReceive"], putaway: ["g2", "putaway", "whenPutaway"], transfer: ["g3", "transfer", "whenTransfer"],
   area_out: ["g4", "areaOut", "whenAreaOut"], issue: ["g4", "issue", "whenIssue"], area_close: ["g4", "areaClose", "whenClose"] };
 const GROUP_OPS = { g1: ["receive"], g2: ["putaway"], g3: ["transfer"], g4: ["area_out", "issue", "area_close"] };
-ROUTES.operations = async (root, op = "receive", preset) => {
+ROUTES.area_ops = (root, op, preset) =>
+  ROUTES.operations(root, GROUP_OPS.g4.includes(op) ? op : "area_out", preset, true);
+ROUTES.operations = async (root, op = "receive", preset, areaPage = false) => {
+  const hasAreaPage = ME.nav.some(n => n.key === "area_ops");
   const addrOn = !!(ME.hosted || {}).addr_transfer;     // Address transfer: a tab here, not a menu page
   if (op === "addr" && !addrOn) op = "receive";
   if (op !== "addr" && !OPS[op]) op = "receive";
   const grp = op === "addr" ? "addr" : OPS[op][0];
   const badge = SHELL ? SHELL.badges.operations : 0;
-  header(root, "operations");
-  const steps = n => [...Object.keys(GROUP_OPS).map(g => [g, t(g) + (g === "g2" && n ? ` · ${n}` : "")]),
+  header(root, areaPage ? "area_ops" : "operations");
+  const steps = n => [...Object.keys(GROUP_OPS).filter(g => g !== "g4" || !hasAreaPage)
+    .map(g => [g, t(g) + (g === "g2" && n ? ` · ${n}` : "")]),
     ...(addrOn ? [["addr", tr("Adres transferi")]] : [])];
   const grpSeg = seg(steps(badge), grp, g => go("#/operations/" + (g === "addr" ? "addr" : GROUP_OPS[g][0])), true);
-  STEP_BADGE = n => grpSeg.redraw(steps(n));            // "2 · Adresleme · n" follows the shell's count
+  if (!areaPage) STEP_BADGE = n => grpSeg.redraw(steps(n));   // Putaway count follows the shell badge
   if (op === "addr") { root.append(h("div", { class: "bar" }, grpSeg)); return addrTransfer(root, false); }
-  root.append(h("div", { class: "bar" }, grpSeg,
-    GROUP_OPS[grp].length > 1 ? seg(GROUP_OPS[grp].map(o => [o, t(OPS[o][1])]), op, o => go("#/operations/" + o)) : null));
+  root.append(h("div", { class: "bar" }, areaPage ? null : grpSeg,
+    GROUP_OPS[grp].length > 1 ? seg(GROUP_OPS[grp].map(o => [o, t(OPS[o][1])]), op,
+      o => go("#/" + (areaPage ? "area_ops" : "operations") + "/" + o)) : null));
   const left = h("div", { class: "card" }), side = h("div", { class: "col" }), infoCard = card(t("productInfo"), null, []);
   const infoHint = op === "transfer" ? tr("QR okutun veya ürün seçin; ürünün stok, parti ve kural bilgileri burada görünür.") : t("chooseProduct");
   const infoBody = h("div", { class: "muted", text: infoHint }); infoCard.append(infoBody);
@@ -1050,7 +1069,10 @@ ROUTES.stock_adjust = async (root, tab) => {
     s.input.addEventListener("input", debounce(fill)); fill();
     const c = card(t("openCard"), t("openSub"), [s], tb.el, h("div", { class: "bar" }, h("div", { class: "grow" }, note),
       btn(t("openSel"), "edit", "primary", async () => { const addrs = tb.selected().filter(a => !d.shelves.find(x => x.location === a).state);
-        if (!addrs.length) return fail(t("openCard")); try { await act("count_open", { addrs, note: note.value }); go("#/stock_adjust/count"); } catch (e) { fail(e); } })));
+        if (!addrs.length) return fail(t("openCard")); try { await act("count_open", { addrs, note: note.value }); go("#/stock_adjust/count"); } catch (e) { fail(e); } }),
+      btn(t("closeCounts"), "x", "", async () => { const ids = tb.selected().map(a => d.shelves.find(x => x.location === a)).filter(x => x && x.count_id).map(x => x.count_id);
+        if (!ids.length) return fail(t("closeNeed")); if (!(await ask(t("closeAsk")))) return;
+        try { for (const id of ids) await act("count_cancel", { id }); render(); } catch (e) { fail(e); render(); } })));
     c.classList.add("fill"); root.append(c);
   } else if (tab === "count") {
     const right = h("div", { class: "card" }, h("div", { class: "muted", text: d.open.length ? t("countFirst") : t("noOpen") }));
@@ -1134,6 +1156,7 @@ ROUTES.stock_adjust = async (root, tab) => {
       d.open.map(c => ({ key: c.id, cells: [`#${c.id}`, c.location, c.opened_by, { t: day(c.ts), v: c.ts }] })), { select: "single", cap: 1 });
     root.append(h("div", { class: "row fill" }, h("div", { class: "w2" }, card(t("revCard"), t("revSub"), [], rev.el)),
       h("div", { class: "w3 col" }, card(t("diffs"), t("diffsSub"), [], diffs.el, h("div", { class: "bar" }, h("div", { class: "grow" }, note),
+        btn(t("closeNoDiff"), "x", "", () => selRow(rev, async id => { if (!(await ask(t("closeNoDiffAsk")))) return; try { await act("count_cancel", { id, note: note.value }); render(); } catch (e) { fail(e); } })),
         btn(t("recount"), "refresh", "", () => selRow(rev, async id => { try { await act("count_recount", { id, note: note.value }); render(); } catch (e) { fail(e); } })),
         btn(t("approve"), "check", "primary", () => selRow(rev, async id => { if (!(await ask(t("approve")))) return; try { await act("count_approve", { id, note: note.value }); render(); } catch (e) { fail(e); } })))),
         card(t("waitCard"), t("waitSub"), [], wait.el, h("div", { class: "bar" }, h("span", { class: "grow" }),
@@ -1263,7 +1286,7 @@ ROUTES.movements = async root => {
 
 // ================================================================ Raporlar
 ROUTES.reports = async (root, key) => {
-  const list = await api("reports"), o = await rd("report_options");
+  const [list, o] = await Promise.all([api("reports"), rd("report_options")]);
   key = list.some(r => r.key === key) ? key : list[0].key;
   const meta = () => list.find(r => r.key === key);
   const today = new Date(), first = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -1287,12 +1310,13 @@ ROUTES.reports = async (root, key) => {
   const chart = h("div", { class: "col" });
   const search = srch(tr("Tabloda ara (yazdıkça süzer)…"), filter);
   const count = h("span", { class: "muted small", role: "status" });
-  let revision = 0, visibleTable, rows = [];
+  let revision = 0, visibleTable, rows = [], searchable = null;
+  const fold = text => text.toLocaleLowerCase("tr").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i");
   function filter() {
     if (!visibleTable) return;
-    const fold = text => text.toLocaleLowerCase("tr").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i");
     const terms = fold(search.input.value).trim().split(/\s+/).filter(Boolean);
-    const matches = rows.filter(row => terms.every(term => fold(row.cells.map(c => c.t).join(" ")).includes(term)));
+    if (terms.length && !searchable) searchable = rows.map(row => fold(row.cells.map(c => c.t).join(" ")));
+    const matches = terms.length ? rows.filter((_, i) => terms.every(term => searchable[i].includes(term))) : rows;
     visibleTable.setRows(matches);
     count.textContent = `${fmt(matches.length)} / ${fmt(rows.length)} ${t("rows")}`;
   }
@@ -1319,6 +1343,7 @@ ROUTES.reports = async (root, key) => {
     title.textContent = r.title; sub.textContent = `${m.desc}  ·  ${r.subtitle}  ·  ${fmt(r.rows.length)} ${t("rows")}`;
     kp.replaceChildren(...r.kpis.map(k => { const x = kpi(k.title, "trend", k.tone); x.set(String(k.value)); return x; }));
     rows = r.rows.map((row, i) => ({ key: i, cells: row.map((c, j) => ({ t: c.t, v: c.v ?? c.t, cls: r.columns[j].kind === "status" ? "tone-" + tone(c.t) : "" })) }));
+    searchable = null;
     visibleTable = table(r.columns.map(c => ({ t: c.title, n: ["qty", "int", "pct", "days"].includes(c.kind) })), [],
       { foot: r.totals, select: "single" });
     body.replaceChildren(visibleTable.el); filter();
@@ -1352,29 +1377,31 @@ function auditLog(root, own) {                         // own page, or the Audit
 
 // ================================================================ Adresler
 ROUTES.locations = root => {
-  let wh = "";
+  let wh = "", request = 0;
   const tb = table([{ t: t("place"), b: 1 }, { t: t("wh") }, { t: t("typeCol") }, { t: t("kinds"), n: 1 }, { t: t("pieces"), n: 1 }], [],
-    can("catalog") ? { onOpen: k => kinds[k] === "NORMAL" && locationEdit(k, () => load()) } : {});
-  let kinds = {};
+    can("catalog") ? { onOpen: k => editable.has(k) && locationEdit(k, () => load()) } : {});
+  let editable = new Set();
   live(() => load());
-  const load = async () => { const rows = await rd("locations", { wh }).catch(e => { fail(e); return []; });
-    kinds = Object.fromEntries(rows.map(r => [r.full, r.kind]));
-    tb.setRows(rows.map(r => ({ key: r.full, cells: [r.full, r.wh, { node: h("span", { class: "tone-primary", text: tr(r.kind_name) }), v: r.kind_name }, { t: fmt(r.items), v: r.items }, { t: fmt(r.qty), v: r.qty }] }))); };
+  const load = async () => { const token = ++request;
+    const rows = await rd("locations", { wh }).catch(e => { if (token === request) fail(e); return []; });
+    if (token !== request) return;
+    editable = new Set(rows.filter(r => r.editable).map(r => r.full));
+    tb.setRows(rows.map(r => ({ key: r.full, cells: [r.wh === "KUCUK" ? t("kucuk") : r.full, r.wh, { node: h("span", { class: "tone-primary", text: tr(r.kind_name) }), v: r.kind_name }, { t: fmt(r.items), v: r.items }, { t: fmt(r.qty), v: r.qty }] }))); };
   header(root, "locations");
   const right = [card(t("howCard"), null, [], h("div", { class: "muted", text: t("howText") }))];
   if (can("catalog")) {
-    const gwh = sel([["ANA", t("ana")], ["KUCUK", t("kucuk")]]), rows_ = inp("text", "A B C"), bays = inp("number", 4, { min: 1, max: 99 }), lv = inp("number", 3, { min: 1, max: 20 });
+    const gwh = sel([["ANA", t("ana")]]), rows_ = inp("text", "A B C"), bays = inp("number", 4, { min: 1, max: 99 }), lv = inp("number", 3, { min: 1, max: 20 });
     const prev = h("div", { class: "muted small" });
     const upd = () => { const r = rows_.value.toUpperCase().split(/[\s,]+/).filter(Boolean), n = r.length * bays.value * lv.value;
       prev.textContent = n ? `${n} ${t("willCreate")} ${r[0]}1-1 … ${r[r.length - 1]}${bays.value}-${lv.value}` : ""; };
     [rows_, bays, lv].forEach(e => e.addEventListener("input", upd)); upd();
-    const one = inp("text", "", { placeholder: "A1-1" }), owh = sel([["ANA", t("ana")], ["KUCUK", t("kucuk")], ["EKIPMAN", t("ekipman")]]);
+    const one = inp("text", "", { placeholder: "A1-1" }), owh = sel([["ANA", t("ana")]]);
     right.push(card(t("bulkCard"), t("bulkSub"), [], form([[t("wh"), gwh], [t("rowsL"), rows_], [t("baysL"), bays], [t("levelsL"), lv]]), prev,
       btn(t("genBtn"), "pin", "primary", async () => { try { await act("location_generate", { wh: gwh.value, rows: rows_.value, bays: bays.value, levels: lv.value }); load(); } catch (e) { fail(e); } })),
       card(t("oneCard"), t("oneSub"), [], form([[t("wh"), owh], [t("shelfCode"), one]]),
         btn(t("add"), "plus", "primary", async () => { try { await act("location_add", { full: `${owh.value}:${one.value.trim().toUpperCase()}` }); one.value = ""; load(); } catch (e) { fail(e); } })));
   }
-  root.append(h("div", { class: "row fill" }, h("div", { class: "w3" }, card(null, null, [seg([["", t("all")], ["ANA", t("ana")], ["KUCUK", t("kucuk")], ["EKIPMAN", t("ekipman")]], "", v => { wh = v; load(); })], can("catalog") ? h("div", { class: "muted small", text: t("locOpen") }) : null, tb.el)),
+  root.append(h("div", { class: "row fill" }, h("div", { class: "w3" }, card(null, null, [seg([["", t("all")], ["ANA", t("ana")], ["KUCUK", t("kucuk")], ["EKIPMAN", t("ekipman")]], "", v => { wh = v; right.slice(1).forEach(el => { el.hidden = !!wh && wh !== "ANA"; }); load(); })], can("catalog") ? h("div", { class: "muted small", text: t("locOpen") }) : null, tb.el)),
     h("div", { class: "w2 col" }, right)));
   load();
 };
@@ -1499,11 +1526,33 @@ async function productEdit(id, keep = {}) {
   });
   const specs = specEditor(d, () => cat.value);
   specs.load(p.specs);
-  cat.addEventListener("change", specs.draw);
-  const addr = {}; for (const wh of ["ANA", "KUCUK"]) { const s_ = h("select", { multiple: true, size: 6 }, d.shelves[wh].map(a => { const o = h("option", { value: a, text: a }); o.selected = (p.addresses || []).includes(a); return o; })); addr[wh] = s_; }
+  let chosenCategory = cat.value;
+  cat.addEventListener("change", () => {
+    try {
+      const oldFields = d.categories.find(c => String(c.id) === chosenCategory)?.fields || [];
+      const newFields = d.categories.find(c => String(c.id) === cat.value)?.fields || [];
+      const values = specs.value();
+      const conflicts = newFields.filter(f => {
+        const old = oldFields.find(other => other.key === f.key);
+        return old && values[f.key] !== undefined && (old.type !== f.type || (old.unit || "") !== (f.unit || ""));
+      });
+      if (conflicts.length) throw new Error(tr("Kategori değişince şu alanların türü veya birimi değişiyor: {}. Değerleri not edip bu alanları boşaltın.")
+        .replace("{}", conflicts.map(f => f.label).join(", ")));
+      specs.draw();
+      chosenCategory = cat.value;
+    } catch (e) {
+      cat.value = chosenCategory;
+      out.replaceChildren(msg("err", e.message));
+    }
+  });
+  const addr = h("select", { multiple: true, size: 6 }, d.shelves.ANA.map(a => {
+    const option = h("option", { value: a, text: a });
+    option.selected = (p.addresses || []).includes(a);
+    return option;
+  }));
   const addrSearch = inp("search", "", { placeholder: t("shelfSearch") });   // a4, z12: case, dashes and spaces ignored
   addrSearch.addEventListener("input", () => { const q = addrSearch.value.toLowerCase().replace(/[^0-9a-zçğıöşü]/g, "");
-    for (const s_ of Object.values(addr)) for (const o of s_.options)
+    for (const o of addr.options)
       o.hidden = !!q && !o.selected && !o.value.split(":")[1].toLowerCase().replace(/[^0-9a-zçğıöşü]/g, "").includes(q); });
   const R = {}; for (const wh of ["ANA", "KUCUK"]) { const r = (p.rules || {})[wh] || {}; R[wh] = [inp("number", r.min ?? "", { min: 0, step: "any" }), inp("number", r.max ?? "", { min: 0, step: "any" })]; }
   const out = h("div");
@@ -1512,12 +1561,14 @@ async function productEdit(id, keep = {}) {
       [t("expiryTracking"), expiryTracking], [t("shelfLife"), life]])),
       d.can_rules ? card(t("rulesH"), null, [], form([[t("minAna"), R.ANA[0]], [t("maxAna"), R.ANA[1]], [t("minK"), R.KUCUK[0]], [t("maxK"), R.KUCUK[1]]])) : null,
       card(t("barcodes"), null, [], bars, form([[t("alts"), alts]]))),
-    h("div", { class: "col" }, card(t("addresses"), null, [], addrSearch, form([[t("ana"), addr.ANA], [t("kucuk"), addr.KUCUK]])),
+    h("div", { class: "col" }, card(t("addresses"), null, [], addrSearch, form([[t("ana"), addr]])),
       card(t("photo"), null, [], form(photoFields.map(field => field.row))))));
   const like = id ? null : btn(t("likeBtn"), "copy", "", () => chooseProduct(async pid => {
     try {
       const q = (await rd("product_form", { id: pid })).product;       // never its name, model or codes
-      cat.value = q.category_id ?? ""; brand.value = q.brand || ""; unit.value = q.unit; sup.value = q.supplier || "";
+      cat.value = q.category_id ?? ""; chosenCategory = cat.value;
+      brand.value = q.brand || ""; unit.value = q.unit; sup.value = q.supplier || "";
+      for (const control of [brand, sup]) control.dispatchEvent(new Event("change"));
       expiryTracking.value = q.has_expiry ? "yes" : "no"; life.value = q.shelf_life_months || 0; updateExpiry();
       specs.load(q.specs); name.focus();
     } catch (e) { fail(e); }
@@ -1532,14 +1583,20 @@ async function productEdit(id, keep = {}) {
     if (name.value.trim().length < 3) return bad(t("nameRequired"), name);
     if (!cat.value) return bad(t("catRequired"), cat);
     let sp;
-    try { sp = specs.value(); } catch (e) { return bad(e.message); }
+    try { sp = specs.value(); validateListChoice(brand); validateListChoice(sup); } catch (e) { return bad(e.message); }
     const b = { id: p.id, brand: brand.value, code: code.value, name: name.value, category_id: cat.value, unit: unit.value, supplier: sup.value, description: desc.value,
       has_expiry: expiryTracking.value === "yes", shelf_life_months: life.disabled ? 0 : life.value,
       specs: sp, barcodes: bars.value.split(/\n|,/).map(x => x.trim()).filter(Boolean), alternatives: alts.value.split(",").map(x => x.trim()).filter(Boolean),
-      addresses: [...addr.ANA.selectedOptions, ...addr.KUCUK.selectedOptions].map(o => o.value) };
+      addresses: [...addr.selectedOptions].map(o => o.value) };
     if (ifs.value.trim() !== ifsStart) b.ifs = ifs.value.trim();      // untouched: neither the code nor a request changes
     if (d.can_rules) b.rules = { ANA: { min: R.ANA[0].value, max: R.ANA[1].value }, KUCUK: { min: R.KUCUK[0].value, max: R.KUCUK[1].value } };
     try {
+      const matches = await rd("product_matches", { id: p.id || 0, name: b.name, code: b.code, brand: b.brand, category_id: b.category_id });
+      if (matches[0]?.duplicate) {
+        const p = matches[0];
+        return bad(tr("Bu marka ve model kayıtlı. Mevcut ürün kartını açın.") + ` ${p.sku} · ${p.title}`, code);
+      }
+      if (matches.length && !await askProductMatch(matches)) return false;
       const r = await act("product_save", b); p.id = r.id;
       for (const { slot, file, remove } of photoFields) {
         if (file.files[0] || remove.checked) {
@@ -1571,7 +1628,9 @@ function specEditor(data, category) {                      // all technical prop
   let values = {}, extra = new Map(), rows = [];
   const el = h("div", { class: "col" });
   const fields = () => data.categories.find(c => String(c.id) === String(category()))?.fields || [];
-  const remember = () => { for (const r of rows) {
+  const remember = () => {
+    for (const r of rows) if (!r.number) validateListChoice(r.input);
+    for (const r of rows) {
     const raw = r.input.value.trim();
     delete values[r.key];
     if (!raw) continue;
@@ -1620,16 +1679,18 @@ function specEditor(data, category) {                      // all technical prop
     load: specs => { rows = []; extra = new Map(); values = Object.fromEntries(Object.entries(specs || {}).filter(([, v]) => v !== null && v !== "")); draw(); },
     value: () => {
       remember();
-      for (const r of rows) if (r.number && r.input.value.trim() && !/^[+-]?\d+([.,]\d+)?$/.test(r.input.value.trim()))
+      for (const r of rows) if (r.number && r.input.value.trim() && !/^[+-]?\d+([.,]\d+)?$/.test(r.input.value.trim())) {
+        r.input.focus();
         throw new Error(`'${r.title}' ${t("numberField")}`);
+      }
       return { ...values };
     } };
 }
 async function categoryEditor(root) {           // Lists → Kategoriler: properties row by row (name, type, unit)
   const list = await rd("categories");
   const names = [...new Set(list.flatMap(c => c.fields.map(f => f.label)))].sort((a, b) => a.localeCompare(b, LANG));
-  const UNITS = ["mm", "cm", "m", "inç", "kg", "g", "l", "ml", "V", "A", "W", "kW", "Hz", "bar", "°C", "Nm", "rpm", "dk", "saat", "adet"];
-  const n = inp("text", "", { placeholder: tr("ör. Rulman, Pnömatik, Sensör") }), pre = inp("text", "", { maxlength: 6, placeholder: tr("ör. RLM (boşsa addan üretilir)") });
+  const UNITS = ["mm", "cm", "m", "µm", "nm", "mm²", "inç", "kg", "g", "L", "mL", "L/dk", "m³/h", "sccm", "V", "A", "W", "kW", "Hz", "bar", "kPa", "°C", "Nm", "rpm", "ms", "dk", "saat", "ay", "GB", "Shore A", "adet"];
+  const n = inp("text", "", { placeholder: tr("ör. Rulman, Pnömatik, Sensör") }), pre = inp("text", "", { maxlength: 16, placeholder: tr("ör. RLM veya 01.1.01 (boşsa addan üretilir)") });
   const rowsBox = h("div", { class: "col" }), preview = h("div", { class: "muted" }), out = h("div");
   let cur = null, rows = [], clean = "";
   const dl = h("datalist", { id: "cat-props" }, names.map(x => h("option", { value: x }))), du = h("datalist", { id: "cat-units" }, UNITS.map(x => h("option", { value: x })));
@@ -1679,7 +1740,7 @@ async function categoryEditor(root) {           // Lists → Kategoriler: proper
 }
 async function categories() {
   const list = await rd("categories");
-  const n = inp("text", ""), pre = inp("text", "", { maxlength: 6 }), f = h("textarea", { rows: 6 });
+  const n = inp("text", ""), pre = inp("text", "", { maxlength: 16 }), f = h("textarea", { rows: 6 });
   let cur = null;
   const tb = table([{ t: t("catName"), b: 1 }, { t: t("prefix") }, { t: t("fields"), wrap: 1 }], list.map(c => ({ key: c.id, cells: [c.name, c.prefix || "—", c.fields.map(x => x.label).join(", ")] })),
     { select: "single", cap: 1, onSelect: k => { cur = list.find(c => c.id === k[0]); n.value = cur.name; pre.value = cur.prefix || ""; f.value = cur.fields_text || ""; } });
@@ -1690,30 +1751,78 @@ async function categories() {
 }
 
 // ================================================================ Kritik stok kuralları (tabloda doğrudan düzenleme)
-function picklistNameDialog(kind, after, previous) {
-  const name = inp("text", previous || "", { maxlength: 120, required: true });
+function picklistNameDialog(kind, after, previous, initial) {
+  const name = inp("text", previous || initial || "", { maxlength: 120, required: true });
   const warning = h("div", { role: "alert" });
   let acknowledged = "";
+  const mayConfirm = kind !== "brand" || ME.role === "ADMIN";
   dialog(t(previous ? "listRename" : "listAdd"), h("div", {}, form([[t("name"), name]]), warning),
     [{ text: t("save"), icon: "check", onclick: async () => {
       if (!name.value.trim()) { name.reportValidity(); return false; }
       const r = await act("picklist_edit", { kind, action: previous ? "rename" : "add", old: previous,
-        name: name.value, confirm_similar: acknowledged === name.value });
+        name: name.value, confirm_similar: mayConfirm && acknowledged === name.value, reuse_existing: initial !== undefined && !previous });
       if (r.similar) {
         acknowledged = name.value;
-        warning.replaceChildren(msg("warn", t("listSimilarWarning") + " · " + r.similar.join(", ")));
+        warning.replaceChildren(msg("warn", mayConfirm ? t("listSimilarWarning") : tr("Benzer marka var. Listeden mevcut markayı seçin.")),
+          h("div", { class: "bar" }, r.similar.map(match => btn(match, "check", "", async () => {
+            if (previous) { name.value = match; return; }
+            await after(match);
+            warning.closest(".dlg")?.dispatchEvent(new Event("dismiss"));
+          }))));
         return false;
       }
       await after(r.name);
     } }]);
 }
 
+const listSearch = new WeakMap();
+const listKey = text => text.toLocaleLowerCase("tr").replaceAll("ı", "i").normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+
+function validateListChoice(select) {
+  const search = listSearch.get(select);
+  if (!search?.value.trim()) return;
+  const key = listKey(search.value);
+  const matches = [...select.options].filter(option => option.value && key && listKey(option.text) === key);
+  if (matches.length !== 1) {
+    search.focus();
+    throw new Error(tr("Listeden bir değer seçin veya aramayı temizleyin."));
+  }
+  select.value = matches[0].value;
+  select.dispatchEvent(new Event("change"));
+}
+
+function askProductMatch(matches) {
+  return new Promise(resolve => {
+    const list = h("ul", {}, matches.map(p => h("li", { text: `${p.sku} · ${p.title}${p.active ? "" : ` (${tr("Pasif")})`}` })));
+    const instruction = tr("Kayıtlı ürünleri kontrol edin. Farklı bir ürün olduğundan eminseniz devam edin.");
+    const d = dialog(tr("Benzer ürün bulundu"), h("div", {}, h("p", { text: instruction }), list),
+      [{ text: tr("Farklı ürünü kaydet"), onclick: () => resolve(true) }]);
+    d.box.addEventListener("close", () => resolve(false), { once: true });
+  });
+}
+
 function picklistControl(kind, select) {
+  const search = inp("search", "", { placeholder: tr("Listede ara…"), "aria-label": tr("Listede ara…") });
+  listSearch.set(select, search);
+  const filter = () => {
+    const term = listKey(search.value);
+    for (const option of select.options)
+      option.hidden = !!option.value && !option.selected && !listKey(option.text).includes(term);
+  };
+  search.addEventListener("input", filter);
+  search.addEventListener("keydown", e => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    try { validateListChoice(select); } catch { select.focus(); }
+  });
+  select.addEventListener("change", () => { search.value = ""; filter(); });
   const add = btn(t("add"), "plus", "", () => picklistNameDialog(kind, name => {
     if (![...select.options].some(option => option.value === name)) select.append(h("option", { value: name, text: name }));
     select.value = name;
-  }));
-  return h("div", { class: "bar nowrap" }, select, add);
+    select.dispatchEvent(new Event("change"));
+  }, undefined, search.value.trim()));
+  return h("div", { class: "col" }, search, h("div", { class: "bar nowrap" }, select, add));
 }
 
 const LIST_SECTIONS = [["categories", "Kategoriler ve teknik özellikler", "Ürün türleri ve her türün teknik özellikleri (ör. Rulman: İç çap mm, Dış çap mm, Sızdırmazlık). Ürün formundaki Kategori listesi ve teknik bilgi alanları buradan gelir."],

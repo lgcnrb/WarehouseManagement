@@ -22,6 +22,7 @@ a = Analysis(
     datas=[("assets/wms.ico", "assets"), ("assets/wms.png", "assets"),
            # illustrated user guide (menu → User guide): Markdown + screenshots
            ("docs/USER_GUIDE.tr.md", "docs"), ("docs/USER_GUIDE.en.md", "docs"),
+           ("docs/RELEASE_NOTES.tr.md", "docs"), ("docs/RELEASE_NOTES.en.md", "docs"),
            # single-file guide opened in the browser (produced by tools/guide_html.py; 'Open in browser' in the guide window)
            ("docs/USER_GUIDE.tr.html", "docs"), ("docs/USER_GUIDE.en.html", "docs"),
            ("docs/guide/tr", "docs/guide/tr"), ("docs/guide/en", "docs/guide/en"),

@@ -27,6 +27,8 @@ EFFECT = {
 def can_cancel(ctx, row: dict | None) -> bool:
     if not row or row.get("reversed") or row["type"] in ("REVERSE", "TRANSIT_SPLIT"):
         return False
+    if row.get("ref") == stock.CORRECTION_REF:
+        return ctx.can("stock_correct")
     if ctx.can("cancel_any"):
         return True
     return ctx.can("operate") and row["user"] == ctx.username and row["ts"].date() == date.today()

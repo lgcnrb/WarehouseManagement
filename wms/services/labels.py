@@ -21,7 +21,7 @@ import re
 import qrcode
 from PIL import Image, ImageDraw, ImageFont
 
-_SKU = re.compile(r"^(?:[A-Z][A-Z0-9]{1,5}-\d{3,}|\d+(?:-\d+){2,})$")   # old KNV-0001 style or IFS code
+_SKU = re.compile(r"^(?:(?:[A-Z][A-Z0-9]{1,5}|\d{1,3}(?:\.\d{1,3}){1,3})-\d{3,}|\d+(?:-\d+){2,})$")   # KNV-0001, 01.1.01-0001, or IFS code
 
 _FONTS = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "C:/Windows/Fonts/segoeui.ttf",
           "C:/Windows/Fonts/arial.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf",
@@ -69,12 +69,12 @@ def location_payload(full_code: str) -> str:
 # applied if the result really looks like label content (so e.g. a real maker barcode containing '/' is not broken).
 _US_ON_TRQ = str.maketrans({"/": "&", ".": "/", "ç": ".", "ö": ",", ";": "|", "Ş": ":", "*": "-", "İ": "I",
                             "_": "+", "?": "_"})
-_PAYLOAD = re.compile(r"^(L\||[A-Z][A-Z0-9]{1,5}-\d{3,}(&|\||$))")
+_PAYLOAD = re.compile(r"^(L\||(?:[A-Z][A-Z0-9]{1,5}|\d{1,3}(?:\.\d{1,3}){1,3})-\d{3,}(&|\||$))")
 
 
 def normalize_scan(text: str) -> str:
     t = text.strip()
-    if "|" not in t and SEP not in t and any(c in t for c in ";Ş*/İ"):
+    if "|" not in t and SEP not in t and any(c in t for c in ";Ş*/İç"):
         cand = t.translate(_US_ON_TRQ)
         if _PAYLOAD.match(cand):
             return cand

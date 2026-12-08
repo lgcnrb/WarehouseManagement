@@ -41,8 +41,7 @@ desktop app with a built-in web UI for phones and tablets. The user interface is
   administrator, a short "Today's work" start screen for operators.
 - **Operations:** single instance, background tasks in the notification area (daily backup + backup copy, email
   summary, alerts), signed network updates, field-terminal mode for tablets / handhelds.
-- **Protection (packaged build):** encrypted code archive bound to the package files, runtime guard, device lock with
-  Ed25519-signed activation codes.
+- **Protection (packaged build):** encrypted code archive bound to the package files and runtime guard.
 
 ## Run from source
 
@@ -62,6 +61,7 @@ Data folder: `%USERPROFILE%\.wms` (override with `WMS_HOME`). Demo accounts: `ad
 
 ```powershell
 python -m pip install -r requirements-dev.txt
+python -m ruff check
 $env:QT_QPA_PLATFORM = "offscreen"
 python -m pytest -q          # ~500 tests, a few minutes
 ```

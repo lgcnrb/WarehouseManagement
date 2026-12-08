@@ -16,11 +16,14 @@ def test_rules_table_edit_and_save_only_changes(tmp_path):
         a = catalog.save_product(s, None, {"brand": "SKF", "code": "6204", "name": "Rulman"}).id
         b = catalog.save_product(s, None, {"brand": "SKF", "code": "6205", "name": "Rulman 2"}).id
         stock.set_rule(s, b, "ANA", 2, 8)
+        stock.set_rule(s, b, "KUCUK", 0, 0)
         user = auth.user_dict(s.query(auth.User).filter_by(username="admin").one())
     page = RulesPage(Context(eng, user))
     page.refresh()
     t = page.table
     assert t.cellWidget(0, 1) is None                       # no spin widgets in the table
+    disabled = page.pids.index(b)
+    assert t.item(disabled, 3).text() == t.item(disabled, 4).text() == "0"
     row = page.pids.index(a)
     delegate = t.itemDelegate()
     idx = t.model().index(row, 1)
@@ -34,6 +37,10 @@ def test_rules_table_edit_and_save_only_changes(tmp_path):
     page.save()
     with session_scope(eng) as s:
         rules = stock.get_rules(s)
+        from wms.services import reports
+        assert (b, "KUCUK") not in rules
+        assert stock.get_rules(s, include_disabled=True)[(b, "KUCUK")] == (0, 0)
+        assert all(row["wh"] != "KUCUK" for row in reports.critical_items(s))
     assert rules[(a, "ANA")][0] == 3
     assert rules[(b, "ANA")] == (5, 9)                      # unchanged row is not written back over it
     page.close()

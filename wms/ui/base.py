@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
 from PyQt6.QtGui import QBrush
-from PyQt6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QTableWidget, QTableWidgetItem,
+from PyQt6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QTableView, QTableWidget, QTableWidgetItem,
                              QVBoxLayout, QWidget)
 
 from .. import log as applog, units
@@ -272,7 +272,7 @@ MAX_AUTO_COL = 240          # upper limit for columns sized to their content
 MIN_STRETCH_COL = 180       # the main (stretching) columns keep at least this much space
 
 
-class _Table(QTableWidget):
+class _TableActions:
     """Table that redistributes its columns when the width changes. Shows an explanatory message when empty; context menu:
     copy row / table (pastes into Excel), export to Excel, fit columns. Ctrl+C copies the row."""
     empty_text = "Kayıt yok"
@@ -301,12 +301,13 @@ class _Table(QTableWidget):
 
     # ---- copy / export ----
     def headers(self) -> list[str]:
-        return [self.horizontalHeaderItem(c).text() if self.horizontalHeaderItem(c) else ""
-                for c in range(self.columnCount()) if not self.isColumnHidden(c)]
+        model = self.model()
+        return [model.headerData(c, Qt.Orientation.Horizontal) or ""
+                for c in range(model.columnCount()) if not self.isColumnHidden(c)]
 
     def row_values(self, r: int) -> list[str]:
-        return [(self.item(r, c).text() if self.item(r, c) else "") for c in range(self.columnCount())
-                if not self.isColumnHidden(c)]
+        model = self.model()
+        return [model.index(r, c).data() or "" for c in range(model.columnCount()) if not self.isColumnHidden(c)]
 
     def as_tsv(self, rows: list[int] | None = None) -> str:
         rows = range(self.rowCount()) if rows is None else rows
@@ -325,11 +326,26 @@ class _Table(QTableWidget):
                 return self._copy(sel)
         super().keyPressEvent(e)
 
+    def cell_value(self, r: int, c: int) -> str:
+        if r < 0 or c < 0:
+            return ""
+        val = self.model().index(r, c).data()
+        return "" if val is None else str(val)
+
+    def _copy_cell(self, r: int, c: int):
+        from PyQt6.QtWidgets import QApplication
+        text = self.cell_value(r, c)
+        if text:
+            QApplication.clipboard().setText(text)
+
     def _menu(self, pos):
         from PyQt6.QtWidgets import QMenu
         m = QMenu(self)
         r = self.rowAt(pos.y())
+        c = self.columnAt(pos.x())
         if r >= 0:
+            if c >= 0 and self.cell_value(r, c):
+                m.addAction("Hücreyi kopyala", lambda: self._copy_cell(r, c))
             m.addAction("Satırı kopyala", lambda: self._copy([r]))
         m.addAction(f"Tabloyu kopyala ({self.rowCount()} satır)", lambda: self._copy(None)).setEnabled(self.rowCount() > 0)
         m.addAction("Excel'e aktar…", self.export_excel).setEnabled(self.rowCount() > 0)
@@ -349,17 +365,42 @@ class _Table(QTableWidget):
         rows = []
         for r in range(self.rowCount()):
             vals = []
-            for c in range(self.columnCount()):
+            model = self.model()
+            for c in range(model.columnCount()):
                 if self.isColumnHidden(c):
                     continue
-                it = self.item(r, c)
-                num = it.data(Qt.ItemDataRole.UserRole) if it else None
+                index = model.index(r, c)
+                num = index.data(Qt.ItemDataRole.UserRole)
+                align = index.data(Qt.ItemDataRole.TextAlignmentRole) or 0
                 vals.append(num if isinstance(num, (int, float)) and not isinstance(num, bool) and
-                            it.textAlignment() & Qt.AlignmentFlag.AlignRight else (it.text() if it else ""))
+                            align & Qt.AlignmentFlag.AlignRight else (index.data() or ""))
             rows.append(vals)
         _write(path, "Tablo", self.headers(), rows)
         _log.info("TABLE EXCEL | %s rows → %s", len(rows), path)
         return path
+
+
+class _Table(_TableActions, QTableWidget):
+    pass
+
+
+class _ModelTable(_TableActions, QTableView):
+    def rowCount(self):
+        return self.model().rowCount()
+
+    def columnCount(self):
+        return self.model().columnCount()
+
+
+def make_model_table(model, stretch: int, keep: list[int]):
+    table = _ModelTable()
+    table.setModel(model)
+    model.setParent(table)
+    table.horizontalHeader().setResizeContentsPrecision(40)
+    table.horizontalHeader().setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
+    _configure_table(table, model.columnCount(), [stretch], {}, keep)
+    _fit_columns(table)
+    return table
 
 
 def make_table(headers: list[str], stretch: int | list[int] | None = None, widths: dict[int, int] | None = None,
@@ -370,9 +411,19 @@ def make_table(headers: list[str], stretch: int | list[int] | None = None, width
     code etc.). sort: default sorting (column, direction)."""
     t = _Table(0, len(headers))
     t.setHorizontalHeaderLabels(headers)
+    stretches = [stretch] if isinstance(stretch, int) else (stretch or [])
+    _configure_table(t, len(headers), stretches, widths or {}, keep or [])
+    t.sortByColumn(*sort)
+    _fit_columns(t)
+    if min_height:
+        t.setMinimumHeight(min_height)
+    return t
+
+
+def _configure_table(t, columns, stretches, widths, keep):
     t.setMouseTracking(True)                       # highlight the row under the mouse (theme: item:hover)
     t.verticalHeader().setVisible(False)
-    t.verticalHeader().setDefaultSectionSize(42)
+    t.verticalHeader().setDefaultSectionSize(max(42, t.fontMetrics().height() + 16))
     t.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
     t.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
     t.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -384,22 +435,16 @@ def make_table(headers: list[str], stretch: int | list[int] | None = None, width
     t.horizontalHeader().setHighlightSections(False)
     t.horizontalHeader().setSortIndicatorShown(True)
     hdr = t.horizontalHeader()
-    stretches = [stretch] if isinstance(stretch, int) else (stretch or [])
-    for i in range(len(headers)):
+    for i in range(columns):
         hdr.setSectionResizeMode(i, QHeaderView.ResizeMode.Stretch if i in stretches else QHeaderView.ResizeMode.Interactive)
-    for i, w in (widths or {}).items():
+    for i, w in widths.items():
         hdr.setSectionResizeMode(i, QHeaderView.ResizeMode.Fixed)
         t.setColumnWidth(i, w)
     hdr.setMinimumSectionSize(56)
-    t.setProperty("auto_cols", [i for i in range(len(headers)) if i not in stretches and i not in (widths or {})])
+    t.setProperty("auto_cols", [i for i in range(columns) if i not in stretches and i not in widths])
     t.setProperty("stretch_cols", stretches)
-    t.setProperty("keep_cols", keep or [])
-    t.setProperty("fixed_total", sum((widths or {}).values()))
-    t.sortByColumn(*sort)
-    _fit_columns(t)
-    if min_height:
-        t.setMinimumHeight(min_height)
-    return t
+    t.setProperty("keep_cols", keep)
+    t.setProperty("fixed_total", sum(widths.values()))
 
 
 ID_HEADERS = ("Stok kodu", "Parti", "Parti kodu", "Adres", "Nereden", "Nereye")
@@ -419,7 +464,7 @@ def _fit_columns(t: QTableWidget):
     hdr = t.horizontalHeader()
     keep = set(t.property("keep_cols") or [])
     ids = _id_headers()                         # codes are useless when cut: never shrink them (every table)
-    keep |= {c for c in auto if (it := t.horizontalHeaderItem(c)) is not None and it.text() in ids}
+    keep |= {c for c in auto if t.model().headerData(c, Qt.Orientation.Horizontal) in ids}
     want, floor = {}, {}
     for c in auto:
         if t.isColumnHidden(c):
@@ -507,13 +552,11 @@ def selected_key(t: QTableWidget):
     rows = t.selectionModel().selectedRows()
     if not rows:
         return None
-    it = t.item(rows[0].row(), 0)
-    return it.data(KEY_ROLE) if it else None
+    return key_at(t, rows[0].row())
 
 
 def key_at(t: QTableWidget, row: int):
-    it = t.item(row, 0)
-    return it.data(KEY_ROLE) if it else None
+    return t.model().index(row, 0).data(KEY_ROLE)
 
 
 def empty_hint(parent_layout: QVBoxLayout, text: str) -> QLabel:

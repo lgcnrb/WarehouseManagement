@@ -61,6 +61,8 @@ class _OpsSide:
         self.wtable.setVisible(kind != "DEPO")
         self.wtable.setColumnHidden(3, kind != "GIRIS")     # lot and assigned shelf: putaway only (as on the web)
         self.wtable.setColumnHidden(5, kind != "GIRIS")
+        giris_locs = {w["loc"] for w in self._waiting if w["kind"] == "GIRIS"} if kind == "GIRIS" else set()
+        self.wtable.setColumnHidden(2, kind == "GIRIS" and len(giris_locs) <= 1)
         self.stable.setVisible(kind == "DEPO")
         if kind == "DEPO":                                  # issue to area: main / line-side store quantities
             srows, skeys = [], []

@@ -143,7 +143,7 @@ class _OpsSave:
             return f"{fmt(qty)} tüketildi · {frm}"
         elif op == "area_close":
             stock.area_take(s, pid, frm, qty, consume=False, return_wh=self.f_wh.currentData(), **kw)
-            return f"{fmt(qty)} depoya iade edildi · {self.f_wh.currentData()}:GIRIS"
+            return f"{fmt(qty)} depoya iade edildi · {stock.receiving_address(self.f_wh.currentData())}"
         elif op == "return_use":
             stock.return_from_use(s, pid, qty, to, **kw)
         return None
@@ -153,7 +153,7 @@ class _OpsSave:
         wh = self.f_wh.currentData()
         shelf = self._define_shelf(s, pid, wh)
         m = stock.receive(s, pid, qty, wh, **{**kw, "batch": None, "expiry": self._expiry()})
-        msg = (f"Stok eklendi · {wh}:GIRIS · parti {m.batch} · etiketini basıp ürüne yapıştırın, "
+        msg = (f"Stok eklendi · {stock.receiving_address(wh)} · parti {m.batch} · etiketini basıp ürüne yapıştırın, "
                "sonra Adresleme ile rafa koyun")
         return msg + (f" · tanımlı raf: {shelf}" if shelf else "")
 

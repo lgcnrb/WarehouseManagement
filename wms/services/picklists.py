@@ -224,6 +224,24 @@ def find(s: Session, kind: str, text: str) -> str | None:
     return next((n for n in values(s, kind, with_inactive=True) if key(n) == k), None)
 
 
+def similar_brand(text: str, names) -> list[str]:
+    wanted = key(text)
+    hits = []
+    for name in names:
+        candidate = key(name)
+        if not candidate or candidate == wanted or min(len(candidate), len(wanted)) < 2:
+            continue
+        edits = [op for op in difflib.SequenceMatcher(None, wanted, candidate, autojunk=False).get_opcodes()
+                 if op[0] != "equal"]
+        single_edit = len(edits) == 1 and max(edits[0][2] - edits[0][1], edits[0][4] - edits[0][3]) == 1
+        adjacent_swap = (len(wanted) == len(candidate) and len(edits) == 2
+                         and any(wanted[:i] + wanted[i:i + 2][::-1] + wanted[i + 2:] == candidate
+                                 for i in range(len(wanted) - 1)))
+        if single_edit or adjacent_swap:
+            hits.append(name)
+    return hits
+
+
 def similar(s: Session, kind: str, text: str) -> list[str]:
     """Look-alike names in the list (not the identical key)."""
     k = key(text)
@@ -246,6 +264,10 @@ def canonical(s: Session, kind: str, text: str) -> str:
     hit = find(s, kind, t)
     if hit:
         return hit
+    if kind == BRAND:
+        hits = similar_brand(t, values(s, kind, with_inactive=True))
+        if hits:
+            raise SimilarExists(f"Benzer marka var: {', '.join(hits)}. Mevcut markayı seçin.", hits)
     _insert(s, kind, t, "")
     return t
 
@@ -287,7 +309,9 @@ def add(s: Session, kind: str, text: str, actor: str = "", confirm_similar: bool
     if hit:
         raise PickListError(f"'{hit}' zaten listede — onu seçin")
     sim = similar(s, kind, t)
-    if sim and not confirm_similar:
+    if kind == BRAND:
+        sim = list(dict.fromkeys([*sim, *similar_brand(t, values(s, kind, with_inactive=True))]))
+    if sim and (not confirm_similar or (kind == BRAND and authz.actor() and authz.actor()[0] != "ADMIN")):
         raise SimilarExists(f"Benzer kayıt var: {', '.join(sim)}. Aynı şeyse onu seçin.", sim)
     _insert(s, kind, t, actor)
     _audit(s, actor, f"{_label(kind)} eklendi: {t}")

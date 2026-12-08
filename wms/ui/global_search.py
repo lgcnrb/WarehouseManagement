@@ -74,7 +74,8 @@ ACTIONS = [
 QUICK = ["Mal geldi", "Rafa koy", "Alana ver", "Kullanıldı", "Sayım"]
 PAGE_WORDS = {
     "dashboard": "ana sayfa ozet panel", "products": "katalog malzeme parca", "stock": "mevcut miktar nerede",
-    "operations": "islem kabul transfer kullanim", "addr_transfer": "adres transfer raf bosalt tasima",
+    "operations": "islem kabul transfer kullanim", "area_ops": "alana ver cikis makine hat kullanim ekipman alani iade",
+    "addr_transfer": "adres transfer raf bosalt tasima",
     "stock_adjust": "stok duzeltme sayim fark", "terminal": "saha tablet el terminali okut",
 "machines": "makine hat bakim parca uyan",
     "equipment": "ekipman demirbas alet olcu kalibrasyon zimmet kimde nerede",

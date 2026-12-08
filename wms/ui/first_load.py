@@ -45,20 +45,26 @@ class ConfirmDialog(QDialog):
         super().__init__(parent)
         self.word = word
         self.setWindowTitle(title)
-        self.setMinimumWidth(440)
+        self.setMinimumWidth(460)
+        from .widgets import Card, dialog_header, divider
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(22, 20, 22, 18)
-        lay.setSpacing(10)
-        lay.addWidget(label(title, h2=True))
-        lay.addWidget(label(text, wrap=True))
+        lay.setContentsMargins(20, 16, 20, 16)
+        lay.setSpacing(12)
+        lay.addWidget(dialog_header(title, "", "lock", tone="danger" if word else "warning"))
+        card = Card()
+        card.body.addWidget(label(text, wrap=True))
         self.typed = QLineEdit()
+        self.typed.setMinimumHeight(36)
         if word:
-            lay.addWidget(label(f"Onay için {word} yazın", muted=True))
-            lay.addWidget(self.typed)
-        lay.addWidget(label("Yönetici parolanız", muted=True))
+            card.body.addWidget(label(f"Onay için {word} yazın", muted=True))
+            card.body.addWidget(self.typed)
+        card.body.addWidget(label("Yönetici parolanız", muted=True))
         self.password = QLineEdit()
+        self.password.setMinimumHeight(36)
         self.password.setEchoMode(QLineEdit.EchoMode.Password)
-        lay.addWidget(self.password)
+        card.body.addWidget(self.password)
+        lay.addWidget(card)
+        lay.addWidget(divider())
         row = QHBoxLayout()
         row.addStretch(1)
         cancel = button("Vazgeç")
@@ -68,7 +74,6 @@ class ConfirmDialog(QDialog):
         cancel.setAutoDefault(False)
         row.addWidget(cancel)
         row.addWidget(self.ok)
-        lay.addSpacing(4)
         lay.addLayout(row)
         self.typed.textChanged.connect(self._update)
         self.password.textChanged.connect(self._update)
@@ -97,25 +102,28 @@ class CheckDialog(QDialog):
         super().__init__(parent)
         self.res = res
         self.setWindowTitle(TITLE)
-        self.resize(920, 640)
+        self.resize(940, 660)
+        from .widgets import Card, dialog_header, divider
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(22, 20, 22, 18)
+        lay.setContentsMargins(20, 16, 20, 16)
         lay.setSpacing(12)
-        lay.addWidget(label(TITLE, h2=True))
-        lay.addWidget(label("Dosya kontrol edildi, henüz hiçbir şey kaydedilmedi. Tek bir hata bile varsa hiçbir şey yüklenmez.",
-                            muted=True, wrap=True))
+        lay.addWidget(dialog_header(TITLE,
+                                    "Dosya kontrol edildi, henüz hiçbir şey kaydedilmedi. Tek bir hata bile varsa hiçbir şey yüklenmez.",
+                                    "layers"))
+        sum_card = Card()
         counts = QHBoxLayout()
-        counts.setSpacing(22)
+        counts.setSpacing(18)
         for title, n in (("Yeni ürün", res["new"]), ("Güncellenecek", res["update"]), ("Yeni raf", len(res["shelves"])),
                          ("Stok kaydı", res["records"]), ("Parti", res["lots"]), ("Miktarı boş", len(res["unknown"])),
                          ("Resim", res["photos"]), ("Makine", res["machines"]), ("Uyarı", res["warnings"]),
                          ("Hatalı", res["errors"])):
             box = QVBoxLayout()
+            box.setSpacing(1)
             box.addWidget(label(title, muted=True))
             box.addWidget(label(str(n), h2=True))
             counts.addLayout(box)
         counts.addStretch(1)
-        lay.addLayout(counts)
+        sum_card.body.addLayout(counts)
         for title, names in (("Toplam miktar", [f"{units.fmt(q)} {u}" for u, q in res["total"].items()]),
                              ("Açılacak raflar", res["shelves"]),
                              ("Ürünü bulunamayan resim dosyaları", res["unused_files"])):
@@ -124,8 +132,9 @@ class CheckDialog(QDialog):
                 row.addWidget(label(title, muted=True))
                 row.addWidget(label(", ".join(names[:14]) + (f" … (+{len(names) - 14})" if len(names) > 14 else ""),
                                     wrap=True), 1)
-                lay.addLayout(row)
-        lay.addWidget(label(scope_text(res), wrap=True))
+                sum_card.body.addLayout(row)
+        sum_card.body.addWidget(label(scope_text(res), wrap=True))
+        lay.addWidget(sum_card)
         rows = []
         for i in sorted(res["issues"], key=lambda i: (i["state"] != full_load.ERROR, i["sheet"], i["row"])):
             bad = i["state"] == full_load.ERROR
@@ -136,10 +145,14 @@ class CheckDialog(QDialog):
         self.table = make_table(["Durum", "Sayfa", "Satır no", "Kayıt", "Açıklama"], stretch=4, min_height=200,
                                 keep=[0, 1, 2], sort=(-1, Qt.SortOrder.AscendingOrder))
         set_rows(self.table, rows)
+        tcard = Card()
+        tcard.body.addWidget(self.table, 1)
+        tcard.setVisible(bool(rows))
         self.table.setVisible(bool(rows))
-        lay.addWidget(self.table, 1)
+        lay.addWidget(tcard, 1)
         if not rows:
             lay.addStretch(1)
+        lay.addWidget(divider())
         row = QHBoxLayout()
         if rows:
             save = button("Listeyi Excel'e kaydet", "download", tip="Satır numaralarıyla; dosyayı bu listeye göre düzeltin")
@@ -298,14 +311,15 @@ class ResetDialog(QDialog):
     def __init__(self, info: dict, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Sıfırlama")
-        self.setMinimumWidth(560)
+        self.setMinimumWidth(580)
+        from .widgets import Card, dialog_header, divider
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(22, 20, 22, 18)
+        lay.setContentsMargins(20, 16, 20, 16)
         lay.setSpacing(12)
-        lay.addWidget(label("Sıfırlama", h2=True))
-        lay.addWidget(label(f"Şu anda: {info['products']} ürün, {info['shelves']} raf, {info['lots']} stok kaydı, "
-                            f"{info['movements']} hareket, {info['machines']} makine, {info['photos']} resim, "
-                            f"{info['users']} kullanıcı", wrap=True))
+        lay.addWidget(dialog_header("Sıfırlama",
+                                    f"Şu anda: {info['products']} ürün, {info['shelves']} raf, {info['lots']} stok kaydı, "
+                                    f"{info['movements']} hareket, {info['machines']} makine, {info['photos']} resim, "
+                                    f"{info['users']} kullanıcı", "alert", tone="danger"))
         self.group = QButtonGroup(self)
         self.undo = QRadioButton("Yüklemeyi geri al")
         self.everything = QRadioButton("Her şeyi sıfırla")
@@ -316,11 +330,14 @@ class ResetDialog(QDialog):
                             (self.everything, f"Bütün kayıtlar silinir. Yalnız {info['admins']} yönetici hesabı ve temel "
                                               "ayarlar kalır; diğer kullanıcılar da silinir.")):
             self.group.addButton(radio)
-            lay.addWidget(radio)
-            lay.addWidget(label(note, muted=True, wrap=True))
+            card = Card()
+            card.body.addWidget(radio)
+            card.body.addWidget(label(note, muted=True, wrap=True))
+            lay.addWidget(card)
         self.undo.setEnabled(load is not None)
         lay.addWidget(label("Önce veriler ve resimler iki yere yedeklenir. Sonra uygulama kapanır ve yükleme yeniden açılır.",
-                            wrap=True))
+                            muted=True, wrap=True))
+        lay.addWidget(divider())
         row = QHBoxLayout()
         row.addStretch(1)
         cancel = button("Vazgeç")
@@ -370,7 +387,7 @@ def run_restore(parent, ctx, path: str, text: str):
     if ask.exec() != QDialog.DialogCode.Accepted:
         return
     try:
-        safety = _alone(ctx, lambda: reset.restore(ctx.engine, ctx.username, ask.password.text(), path))
+        safety = _alone(ctx, lambda: reset.restore(ctx.engine, ctx.username, ask.password.text(), path, ctx.session_id))
     except Exception as e:  # noqa: BLE001
         return ctx.fail(f"Geri yükleme başarısız: {e}")
     QMessageBox.information(parent, "Geri yüklendi",

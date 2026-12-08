@@ -88,9 +88,9 @@ def test_terminal_area_list_tap(env):
     with session_scope(eng) as s:
         stock.receive(s, a, 10, user="t")
         stock.putaway(s, a, 10, "ANA:GIRIS", "ANA:A1-1", user="t")
-        stock.add_location(s, "KUCUK:K1-1")
-        stock.relocate(s, a, 6, "ANA:A1-1", "KUCUK:K1-1", user="t")          # flow: main → line-side → area
-        stock.to_area(s, a, 6, "KUCUK:K1-1", user="t", ref="Pres 3")
+        stock.add_location(s, "KUCUK:STOK")
+        stock.relocate(s, a, 6, "ANA:A1-1", "KUCUK:STOK", user="t")          # flow: main → line-side → area
+        stock.to_area(s, a, 6, "KUCUK:STOK", user="t", ref="Pres 3")
     t = TerminalPage(ctx)
     t.show()
     t.refresh()
@@ -182,28 +182,24 @@ def test_counting_page_opens_on_selected_tab(env):
     pg.close()
 
 def test_transfer_targets_defined_or_suggested_free_shelf(env):
-    """Transfer to the line-side store: no free choice. Without an assigned KUCUK shelf only free
-    shelves are offered, the suggested one first and selected; after the first transfer only that shelf."""
+    """Transfer selects the shared small-depot stock area."""
     from wms.services import field_ops
     from wms.ui.pages.operations import OperationsPage
-    eng, ctx, a, b = env
+    eng, ctx, a, _ = env
     with session_scope(eng) as s:
-        for ad in ("KUCUK:K1-1", "KUCUK:K1-2", "KUCUK:K1-3"):
-            stock.add_location(s, ad)
-        stock.set_product_addresses(s, b, ["KUCUK:K1-1"])                 # another product's shelf
         lot = stock.receive(s, a, 4, "ANA").batch
         stock.putaway(s, a, 4, "ANA:GIRIS", "ANA:A1-1", batch=lot)
         web = field_ops.targets(s, a, "transfer", "ANA:A1-1")
-        best = stock.suggest_address(s, a, "KUCUK")
-    assert web[0] == best and "KUCUK:K1-1" not in web                      # web: same rule, suggested first
+        best = stock.SMALL_STOCK
+    assert web[0] == best                      # web: same rule, suggested first
     page = OperationsPage(ctx)
     page.show()
     page.open_with(op="transfer", product_id=a, qty=2)
     page.f_from.setCurrentIndex(page.f_from.findData("ANA:A1-1"))
     _pump()
     offered = [page.f_to.itemText(i) for i in range(page.f_to.count())]
-    assert page.f_to.currentText() == best and "KUCUK:K1-1" not in offered   # never another product's shelf
-    assert "tanımlı adresi olur" in page._summary()[0]
+    assert page.f_to.currentText() == best and best in offered   # never another product's shelf
+    assert "tanımlı adresi olur" not in page._summary()[0]
     page.submit()
     _pump()
     assert page.err.text() == ""
@@ -222,7 +218,7 @@ def test_scan_first_opens_the_step_that_fits(env):
     from wms.ui.pages.operations import OperationsPage
     eng, ctx, a, b = env
     with session_scope(eng) as s:
-        stock.add_location(s, "KUCUK:K1-1")
+        stock.add_location(s, "KUCUK:STOK")
         in_recv = stock.receive(s, a, 2, "ANA").batch                   # waits in receiving
         on_shelf = stock.receive(s, a, 3, "ANA").batch
         stock.putaway(s, a, 3, "ANA:GIRIS", "ANA:A1-1", batch=on_shelf)  # on a main-store shelf

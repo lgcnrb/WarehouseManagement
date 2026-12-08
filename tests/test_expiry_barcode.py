@@ -57,7 +57,7 @@ def test_interwarehouse_transfer_requires_oldest_shelf(s):
     from datetime import datetime
 
     p = catalog.save_product(s, None, {"brand": "X", "code": "FIFO"})
-    addresses = ["ANA:A1-1", "ANA:A1-2", "KUCUK:K1-1"]
+    addresses = ["ANA:A1-1", "ANA:A1-2", "KUCUK:STOK"]
     for address in addresses:
         stock.add_location(s, address)
     stock.set_product_addresses(s, p.id, addresses)

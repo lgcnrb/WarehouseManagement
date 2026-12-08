@@ -43,7 +43,8 @@ class WebAdminPage(Page):
             kp.addWidget(k, 0, i)
         self.body.addLayout(kp)
 
-        conn = Card("Bağlantı", "Telefonda bu adresi açın veya QR'ı okutun. Port değişirse sunucu yeniden başlar.")
+        conn = Card("Bağlantı", "Telefonda bu adresi açın veya QR'ı okutun. Port değişirse sunucu yeniden başlar.",
+                    icon_name="scan")
         row = QHBoxLayout()
         self.qr = QLabel()
         self.qr.setFixedSize(120, 120)

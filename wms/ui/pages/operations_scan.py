@@ -7,6 +7,7 @@ Added to the OperationsPage class as a mixin; fields and other methods are in th
 
 
 
+from PyQt6.QtCore import Qt
 from ... import units
 from ...services import catalog, labels, stock
 from ...units import fmt
@@ -17,11 +18,28 @@ from .operations_defs import OPS, INBOUND
 
 
 class _OpsScan:
+    def _search_edited(self, text):
+        if self.op == "receive":
+            self.f_product.setCurrentIndex(-1)
+            missing = text.strip() and self.f_product.findText(text, Qt.MatchFlag.MatchContains) < 0
+            self.scan_info.setText("Ürün bulunamadı" if missing else "")
+
+    def _pick_product_match(self, text):
+        index = self.f_product.findText(text)
+        if index < 0:
+            return
+        self.f_product.setCurrentIndex(index)
+        self.scan.clear()
+        self.scan_info.clear()
+        self.f_qty.setFocus()
+
     def on_scan(self):
         text = labels.normalize_scan(self.scan.text())
         self.scan.clear()
         if not text:
             return
+        if self.f_product.findText(text) >= 0:
+            return self._pick_product_match(text)
         try:
             kind, val = labels.parse_scan(text)
         except ValueError as e:
@@ -39,8 +57,8 @@ class _OpsScan:
             return self._apply_item(val)
         if kind == "lot":
             with self.ctx.scope() as s:          # a 14-digit supplier barcode may look like a lot code
-                supplier = stock.find_lot(s, val) is None and catalog.by_barcode(s, text) is not None
-            if not supplier:
+                known_lot = stock.find_lot(s, val) is not None
+            if known_lot:
                 return self._apply_lot(val)
         with self.ctx.scope() as s:
             p = catalog.resolve_product(s, text)
@@ -50,25 +68,24 @@ class _OpsScan:
             self.f_product.setCurrentIndex(self.f_product.findData(pid))
             self.f_qty.setFocus()
         elif pid and self.op in self.PRODUCT_SCOPE:
+            self.f_product.setCurrentIndex(-1)
             self.ctx.fail(self._not_in_scope(psku), "Bu işlemde kullanılamaz")
-        elif self.op == "receive" and self.ctx.can("catalog"):     # not registered: link to an existing product / new product
-            from PyQt6.QtWidgets import QMessageBox
-            cur = self.f_product.currentData()
-            if cur and QMessageBox.question(
-                    self, "Tanınmayan barkod", f"'{text}' barkodu kayıtlı değil.\n\nSeçili ürüne "
-                    f"({self.f_product.currentText()}) bağlansın mı? Sonraki okutmalarda bu ürün gelir.\n\n"
-                    "Hayır: yeni ürün olarak tanımla") == QMessageBox.StandardButton.Yes:
-                try:
-                    with self.ctx.scope() as s:
-                        catalog.link_barcode(s, text, cur)
-                except catalog.CatalogError as e:
-                    return self.ctx.fail(str(e))
-                self.ctx.ok(f"Barkod {text} ürüne bağlandı")
-                return self.f_qty.setFocus()
-            self.ctx.warn(f"'{text}' kayıtlı değil — yeni ürün olarak tanımlayın")
-            self.new_product(text)
         else:
-            self.ctx.fail(f"Tanınmayan barkod: {text}")
+            matches = [p for p in self.products if text.casefold() == p["name"].casefold()
+                       and self.f_product.findData(p["id"]) >= 0]
+            if len(matches) == 1:
+                self.f_product.setCurrentIndex(self.f_product.findData(matches[0]["id"]))
+                self.f_qty.setFocus()
+                return
+            self.f_product.setCurrentIndex(-1)
+            self._pending_batch = self._scan = None
+            if matches or self.f_product.findText(text, Qt.MatchFlag.MatchContains) >= 0:
+                self.scan.setText(text)
+                self.product_search.setCompletionPrefix(text)
+                self.product_search.complete()
+                self.scan_info.setText("Listeden bir ürün seçin")
+            else:
+                self.scan_info.setText("Ürün bulunamadı")
 
     def _step_for(self, text: str) -> bool:
         """Opens the step that fits the scanned lot where it is now (the current one stays when it fits).
@@ -107,7 +124,10 @@ class _OpsScan:
                 cur = catalog.current_sku(s, it["sku"])
             p = next((x for x in self.products if x["sku"] == cur), None)
         if p is None:
-            return self.ctx.fail(f"Stok kodu bulunamadı veya ürün pasif: {it['sku']}")
+            self.f_product.setCurrentIndex(-1)
+            self._pending_batch = self._scan = None
+            self.scan_info.setText("Ürün bulunamadı")
+            return
         if self.f_product.findData(p["id"]) < 0:          # cannot be selected in this operation (e.g. not in receiving)
             return self.ctx.fail(self._not_in_scope(it["sku"]), "Bu işlemde kullanılamaz")
         if not labels.maker_matches(it.get("maker"), p.get("code", "")):

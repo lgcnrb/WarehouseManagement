@@ -11,7 +11,7 @@ from .. import log as applog
 from ..errors import DomainError
 from ..services import excel_setup as xs
 from .base import Cell, make_table, set_rows
-from .widgets import button, label
+from .widgets import Card, button, dialog_header, divider, label
 
 _log = applog.get("excel")
 TITLE = {xs.PRODUCTS: "Excel'den ürün aktar", xs.MACHINES: "Excel'den makine aktar"}
@@ -26,41 +26,44 @@ class ImportDialog(QDialog):
         super().__init__(parent)
         self.res = res
         self.setWindowTitle(TITLE[kind])
-        self.resize(860, 600)
+        self.resize(880, 620)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(22, 20, 22, 18)
+        lay.setContentsMargins(20, 16, 20, 16)
         lay.setSpacing(12)
-        lay.addWidget(label(TITLE[kind], h2=True))
-        lay.addWidget(label("Dosya kontrol edildi, henüz hiçbir şey kaydedilmedi. Hatalı satırlar aktarılmaz; stok değişmez.",
-                            muted=True, wrap=True))
+        lay.addWidget(dialog_header(TITLE[kind],
+                                    "Dosya kontrol edildi, henüz hiçbir şey kaydedilmedi. Hatalı satırlar aktarılmaz; stok değişmez.",
+                                    "upload"))
+        sum_card = Card()
         counts = QHBoxLayout()
-        counts.setSpacing(22)
+        counts.setSpacing(24)
         for key, title in COUNTS:
             if res.get(key) or key in (xs.NEW, xs.UPDATE):
                 box = QVBoxLayout()
+                box.setSpacing(1)
                 box.addWidget(label(title, muted=True))
                 box.addWidget(label(str(res[key]), h2=True))
                 counts.addLayout(box)
         counts.addStretch(1)
-        lay.addLayout(counts)
+        sum_card.body.addLayout(counts)
         for title, names in res["new_names"]:
             if names:
                 more = f" … (+{len(names) - 12})" if len(names) > 12 else ""
                 row = QHBoxLayout()
                 row.addWidget(label(title, muted=True))
                 row.addWidget(label(", ".join(names[:12]) + more, wrap=True), 1)
-                lay.addLayout(row)
+                sum_card.body.addLayout(row)
         if res["ignored"]:
             row = QHBoxLayout()
             row.addWidget(label("Kullanılmayan sütunlar", muted=True))
             row.addWidget(label(", ".join(res["ignored"]), wrap=True), 1)
-            lay.addLayout(row)
+            sum_card.body.addLayout(row)
         if res.get("unused_files"):
             files = res["unused_files"]
             row = QHBoxLayout()
             row.addWidget(label(f"Ürünü bulunamayan resim dosyaları ({len(files)})", muted=True))
             row.addWidget(label(", ".join(files[:12]) + (f" … (+{len(files) - 12})" if len(files) > 12 else ""), wrap=True), 1)
-            lay.addLayout(row)
+            sum_card.body.addLayout(row)
+        lay.addWidget(sum_card)
         from ..i18n import t
         rows = []                                    # problems first, then what would change
         for r in sorted(res["issues"], key=lambda r: (r["state"] != xs.ERROR, r["row"])):
@@ -73,12 +76,16 @@ class ImportDialog(QDialog):
         self.table = make_table(["Satır no", "Durum", "Kayıt", "Açıklama"], stretch=3, min_height=180, keep=[0, 1],
                                 sort=(-1, Qt.SortOrder.AscendingOrder))
         set_rows(self.table, rows)
+        tcard = Card()
+        tcard.body.addWidget(self.table, 1)
+        tcard.setVisible(bool(rows))
         self.table.setVisible(bool(rows))
-        lay.addWidget(self.table, 1)
+        lay.addWidget(tcard, 1)
         if not rows:
             lay.addStretch(1)
         if kind == xs.PRODUCTS:
             lay.addWidget(label("Dosyadaki IFS kodları yönetici onayına gönderilir.", muted=True))
+        lay.addWidget(divider())
         row = QHBoxLayout()
         if rows:
             save = button("Listeyi Excel'e kaydet", "download", tip="Satır numaralarıyla; dosyayı bu listeye göre düzeltin")

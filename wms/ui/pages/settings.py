@@ -6,31 +6,31 @@
 General (account, appearance) · Stock and audit (warning threshold, consistency) · Data and backup (import, backup,
 restore, backup copy) · Notifications and background (email summary, background running) · Support · About.
 """
-import platform
-import sys
 from pathlib import Path
 
-from PyQt6.QtCore import QSettings, Qt
+from PyQt6.QtCore import QSettings, QSize, Qt
 from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout,
                              QHBoxLayout, QLabel, QLineEdit, QListWidget, QScrollArea, QSpinBox, QStackedWidget,
                              QVBoxLayout, QWidget)
 
 from ... import paths
-from ...about import COMPONENTS, LEGAL, LEGAL_MISSING, TAGLINE, copyright_line, legal_text
-from ...config import APP_NAME, APP_ORG, AUTHOR, AUTHOR_URL, DATA_DIR, ROLES, VERSION, WARNING_FACTOR
+from ...about import LEGAL_MISSING, legal_text
+from ...config import APP_ORG, AUTHOR_URL, DATA_DIR, ROLES, VERSION, WARNING_FACTOR
 from ...db import backup_database, get_setting, set_setting
 from ...services import auth
 from ..base import Page
 from ..login import ChangePasswordDialog
 from ..theme import ACCENTS, THEMES, T, apply_theme
-from ..widgets import Badge, Card, Segmented, button, flow_host, label
+from ..widgets import Badge, Card, Segmented, button, divider, flow_host, label
+
+from .settings_about import AboutSection
 
 SECTIONS = [("general", "Genel", "user"), ("stock", "Stok ve denetim", "shield"), ("data", "Veri ve yedek", "database"),
             ("notify", "Bildirim ve arka plan", "bell"), ("web", "Web sunucusu", "database"), ("support", "Destek", "activity"),
             ("about", "Hakkında", "info")]
 
 
-class SettingsPage(Page):
+class SettingsPage(AboutSection, Page):
     title = "Ayarlar"
     subtitle = "Görünüm, stok eşikleri, yedekleme, bildirimler ve destek"
 
@@ -40,18 +40,45 @@ class SettingsPage(Page):
 
     def __init__(self, ctx):
         super().__init__(ctx)
+        self.section_picker = QComboBox()
+        self.section_picker.setAccessibleName("Ayar bölümü")
+        self.section_picker.hide()
+        self.body.addWidget(self.section_picker)
         row = QHBoxLayout()
         row.setSpacing(18)
         self.body.addLayout(row, 1)
+        self.nav_host = QWidget()
+        self.nav_host.setFixedWidth(228)
+        nav_col = QVBoxLayout(self.nav_host)
+        nav_col.setContentsMargins(0, 0, 0, 0)
+        nav_col.setSpacing(10)
         self.nav = QListWidget()
         self.nav.setObjectName("settingsNav")
-        self.nav.setFixedWidth(220)
+        self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.nav.setFixedHeight(len(SECTIONS) * 40 + 18)
+        self.nav.setCursor(Qt.CursorShape.PointingHandCursor)
+        nav_col.addWidget(self.nav)
+        meta_card = Card()
+        meta_card.layout().setContentsMargins(14, 12, 14, 12)
+        meta_card.layout().setSpacing(6)
+        mrow = QHBoxLayout()
+        mrow.setSpacing(6)
+        mrow.addWidget(Badge(f"v{VERSION}", "primary"))
+        mrow.addWidget(Badge(ROLES.get(ctx.user["role"], ctx.user["role"]), "muted"))
+        mrow.addStretch(1)
+        meta_card.body.addLayout(mrow)
+        meta_card.body.addWidget(label("Ayarlar bu bilgisayar ve depo veritabanı için yönetilir.", muted=True, wrap=True))
+        nav_col.addWidget(meta_card)
+        nav_col.addStretch(1)
         self.stack = QStackedWidget()
-        row.addWidget(self.nav)
+        row.addWidget(self.nav_host)
         row.addWidget(self.stack, 1)
         self.pages: dict[str, QVBoxLayout] = {}
         for key, title, _ in SECTIONS:
             self.nav.addItem(title)
+            self.nav.item(self.nav.count() - 1).setSizeHint(QSize(0, 38))
+            self.section_picker.addItem(title, key)
             if key == "web":                             # the web server page, embedded (its own tables scroll)
                 from .web_admin import WebAdminPage
                 self.web_page = WebAdminPage(ctx)
@@ -72,6 +99,7 @@ class SettingsPage(Page):
             self.stack.addWidget(scroll)
             self.pages[key] = lay
         self.nav.currentRowChanged.connect(self._section)
+        self.section_picker.currentIndexChanged.connect(self.nav.setCurrentRow)
         admin = ctx.can("settings")
         self._build_general(ctx)
         self._build_stock(ctx, admin)
@@ -88,40 +116,62 @@ class SettingsPage(Page):
 
     def _section(self, i: int):
         self.stack.setCurrentIndex(i)
+        self.section_picker.setCurrentIndex(i)
         if 0 <= i < len(SECTIONS):
             QSettings(APP_ORG, "WMS").setValue("settings/section", SECTIONS[i][0])
+            if SECTIONS[i][0] == "web":
+                self.web_page.refresh()
+        self._style_nav_icons()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        compact = self.width() < 880
+        self.section_picker.setVisible(compact)
+        self.nav_host.setVisible(not compact)
+        self.nav.setVisible(not compact)
+
+    def select_section(self, section):
+        self.nav.setCurrentRow(max(0, self.section_picker.findData(section)))
 
     def open_with(self, section: str | None = None, **kw):
         super().open_with(**kw)
         if section:
-            self.nav.setCurrentRow(next((i for i, s in enumerate(SECTIONS) if s[0] == section), 0))
+            self.select_section(section)
 
     # ------------------------------------------------------------------ Genel
     def _build_general(self, ctx):
         lay = self.pages["general"]
-        acc = Card("Hesabım")
+        acc = Card("Hesabım", icon_name="user")
         top = QHBoxLayout()
+        top.setSpacing(14)
         initials = "".join(p[0] for p in ctx.user["full_name"].split()[:2]).upper()
         av = self.account_avatar = QLabel(initials)
-        av.setFixedSize(46, 46)
+        av.setFixedSize(50, 50)
         av.setAlignment(Qt.AlignmentFlag.AlignCenter)
         top.addWidget(av)
         who = QVBoxLayout()
-        who.setSpacing(0)
+        who.setSpacing(4)
         n = label(ctx.user["full_name"])
         n.setStyleSheet("font-weight:700; font-size:15px;")
         who.addWidget(n)
-        who.addWidget(label(f"{ctx.user['username']} · {ROLES.get(ctx.user['role'], ctx.user['role'])}", muted=True))
+        subrow = QHBoxLayout()
+        subrow.setSpacing(8)
+        subrow.addWidget(label(ctx.user["username"], muted=True))
+        subrow.addWidget(Badge(ROLES.get(ctx.user["role"], ctx.user["role"]), "primary"))
+        subrow.addStretch(1)
+        who.addLayout(subrow)
         top.addLayout(who, 1)
         b = button("Parolamı değiştir", "lock")
         b.clicked.connect(self.change_password)
-        top.addWidget(b)
+        top.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
         acc.body.addLayout(top)
         lay.addWidget(acc)
 
-        look = Card("Görünüm", "Tema ve vurgu rengi bu bilgisayarda hatırlanır")
+        look = Card("Görünüm", "Tema ve vurgu rengi bu bilgisayarda hatırlanır", icon_name="sliders")
         g = QFormLayout()
-        g.setVerticalSpacing(12)
+        g.setVerticalSpacing(14)
+        g.setHorizontalSpacing(22)
+        g.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         from ... import i18n
         self.theme = Segmented([(k, i18n.tx("tema", v)) for k, v in THEMES], T.name)
         self.theme.changed.connect(self.set_theme)
@@ -130,6 +180,7 @@ class SettingsPage(Page):
         self.lang.changed.connect(self.set_lang)
         g.addRow("Dil", self.lang)
         self.accent_row = QHBoxLayout()
+        self.accent_row.setSpacing(8)
         self.accent_btns = {}
         from PyQt6.QtWidgets import QPushButton
         for key, (name, _, _) in ACCENTS.items():
@@ -142,10 +193,10 @@ class SettingsPage(Page):
             sw.clicked.connect(lambda _=False, k=key: self.set_accent(k))
             self.accent_row.addWidget(sw)
             self.accent_btns[key] = sw
+        self.accent_row.addSpacing(6)
+        self.accent_note = Badge("", "muted")
+        self.accent_row.addWidget(self.accent_note)    # right next to the circles
         self.accent_row.addStretch(1)
-        self.accent_note = label("", muted=True, wrap=True)
-        self.accent_row.insertSpacing(self.accent_row.count() - 1, 10)
-        self.accent_row.insertWidget(self.accent_row.count() - 1, self.accent_note)    # right next to the circles
         aw = QWidget()
         aw.setLayout(self.accent_row)
         self.accent_row.setContentsMargins(0, 0, 0, 0)
@@ -153,12 +204,13 @@ class SettingsPage(Page):
         self.theme_hint = label("Office: Word'ün mavi düzeni · VS Açık / Koyu: Visual Studio'nun renk düzeni. Üst "
                                 "çubuktaki ay / güneş düğmesi açık ↔ koyu karşılığına geçer.", muted=True, wrap=True)
         g.addRow("", self.theme_hint)
+        look.body.addLayout(g)
+        look.body.addWidget(divider())
         from .. import motion
         self.anim = QCheckBox("Animasyonlar (sayfa geçişi, grafik ve sayaçlar)")
         self.anim.setChecked(str(motion.QSettings(motion.APP_ORG, "WMS").value(motion.KEY, "1")) == "1")
         self.anim.toggled.connect(motion.set_enabled)
-        g.addRow("", self.anim)
-        look.body.addLayout(g)
+        look.body.addWidget(self.anim)
         lay.addWidget(look)
         self._paint_accents()
         T.changed.connect(self._paint_accents)                  # also stay in sync with the moon / sun button in the top bar
@@ -188,7 +240,8 @@ class SettingsPage(Page):
                 eff = QGraphicsOpacityEffect(sw)
                 eff.setOpacity(0.3)
                 sw.setGraphicsEffect(eff)
-        self.accent_note.setText(t("Bu tema kendi vurgu rengini kullanır") if fixed else t(ACCENTS[cur][0]))
+        self.accent_note.set(t("Bu tema kendi vurgu rengini kullanır") if fixed else t(ACCENTS[cur][0]),
+                             "muted" if fixed else "primary")
         if self.theme.current != T.name:                      # may have been changed from the top bar
             self.theme.set_current(T.name, emit=False)
 
@@ -207,7 +260,7 @@ class SettingsPage(Page):
     # ------------------------------------------------------------------ Stock and audit
     def _build_stock(self, ctx, admin):
         lay = self.pages["stock"]
-        comp = Card("Firma", "Kenar çubuğunda ve pencere başlığında görünür (kurulumda girilen ad)")
+        comp = Card("Firma", "Kenar çubuğunda ve pencere başlığında görünür (kurulumda girilen ad)", icon_name="box")
         cr = QHBoxLayout()
         from PyQt6.QtWidgets import QLineEdit
         self.company = QLineEdit()
@@ -227,7 +280,7 @@ class SettingsPage(Page):
         if ctx.can("cost"):                             # prices / costs: only who sees them
             from ... import money
             cur = Card("Para birimi", "Birim fiyat, stok değeri ve kullanım maliyeti bu para biriminde gösterilir. "
-                                      "Tutarlar çevrilmez: fiyatları bu para biriminde girin.")
+                                      "Tutarlar çevrilmez: fiyatları bu para biriminde girin.", icon_name="dollar")
             cu = QHBoxLayout()
             self.currency = QComboBox()
             self.currency.setMinimumHeight(36)
@@ -246,7 +299,7 @@ class SettingsPage(Page):
             lay.addWidget(cur)
 
         thr = Card("Uyarı eşiği", "Kullanılabilir miktar ≤ min × çarpan olduğunda ürün 'Uyarı' durumuna geçer; "
-                                  "≤ min ise 'Kritik'")
+                                  "≤ min ise 'Kritik'", icon_name="alert")
         f = QHBoxLayout()
         self.factor = QDoubleSpinBox()
         self.factor.setRange(1.0, 5.0)
@@ -264,7 +317,7 @@ class SettingsPage(Page):
         thr.body.addLayout(f)
         lay.addWidget(thr)
 
-        cnt = Card("Son kullanma", "Raf ömrü tanımlı partiler bu kadar gün kala uyarılır")
+        cnt = Card("Son kullanma", "Raf ömrü tanımlı partiler bu kadar gün kala uyarılır", icon_name="clock")
         cg = QGridLayout()
         cg.setHorizontalSpacing(12)
         self.c_spins = {}
@@ -285,7 +338,7 @@ class SettingsPage(Page):
         lay.addWidget(cnt)
 
         sec = Card("Oturum güvenliği", "Bilgisayar bu süre kullanılmazsa (klavye, fare, okuyucu) oturum kendiliğinden "
-                                       "kapanır; açık bırakılan ekranda başkası işlem yapamaz")
+                                       "kapanır; açık bırakılan ekranda başkası işlem yapamaz", icon_name="lock")
         sr = QHBoxLayout()
         self.idle_min = QSpinBox()
         self.idle_min.setRange(0, 480)
@@ -303,7 +356,7 @@ class SettingsPage(Page):
         lay.addWidget(sec)
 
         health = Card("Veri tutarlılığı", "Stok, hareket defterinden hesaplanır; anlık stok tablosu defterle karşılaştırılır. "
-                                          "Arka planda saatte bir kendiliğinden de denetlenir.")
+                                          "Arka planda saatte bir kendiliğinden de denetlenir.", icon_name="shield")
         hr = QHBoxLayout()
         chk = button("Stok tutarlılığını kontrol et", "shield", variant="primary")
         chk.clicked.connect(self.check_consistency)
@@ -324,7 +377,7 @@ class SettingsPage(Page):
     def _build_data(self, ctx, admin):
         lay = self.pages["data"]
         from ..excel_import import run_import, save_template
-        data = Card("Excel'den aktarım", "Boş şablonu doldurun, sonra aktarın. Kaydetmeden önce dosya kontrol edilir")
+        data = Card("Excel'den aktarım", "Boş şablonu doldurun, sonra aktarın. Kaydetmeden önce dosya kontrol edilir", icon_name="upload")
         grid = QGridLayout()
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(8)
@@ -354,7 +407,7 @@ class SettingsPage(Page):
             b.setMinimumWidth(max(x.sizeHint().width() for x in firsts))
         grid.setColumnStretch(1, 1)
         data.body.addLayout(grid)
-        first = Card("Toplu yükleme", "Raflar, ürünler, resimler ve stok tek Excel'den; stok yalnız bir kez yüklenir")
+        first = Card("Toplu yükleme", "Raflar, ürünler, resimler ve stok tek Excel'den; stok yalnız bir kez yüklenir", icon_name="layers")
         from .. import first_load
         fr_host = flow_host(8)
         fr = fr_host.layout()
@@ -374,7 +427,7 @@ class SettingsPage(Page):
         lay.addWidget(first)
         lay.addWidget(data)
 
-        bk = Card("Yedekleme", "Her gün ilk açılışta (ve arka planda) otomatik yedek alınır, son 14 gün saklanır")
+        bk = Card("Yedekleme", "Her gün ilk açılışta (ve arka planda) otomatik yedek alınır, son 14 gün saklanır", icon_name="database")
         br_host = flow_host(8)
         br = br_host.layout()
         bak = button("Şimdi yedek al…", "database")
@@ -386,7 +439,10 @@ class SettingsPage(Page):
         rst.setEnabled(admin)
         od = button("Veri klasörünü aç", "archive", variant="ghost")
         od.clicked.connect(self.open_data_dir)
-        for w in (bak, rst, od):
+        self.verify_btn = button("Yedeği sına…", "check")
+        self.verify_btn.setEnabled(admin)
+        self.verify_btn.clicked.connect(self.verify_backup)
+        for w in (bak, self.verify_btn, rst, od):
             br.addWidget(w)
         bk.body.addWidget(br_host)
         self.path_lbl = label(f"Veri klasörü: {DATA_DIR}", muted=True, wrap=True)
@@ -394,11 +450,13 @@ class SettingsPage(Page):
         bk.body.addWidget(self.path_lbl)
         self.auto_lbl = label("", muted=True, wrap=True)
         bk.body.addWidget(self.auto_lbl)
+        self.verify_lbl = label("", muted=True, wrap=True)
+        bk.body.addWidget(self.verify_lbl)
         lay.addWidget(bk)
 
         mir = Card("Yedek kopyası (ikinci konum)", "Günlük yedek ve resimler ağ klasörüne / USB'ye de kopyalanır. "
                                                    "Son 30 yedek ve son 12 ayın birer yedeği tutulur; kopyalanan "
-                                                   "resimler silinmez.")
+                                                   "resimler silinmez.", icon_name="archive")
         self.mirror_lbl = label("", wrap=True)
         mir.body.addWidget(self.mirror_lbl)
         mr_host = flow_host(8)
@@ -417,7 +475,7 @@ class SettingsPage(Page):
         lay = self.pages["notify"]
         from ...services import mailer
         mail = Card("Günlük e-posta özeti", "Siparişsiz kritik stok, geciken sipariş, yaklaşan değişimler, giriş alanında "
-                                            "bekleyenler — her gün bir kez")
+                                            "bekleyenler — her gün bir kez", icon_name="bell")
         self.m_enabled = QCheckBox("Etkin (ayarlanan saatten sonra gönderilir; pencere kapalıyken arka planda da)")
         self.m_host, self.m_user, self.m_from, self.m_to = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
         self.m_pass = QLineEdit()
@@ -452,7 +510,8 @@ class SettingsPage(Page):
         mail.body.addLayout(grid)
         wk_host = flow_host(8)
         wk = wk_host.layout()
-        self.w_on = QCheckBox("Haftalık Excel raporu da gönder (kullanım, eksikler, sayım farkları, son kullanma…)")
+        self.w_on = QCheckBox("Haftalık Excel raporu da gönder")
+        self.w_on.setToolTip("Kullanım, eksikler, sayım farkları ve son kullanma tarihleri")
         self.w_day = QComboBox()
         self.w_day.addItems(mailer.WEEKDAYS)
         wk.addWidget(self.w_on)
@@ -474,7 +533,7 @@ class SettingsPage(Page):
         from ... import autostart
         from .. import background
         bgc = Card("Arka planda çalışma", "Bu bilgisayar için · yedek, yedek kopyası, e-posta özeti, stok uyarıları ve "
-                                         "tutarlılık nöbeti pencere kapalıyken de sürer")
+                                         "tutarlılık nöbeti pencere kapalıyken de sürer", icon_name="activity")
         self.bg_on = QCheckBox("Pencere kapatılınca bildirim alanında çalışmaya devam et (oturum kapanır)")
         self.bg_on.setChecked(background.bg_enabled())
         self.bg_on.toggled.connect(background.set_bg_enabled)
@@ -490,7 +549,7 @@ class SettingsPage(Page):
     # ------------------------------------------------------------------ Destek
     def _build_support(self, ctx):
         lay = self.pages["support"]
-        sup = Card("Destek", "Sorun bildirirken sistem bilgisini veya destek paketini gönderin")
+        sup = Card("Destek", "Sorun bildirirken sistem bilgisini veya destek paketini gönderin", icon_name="activity")
         srow_host = flow_host(8)
         srow = srow_host.layout()
         cp = button("Sistem bilgisini kopyala", "copy", tip="Sürümler, veritabanı durumu, yazıcılar — panoya")
@@ -507,7 +566,7 @@ class SettingsPage(Page):
                                  "Veritabanı kopyası isteğe bağlıdır; kopyada parola özetleri silinir.", muted=True,
                                  wrap=True))
         lay.addWidget(sup)
-        tips = Card("Sık karşılaşılanlar")
+        tips = Card("Sık karşılaşılanlar", icon_name="info")
         for q, a in (("Stok ekranla uyuşmuyor", "Ayarlar → Stok ve denetim → Stok tutarlılığını kontrol et; sonra rafı "
                                                 "sayıp Stok düzeltme ile işleyin."),
                      ("Yanlış işlem girdim", "İşlemden sonra çıkan bildirimdeki 'Geri al' veya Hareketler → Geri al. "
@@ -520,177 +579,34 @@ class SettingsPage(Page):
         lay.addWidget(tips)
 
     # ------------------------------------------------------------------ About
-    def _build_about(self):
-        lay = self.pages["about"]
-        from PyQt6.QtCore import PYQT_VERSION_STR, QT_VERSION_STR
-        from PyQt6.QtWidgets import QFrame
-        from ...db import SCHEMA_VERSION
-        from ..app_icon import pixmap as app_pixmap
-        hero = self.about_hero = QFrame()
-        hero.setObjectName("aboutHero")
-        h = QHBoxLayout(hero)
-        h.setContentsMargins(24, 22, 24, 22)
-        h.setSpacing(20)
-        logo = QLabel()
-        logo.setPixmap(app_pixmap(84))
-        logo.setFixedSize(84, 84)
-        h.addWidget(logo, 0, Qt.AlignmentFlag.AlignTop)
-        col = QVBoxLayout()
-        col.setSpacing(4)
-        self.about_title = label(APP_NAME, h1=True)
-        col.addWidget(self.about_title)
-        col.addWidget(label(TAGLINE, muted=True))
-        chips = QHBoxLayout()
-        chips.setSpacing(6)
-        self.version_badge = Badge(f"Sürüm {VERSION}", "primary")
-        self.version_badge.installEventFilter(self)
-        self._badge_clicks: list[float] = []
-        chips.addWidget(self.version_badge)
-        chips.addWidget(Badge("Windows paketi" if getattr(sys, "frozen", False) else "Geliştirme sürümü"))
-        chips.addStretch(1)
-        col.addLayout(chips)
-        ar_host = flow_host(8)
-        ar = ar_host.layout()
-        guide = button("Kullanım kılavuzunu aç", "list", variant="primary")
-        guide.clicked.connect(self._open_about_guide)
-        cp = button("Sistem bilgisini kopyala", "copy")
-        cp.clicked.connect(self.copy_info)
-        for w in (guide, cp):
-            ar.addWidget(w)
-        col.addSpacing(6)
-        col.addWidget(ar_host)
-        h.addLayout(col, 1)
-        lay.addWidget(hero)
-
-        lc = Card("Lisans ve cihaz")
-        self.license_state = Badge()
-        lc.actions.addWidget(self.license_state)
-        lf = QFormLayout()
-        self.license_owner = self._about_value()
-        self.device_value = self._about_value()
-        lf.addRow(label("Lisans sahibi", muted=True), self.license_owner)
-        lf.addRow(label("Cihaz kodu", muted=True), self.device_value)
-        lc.body.addLayout(lf)
-        lr_host = flow_host(8)
-        lr = lr_host.layout()
-        lk = button("Etkinleştirme kodu gir…", "lock", variant="primary")
-        lk.clicked.connect(self.enter_license)
-        lk.setEnabled(self.ctx.can("settings"))
-        lr.addWidget(lk)
-        copy_device = button("Cihaz kodunu kopyala", "copy")
-        copy_device.clicked.connect(self._copy_device_code)
-        lr.addWidget(copy_device)
-        lc.body.addWidget(lr_host)
-        lay.addWidget(lc)
-        self._show_license()
-
-        upd = Card("Güncelleme", "Ağ klasöründeki yeni sürüm arka planda kontrol edilir; internet gerekmez")
-        self.update_state = Badge()
-        upd.actions.addWidget(self.update_state)
-        ur = QHBoxLayout()
-        self.u_dir = QLineEdit()
-        self.u_dir.setReadOnly(True)
-        self.u_dir.setPlaceholderText("Güncelleme klasörü (ör. \\\\sunucu\\paylasim\\WarehouseManagement)")
-        pk = button("Klasör seç…", "archive")
-        pk.clicked.connect(self.pick_update_dir)
-        pk.setEnabled(self.ctx.can("settings"))
-        self.u_check = button("Şimdi kontrol et", "refresh")
-        self.u_check.clicked.connect(self._update_info)
-        self._update_job = None
-        self.u_install = button("Güncelle", "upload", variant="primary")
-        self.u_install.clicked.connect(self.install_update)
-        for w, k in ((self.u_dir, 1), (pk, 0), (self.u_check, 0), (self.u_install, 0)):
-            ur.addWidget(w, k)
-        upd.body.addLayout(ur)
-        self.u_lbl = label("", muted=True, wrap=True)
-        self.u_lbl.setTextFormat(Qt.TextFormat.RichText)
-        upd.body.addWidget(self.u_lbl)
-        lay.addWidget(upd)
-
-        support = Card("Destek")
-        sr = QHBoxLayout()
-        for title, icon, callback in [
-            ("Destek araçları", "activity", lambda: self.open_with(section="support")),
-            ("Veri klasörü", "archive", self.open_data_dir),
-            ("GitHub sayfası", "upload", self.open_github),
-        ]:
-            action = button(title, icon)
-            action.clicked.connect(callback)
-            sr.addWidget(action)
-        sr.addStretch(1)
-        support.body.addLayout(sr)
-        lay.addWidget(support)
-
-        tech = Card("Teknik bilgi")
-        tg = QFormLayout()
-        tg.setVerticalSpacing(6)
-        from ... import i18n
-        for k, v in (("Uygulama", f"{i18n.t(APP_NAME)} {VERSION}"),
-                     ("Veritabanı şeması", str(SCHEMA_VERSION)), ("Geliştirici", AUTHOR),
-                     ("Çalışma ortamı", f"Python {platform.python_version()} · PyQt {PYQT_VERSION_STR} · Qt {QT_VERSION_STR}"),
-                     ("İşletim sistemi", f"{platform.system()} {platform.release()} ({platform.machine()})"),
-                     ("Veri klasörü", str(DATA_DIR))):
-            tg.addRow(label(k, muted=True), self._about_value(v))
-        tech.body.addLayout(tg)
-        lay.addWidget(tech)
-
-        lic = Card("Açık kaynak bileşenler", "Bu uygulama aşağıdaki açık kaynak yazılımlarla geliştirilmiştir")
-        lg = QGridLayout()
-        lg.setHorizontalSpacing(18)
-        lg.setVerticalSpacing(4)
-        for i, (n, use, l) in enumerate(COMPONENTS):
-            lg.addWidget(label(f"<b>{n}</b>"), i, 0)
-            lg.addWidget(label(use, muted=True), i, 1)
-            lg.addWidget(label(l, muted=True), i, 2)
-        lg.setColumnStretch(1, 1)
-        lic.body.addLayout(lg)
-        lay.addWidget(lic)
-        legal = Card("Lisans ve sözleşmeler", "Kurulumda gösterilen metinler")
-        lr = QHBoxLayout()
-        for key, title in LEGAL:
-            b = button(title, "shield" if key == "privacy" else "list")
-            b.clicked.connect(lambda _=False, k=key, t=title: self.show_legal(k, t))
-            lr.addWidget(b)
-        lr.addStretch(1)
-        legal.body.addLayout(lr)
-        lay.addWidget(legal)
-        lay.addWidget(label(copyright_line(), muted=True, wrap=True))
-
-    @staticmethod
-    def _about_value(value=""):
-        item = label(value, wrap=True)
-        item.setTextFormat(Qt.TextFormat.PlainText)
-        item.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse |
-                                     Qt.TextInteractionFlag.TextSelectableByKeyboard)
-        return item
-
-    def _style_about(self):
+    def _style_nav_icons(self):
         from .. import icons
         c = T.c
-        self.account_avatar.setStyleSheet(f"background:{c['primary']}; color:{c['on_primary']}; border-radius:23px; "
-                                          "font-weight:700; font-size:16px;")
+        cur = self.nav.currentRow()
         for i, (_, _, icon) in enumerate(SECTIONS):
-            self.nav.item(i).setIcon(icons.icon(icon, c["muted"], 18))
+            self.nav.item(i).setIcon(icons.icon(icon, c["primary"] if i == cur else c["muted"], 18))
+
+    def _style_about(self):
+        c = T.c
+        self.account_avatar.setStyleSheet(f"background:{c['primary']}; color:{c['on_primary']}; border-radius:25px; "
+                                          "font-weight:700; font-size:17px;")
+        self._style_nav_icons()
         self.nav.setStyleSheet(
             f"QListWidget#settingsNav {{ background:{c['surface']}; color:{c['text']}; "
-            f"border:1px solid {c['border']}; border-radius:8px; padding:5px; }}"
+            f"border:1px solid {c['border']}; border-radius:8px; padding:6px; }}"
+            f"QListWidget#settingsNav::item {{ padding:7px 10px; border-radius:6px; }}"
             f"QListWidget#settingsNav::item:selected {{ background:{c['primary_soft']}; "
-            f"color:{c['text']}; border-left:3px solid {c['primary']}; }}"
+            f"color:{c['text']}; font-weight:600; border-left:3px solid {c['primary']}; }}"
         )
         self.about_hero.setStyleSheet(
             f"QFrame#aboutHero {{ background:{c['surface']}; border:1px solid {c['border']}; border-radius:8px; }}"
         )
-        self.about_title.setStyleSheet("font-size:24px; font-weight:700;")
+        self.about_title.setObjectName("appName")
 
     def _open_about_guide(self):
         window = self.window()
         if hasattr(window, "show_manual"):
             window.show_manual()
-
-    def _copy_device_code(self):
-        from PyQt6.QtWidgets import QApplication
-        QApplication.clipboard().setText(self.device_value.text())
-        self.ctx.ok("Cihaz kodu panoya kopyalandı", keep=False)
 
     def open_github(self):
         from PyQt6.QtCore import QUrl
@@ -778,6 +694,8 @@ class SettingsPage(Page):
         with self.ctx.scope() as s:
             self.factor.setValue(float(get_setting(s, "warning_factor", str(WARNING_FACTOR))))
             mdir, mlast = get_setting(s, "backup_mirror_dir", ""), get_setting(s, "backup_mirror_last", "")
+            last_trial = get_setting(s, "backup_verified", "—")
+            self.verify_lbl.setText(f"Son başarılı geri yükleme provası: {last_trial}")
             merr = get_setting(s, "backup_mirror_error", "")
             cfg = mailer.load_config(s)
             has_pass, sent = bool(get_setting(s, "mail_pass", "")), get_setting(s, "mail_last_sent", "")
@@ -953,27 +871,6 @@ class SettingsPage(Page):
         self.ctx.ok("Son kullanma ayarı kaydedildi")
         self.ctx.data_changed.emit()
 
-    def _show_license(self):
-        from ... import license as _lic
-        st = _lic.status()
-        from ...i18n import t as _t
-        title, tone = {"active": ("Etkin", "success"), "dev": ("Geliştirme sürümü", "muted")}.get(
-            st["state"], ("Etkinleştirme gerekiyor", "danger"))
-        self.license_state.set(_t(title), tone)
-        self.license_state.setToolTip(_t(st["message"]))
-        self.license_owner.setText(st.get("customer") or "—")
-        self.device_value.setText(st["device"])
-
-    def enter_license(self):
-        from ..license_dialog import LicenseDialog
-        dlg = LicenseDialog(self)
-        if dlg.exec():
-            owner = dlg.st.get("customer", "")
-            self.ctx.ok(f"Bu bilgisayar etkinleştirildi · Kayıtlı: {owner}" if owner
-                        else "Bu bilgisayar etkinleştirildi")
-        self._show_license()
-
-    # ---- update ----
     def _update_info(self):
         from ...i18n import t
         from ...services import updates
@@ -1094,6 +991,31 @@ class SettingsPage(Page):
             auth.audit(s, self.ctx.username, "SETTING", f"warning_factor={self.factor.value()}")
         self.ctx.ok("Eşik kaydedildi")
         self.ctx.data_changed.emit()
+
+    def verify_backup(self):
+        from datetime import datetime
+        from ...db import verified_backup
+        from ..worker import run_async
+        path, _ = QFileDialog.getOpenFileName(self, "Sınanacak yedek", str(DATA_DIR / paths.BACKUPS), "SQLite (*.db)")
+        if not path:
+            return
+        self.verify_btn.setEnabled(False)
+
+        def check():
+            with verified_backup(path):
+                return f"{datetime.now():%d.%m.%Y %H:%M} · {Path(path).name}"
+
+        def done(result, error):
+            self.verify_btn.setEnabled(True)
+            if error:
+                self.ctx.fail(str(error))
+                return
+            with self.ctx.scope() as s:
+                set_setting(s, "backup_verified", result)
+            self.verify_lbl.setText(f"Son başarılı geri yükleme provası: {result}")
+            self.ctx.ok("Yedek doğrulandı")
+
+        run_async(check, done, self)
 
     def backup(self):
         d = QFileDialog.getExistingDirectory(self, "Yedek klasörü", str(Path.home()))

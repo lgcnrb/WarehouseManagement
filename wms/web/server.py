@@ -37,6 +37,11 @@ MAX_UPLOAD = 28 * 1024 * 1024            # photo / Excel uploads (base64 in JSON
 UPLOADS = {"product_photo", "machine_photo", "excel_setup"}
 COOKIE = "wms_s"
 CONN_TIMEOUT = 30                        # seconds a connection may stay silent
+MAX_CONNECTIONS = 64                     # concurrent active connections (protects against runaway clients)
+MAX_KICKED = 1000                        # upper bound on remembered kicked-session reasons
+LOGIN_WINDOW = 300                       # seconds for per-IP failed-login throttling
+LOGIN_MAX_FAILS = 25                     # failed logins per IP in LOGIN_WINDOW before HTTP 429
+MAX_LOGIN_IPS = 1000                     # upper bound on tracked client IPs for rate limiting
 LOG_FLUSH_SECONDS = 3                    # access log rows are written in batches (not on the request path)
 
 
@@ -57,25 +62,41 @@ API_ACTIONS = {"login": "LOGIN", "logout": "LOGOUT", "me": "ME", "i18n": "I18N",
 
 class _TLSServer(ThreadingHTTPServer):
     """TLS handshake in the request's own thread (not in the accept loop): a client that connects and never speaks
-    cannot block the server. Every connection has a time limit."""
+    cannot block the server. Every connection has a time limit and active connections are bounded."""
     daemon_threads = True
     ssl_ctx: ssl.SSLContext
 
+    def __init__(self, *args, max_connections: int = MAX_CONNECTIONS, **kwargs):
+        self._conn_sem = threading.BoundedSemaphore(max(1, int(max_connections)))
+        super().__init__(*args, **kwargs)
+
     def finish_request(self, request, client_address):
-        request.settimeout(CONN_TIMEOUT)
-        try:
-            conn = self.ssl_ctx.wrap_socket(request, server_side=True)
-        except (ssl.SSLError, OSError):                     # plain http, port scan, rejected certificate…
-            return
-        try:
-            self.RequestHandlerClass(conn, client_address, self)
-        except (ConnectionError, ssl.SSLError):             # the client went away (closed tab, phone asleep): nothing to answer
-            _log.debug("connection closed by %s", client_address[0])
-        finally:
+        sem = getattr(self, "_conn_sem", None)
+        if sem is not None and not sem.acquire(blocking=False):
+            _log.warning("WEB CONNECTION LIMIT REACHED | rejecting %s", client_address[0])
             try:
-                conn.close()
+                request.close()
             except OSError:
                 pass
+            return
+        try:
+            request.settimeout(CONN_TIMEOUT)
+            try:
+                conn = self.ssl_ctx.wrap_socket(request, server_side=True)
+            except (ssl.SSLError, OSError):                     # plain http, port scan, rejected certificate…
+                return
+            try:
+                self.RequestHandlerClass(conn, client_address, self)
+            except (ConnectionError, ssl.SSLError):             # the client went away (closed tab, phone asleep): nothing to answer
+                _log.debug("connection closed by %s", client_address[0])
+            finally:
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+        finally:
+            if sem is not None:
+                sem.release()
 
 
 class WebError(Exception):
@@ -103,7 +124,10 @@ class WebServer:
         self.watch = changes.Watcher(engine)        # data version for the browsers' live refresh (GET /api/version)
         self.on_change = on_change
         self.sessions: dict[str, dict] = {}
-        self.kicked: dict[str, str] = {}             # token → why it was ended (signed in on another platform)
+        self.kicked: dict[str, tuple[str, float]] = {}  # token → (reason, timestamp)
+        self._login_fails: dict[str, list[float]] = {}  # ip → recent failure timestamps (monotonic)
+        self.login_window = LOGIN_WINDOW
+        self.login_max_fails = LOGIN_MAX_FAILS
         self.lock = threading.Lock()
         self.httpd: ThreadingHTTPServer | None = None
         self.thread: threading.Thread | None = None
@@ -163,6 +187,8 @@ class WebServer:
         self.flush_log()                                   # whatever is left
         with self.lock:
             self.sessions.clear()
+            self.kicked.clear()
+            self._login_fails.clear()
         self.started_at = None
 
     @property
@@ -176,12 +202,68 @@ class WebServer:
         import hashlib
         return hashlib.sha256(token.encode()).hexdigest()[:16]
 
+    def _prune_kicked(self, now: float):
+        cutoff = now - SESSION_IDLE
+        for k in [k for k, (_why, ts) in self.kicked.items() if ts < cutoff]:
+            del self.kicked[k]
+        overflow = len(self.kicked) - MAX_KICKED
+        if overflow > 0:
+            for k, _ in sorted(self.kicked.items(), key=lambda kv: kv[1][1])[:overflow]:
+                del self.kicked[k]
+
+    def record_kicked(self, token: str, reason: str):
+        now = time.time()
+        with self.lock:
+            self.kicked[token] = (reason, now)
+            self._prune_kicked(now)
+
+    def pop_kicked(self, token: str) -> str | None:
+        if not token:
+            return None
+        now = time.time()
+        with self.lock:
+            item = self.kicked.pop(token, None)
+        if item is None:
+            return None
+        reason, ts = item
+        return reason if ts >= now - SESSION_IDLE else None
+
+    def login_allowed(self, ip: str) -> bool:
+        now = time.monotonic()
+        cutoff = now - self.login_window
+        with self.lock:
+            hits = [t for t in self._login_fails.get(ip, ()) if t >= cutoff]
+            if hits:
+                self._login_fails[ip] = hits
+            else:
+                self._login_fails.pop(ip, None)
+            return len(hits) < self.login_max_fails
+
+    def note_login_failure(self, ip: str):
+        now = time.monotonic()
+        cutoff = now - self.login_window
+        with self.lock:
+            hits = [t for t in self._login_fails.get(ip, ()) if t >= cutoff]
+            hits.append(now)
+            self._login_fails[ip] = hits
+            if len(self._login_fails) > MAX_LOGIN_IPS:
+                for old_ip in [k for k, v in self._login_fails.items() if not v or v[-1] < cutoff]:
+                    del self._login_fails[old_ip]
+                while len(self._login_fails) > MAX_LOGIN_IPS:
+                    oldest = min(self._login_fails, key=lambda k: self._login_fails[k][-1])
+                    del self._login_fails[oldest]
+
+    def clear_login_failures(self, ip: str):
+        with self.lock:
+            self._login_fails.pop(ip, None)
+
     def new_session(self, user: dict, ip: str = "", device: str = "", db_sid: int | None = None) -> str:
         token = secrets.token_urlsafe(32)
         with self.lock:
             now = time.time()
             for k in [k for k, v in self.sessions.items() if v["seen"] < now - SESSION_IDLE]:
                 del self.sessions[k]
+            self._prune_kicked(now)
             self.sessions[token] = {"uid": user["id"], "username": user["username"],
                                     "full_name": user.get("full_name", ""), "role": user.get("role", ""),
                                     "ip": ip, "device": device, "created": now, "seen": now, "requests": 0,
@@ -211,9 +293,10 @@ class WebServer:
             if beat:
                 from ..services import sessions
                 if not sessions.touch(s, sess.get("db_sid")):     # signed in on another platform: this one ends
+                    reason = sessions.ended_reason(s, sess.get("db_sid"))
                     with self.lock:
                         self.sessions.pop(token, None)
-                        self.kicked[token] = sessions.ended_reason(s, sess.get("db_sid"))
+                    self.record_kicked(token, reason)
                     return None
             return auth.user_dict(u)
 
@@ -360,7 +443,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _user(self) -> dict:
         u = self.app.session_user(self._token(), self.client_address[0])
         if u is None:
-            why = self.app.kicked.pop(self._token(), None)
+            why = self.app.pop_kicked(self._token())
             if why is not None:
                 raise WebError(f"Oturumunuz kapatıldı: {why or 'başka bir yerden giriş yapıldı'}. Kullanıcı aynı "
                                "anda yalnız bir yerden girebilir.", 401)
@@ -584,30 +667,38 @@ class _Handler(BaseHTTPRequestHandler):
     # ---- API: session ----
     def api_post_login(self, _q):
         d = self._body()
+        ip = self.client_address[0]
         self._act, self._who = "LOGIN_FAILED", str(d.get("username", "")).strip().lower()[:40]
-        with session_scope(self.app.engine) as s:
-            u = auth.authenticate(s, str(d.get("username", "")), str(d.get("password", "")))
-            if not u.get("web_access"):
-                self._act = "LOGIN_DENIED"
-                auth.audit(s, u["username"], "WEB_LOGIN_DENIED", self.client_address[0])
-                s.commit()                                   # the refusal is recorded although an error follows
-                raise WebError("Bu hesabın web erişimi yok — yöneticiden Kullanıcılar ekranında izin isteyin", 403)
-            if u.get("must_change"):
-                if not d.get("new_password"):
-                    self._act = "PASSWORD_REQUIRED"
-                    return self._send_json({"must_change": True})
-                auth.change_password(s, u["id"], str(d["password"]), str(d["new_password"]))
-            from ..services import sessions
-            try:
-                sid = sessions.start(s, u, "web", self._device(), self.client_address[0], bool(d.get("takeover")))
-            except sessions.SessionBusy as e:
-                self._act = "LOGIN_BUSY"
-                return self._send_json({"error": i18n.t(str(e)), "busy": True}, 409)
-            auth.audit(s, u["username"], "WEB_LOGIN", self.client_address[0])
+        if not self.app.login_allowed(ip):
+            raise WebError("Çok fazla başarısız giriş denemesi. Birkaç dakika sonra tekrar deneyin", 429)
+        try:
+            with session_scope(self.app.engine) as s:
+                u = auth.authenticate(s, str(d.get("username", "")), str(d.get("password", "")))
+                if not u.get("web_access"):
+                    self._act = "LOGIN_DENIED"
+                    auth.audit(s, u["username"], "WEB_LOGIN_DENIED", ip)
+                    s.commit()                                   # the refusal is recorded although an error follows
+                    raise WebError("Bu hesabın web erişimi yok — yöneticiden Kullanıcılar ekranında izin isteyin", 403)
+                if u.get("must_change"):
+                    if not d.get("new_password"):
+                        self._act = "PASSWORD_REQUIRED"
+                        return self._send_json({"must_change": True})
+                    auth.change_password(s, u["id"], str(d["password"]), str(d["new_password"]))
+                from ..services import sessions
+                try:
+                    sid = sessions.start(s, u, "web", self._device(), ip, bool(d.get("takeover")))
+                except sessions.SessionBusy as e:
+                    self._act = "LOGIN_BUSY"
+                    return self._send_json({"error": i18n.t(str(e)), "busy": True}, 409)
+                auth.audit(s, u["username"], "WEB_LOGIN", ip)
+        except (auth.AuthError, WebError):
+            self.app.note_login_failure(ip)
+            raise
+        self.app.clear_login_failures(ip)
         if u.get("must_change"):
             self.app.end_user_sessions(u["id"])
         self._act = "LOGIN"
-        token = self.app.new_session(u, self.client_address[0], self._device(), sid)
+        token = self.app.new_session(u, ip, self._device(), sid)
         self._send_json(self._me(u), extra={"Set-Cookie": self._cookie(token)})
 
     def api_post_password(self, _q):
@@ -682,21 +773,21 @@ class _Handler(BaseHTTPRequestHandler):
 
     def api_get_about(self, _q):
         import platform
-        from .. import about, license as licensing
+        from .. import about
         from ..config import AUTHOR, AUTHOR_URL, VERSION
         from ..db import SCHEMA_VERSION
+        from ..help import release_history
         self._administrator()
         self._act = "VIEW"
-        state = licensing.status()
         self._send_json({"version": VERSION, "schema": SCHEMA_VERSION, "author": AUTHOR, "author_url": AUTHOR_URL,
+                         "release_history": list(release_history().items()),
                          "runtime": f"Python {platform.python_version()}",
                          "system": f"{platform.system()} {platform.release()} ({platform.machine()})",
                          "tagline": i18n.t(about.TAGLINE), "copyright": i18n.t(about.copyright_line()),
                          "components": [[name, i18n.t(use), i18n.t(lic)] for name, use, lic in about.COMPONENTS],
                          "legal": [{"key": key, "title": title, "tr": about.legal_text(key, "tr"),
                                     "en": about.legal_text(key, "en")} for key, title in about.LEGAL],
-                         "packaged": bool(getattr(sys, "frozen", False)),
-                         "license": {key: state[key] for key in ("state", "customer", "device")}})
+                         "packaged": bool(getattr(sys, "frozen", False))})
 
     def api_get_about_update(self, _q):
         from ..db import get_setting

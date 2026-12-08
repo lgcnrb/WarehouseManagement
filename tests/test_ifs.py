@@ -121,16 +121,16 @@ def test_the_critical_warning_never_stops_an_operation(eng):
         none, approved = _new(s, "Yok"), _new(s, "Onaylı", ifs=IFS)
         with authz.acting("ENGINEER", "muh"):
             waiting = _new(s, "Bekleyen", ifs=IFS2)
-        stock.add_location(s, "KUCUK:B1-1")
+        stock.add_location(s, "KUCUK:STOK")
         for p, text in ((none, "IFS kodu yok"), (waiting, IFS2), (approved, "")):
-            stock.set_product_addresses(s, p.id, ["KUCUK:B1-1"])
+            stock.set_product_addresses(s, p.id, ["KUCUK:STOK"])
             for op in ("receive", "putaway", "transfer", "area_out", "issue"):
                 first = (op_warnings.warnings(s, op, p.id, 1) or [""])[0]
                 assert (first.startswith("KRİTİK") and text in first) if text else "IFS" not in first
-            lot = stock.receive(s, p.id, 5, "KUCUK", to_addr="KUCUK:B1-1").batch            # allowed
+            lot = stock.receive(s, p.id, 5, "KUCUK", to_addr="KUCUK:STOK").batch            # allowed
             assert bool(field_ops.scan(s, lot, "area_out")["product"]["ifs_warning"]) == bool(text)
-            stock.to_area(s, p.id, 2, "KUCUK:B1-1", batch=lot)
-        rows = web_pages.call(s, {"username": "a", "role": "ADMIN"}, "addr_contents", "r", {"addr": "KUCUK:B1-1"})["rows"]
+            stock.to_area(s, p.id, 2, "KUCUK:STOK", batch=lot)
+        rows = web_pages.call(s, {"username": "a", "role": "ADMIN"}, "addr_contents", "r", {"addr": "KUCUK:STOK"})["rows"]
         assert sorted(bool(r["ifs_warning"]) for r in rows) == [False, True, True]
         assert stock.verify_balances(s) == []
 
@@ -283,10 +283,9 @@ def test_the_warning_is_on_the_terminal_and_the_address_transfer(eng):
     with session_scope(eng) as s:
         with authz.acting("ENGINEER", "muh"):
             p = _new(s, "Bekleyen", ifs=IFS)
-        for addr in ("KUCUK:B1-1", "KUCUK:B1-2"):
-            stock.add_location(s, addr)
-        stock.set_product_addresses(s, p.id, ["KUCUK:B1-1", "KUCUK:B1-2"])
-        pid, lot = p.id, stock.receive(s, p.id, 5, "KUCUK", to_addr="KUCUK:B1-1").batch
+        stock.add_location(s, "ANA:B1-2")
+        stock.set_product_addresses(s, p.id, ["ANA:B1-2"])
+        pid, lot = p.id, stock.receive(s, p.id, 5, "KUCUK", to_addr="KUCUK:STOK").batch
     ctx = Context(eng, {"username": "yon", "role": "ADMIN", "full_name": "Yönetici"})
     page = TerminalPage(ctx)
     page.refresh()
@@ -297,16 +296,16 @@ def test_the_warning_is_on_the_terminal_and_the_address_transfer(eng):
     page.submit()
     with session_scope(eng) as s:
         assert sum(q for (_l, _p), q in stock.totals(s, pid).items()) == 5 and stock.batches_at(
-            s, pid, stock.get_location(s, "KUCUK:B1-1").id)[0][1] == 4
+            s, pid, stock.get_location(s, "KUCUK:STOK").id)[0][1] == 4
     move = AddressTransferPage(ctx)
     move.refresh()
     move.scan.setText(lot)
     move.on_scan()
-    move.f_dst.setCurrentIndex(move._find(move.f_dst, "KUCUK:B1-2"))
+    move.f_dst.setCurrentIndex(move._find(move.f_dst, "ANA:B1-2"))
     assert IFS in move.summary.text() and move.go.isEnabled()
     move.submit()
     with session_scope(eng) as s:
-        assert stock.batches_at(s, pid, stock.get_location(s, "KUCUK:B1-2").id)[0][1] == 4
+        assert stock.batches_at(s, pid, stock.get_location(s, "ANA:B1-2").id)[0][1] == 4
         assert stock.verify_balances(s) == []
 
 
@@ -314,9 +313,9 @@ def test_only_the_administrator_is_warned(eng):
     from wms.services import field_ops, op_warnings, web_pages, web_views
     with session_scope(eng) as s:
         p = _new(s, "Yok")
-        stock.add_location(s, "KUCUK:B1-1")
-        stock.set_product_addresses(s, p.id, ["KUCUK:B1-1"])
-        lot = stock.receive(s, p.id, 5, "KUCUK", to_addr="KUCUK:B1-1").batch
+        stock.add_location(s, "KUCUK:STOK")
+        stock.set_product_addresses(s, p.id, ["KUCUK:STOK"])
+        lot = stock.receive(s, p.id, 5, "KUCUK", to_addr="KUCUK:STOK").batch
         pid = p.id
     for role in ("ADMIN", "ENGINEER", "OPERATOR", "VIEWER"):
         user, admin = {"username": "x", "role": role, "pages": None}, role == "ADMIN"
@@ -327,7 +326,7 @@ def test_only_the_administrator_is_warned(eng):
             assert shell["alerts"]["ifs"] == {"missing": int(admin), "pending": 0}
             assert any("IFS" in x["text"] for x in shell["todo"]) is False or admin
             if role in ("ADMIN", "ENGINEER", "OPERATOR"):
-                rows = web_pages.call(s, user, "addr_contents", "r", {"addr": "KUCUK:B1-1"})["rows"]
+                rows = web_pages.call(s, user, "addr_contents", "r", {"addr": "KUCUK:STOK"})["rows"]
                 assert bool(rows[0]["ifs_warning"]) == admin
 
 

@@ -174,5 +174,126 @@ def test_the_empty_expiry_date_is_translated(tmp_path):
     assert r.stdout.strip() == "— no expiry", r.stderr[-500:]
 
 
+def test_disabled_primary_button_recolors_its_icon(app):
+    from wms.ui.widgets import button
+    btn = button("Kaydet", "check", variant="primary")
+    on_img = btn.icon().pixmap(18, 18).toImage()
+    btn.setEnabled(False)
+    app.processEvents()
+    off_img = btn.icon().pixmap(18, 18).toImage()
+    assert on_img != off_img
+    btn.setEnabled(True)
+    app.processEvents()
+    assert btn.icon().pixmap(18, 18).toImage() == on_img
+
+
+def test_tile_row_reflows_only_visible_tiles(app):
+    from wms.ui.widgets import KpiCard, TileRow
+    cards = [KpiCard(f"KPI {i}", "trend") for i in range(5)]
+    row = TileRow(cards, min_w=172, spacing=12)
+    row.resize(580, 200)
+    row.show()
+    app.processEvents()
+    assert row.cols == 3
+    cards[3].hide()
+    cards[4].hide()
+    row.reflow()
+    app.processEvents()
+    assert row.cols == 3 and len(row._shown_tiles) == 3
+    row.resize(370, 200)
+    app.processEvents()
+    assert row.cols == 2
+
+
+def test_hbar_chart_tracks_hover_row(app):
+    from wms.ui.widgets import HBarChart
+    chart = HBarChart()
+    chart.set_data([("Item A", 10), ("Item B", 5)])
+    assert chart._row_at(10) == 0
+    assert chart._row_at(35) == 1
+    assert chart._row_at(100) is None
+    assert chart._row_at(0) is None
+
+
+def test_clickable_kpi_card_triggers_on_keyboard_and_sets_property(app):
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtGui import QKeyEvent
+    from wms.ui.widgets import KpiCard
+    hits = []
+    card = KpiCard("Stok", "layers")
+    card.set_clickable(lambda: hits.append("clicked"))
+    assert card.property("clickable") is True
+    card.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier))
+    assert hits == ["clicked"]
+
+
+def test_donut_chart_tracks_legend_hover(app):
+    from PyQt6.QtCore import QPointF
+    from wms.ui.widgets import DonutChart
+    chart = DonutChart()
+    chart.resize(360, 220)
+    chart.set_data([("Rulman", 10), ("Filtre", 5)])
+    chart.show()
+    app.processEvents()
+    chart.grab()
+    assert len(chart._legend_rects) == 2
+    rect0, idx0 = chart._legend_rects[0]
+    assert chart._hit(QPointF(rect0.center())) == idx0
+
+
+def test_search_edit_recolors_icon_on_theme_change(app):
+    from wms.ui.theme import DARK, LIGHT, T
+    from wms.ui.widgets import search_edit
+    box = search_edit("Ara…")
+    light_img = box._search_action.icon().pixmap(16, 16).toImage()
+    T.c = dict(DARK)
+    T.changed.emit()
+    dark_img = box._search_action.icon().pixmap(16, 16).toImage()
+    T.c = dict(LIGHT)
+    T.changed.emit()
+    assert light_img != dark_img
+
+
+def test_table_copy_cell_puts_single_value_on_clipboard(app):
+    from wms.ui.base import make_table, set_rows
+    tbl = make_table(["Stok kodu", "Ürün"], stretch=1)
+    set_rows(tbl, [["RLM-0001", "Rulman 6204"]], [1])
+    tbl._copy_cell(0, 0)
+    assert app.clipboard().text() == "RLM-0001"
+
+
+def test_motion_tween_sets_zero_when_start_equals_end(app, monkeypatch):
+    from PyQt6.QtWidgets import QWidget
+    from wms.ui import motion
+    monkeypatch.setattr(motion, "enabled", lambda: True)
+    seen = []
+    owner = QWidget()
+    motion.tween(owner, 0, 0, 300, lambda v: seen.append(v))
+    assert seen == [0]
+
+
+def test_product_dialog_updates_live_sku_badge_and_readiness(app, tmp_path):
+    from sqlalchemy import select
+    from wms.services import catalog
+    from wms.ui.base import Context
+    from wms.ui.dialogs import ProductDialog
+    eng = make_engine(f"sqlite:///{tmp_path / 'pd.db'}")
+    init_db(eng)
+    with session_scope(eng) as s:
+        auth.create_user(s, "admin", "Admin", "ADMIN", "Admin1234")
+        cat = catalog.save_category(s, None, "Bağlantı elemanı", [], prefix="BGL")
+        user = auth.user_dict(s.scalar(select(User).where(User.username == "admin")))
+        cat_id = cat.id
+    dlg = ProductDialog(Context(eng, user))
+    assert dlg.sku_badge.text() == "Otomatik kod"
+    assert "gerekli" in dlg.ready_lbl.text()
+    dlg.category.setCurrentIndex(dlg.category.findData(cat_id))
+    assert dlg.sku_badge.text() == "BGL-…"
+    dlg.name.setText("M6 Civata")
+    assert "hazır" in dlg.ready_lbl.text()
+    dlg.close()
+    eng.dispose()
+
+
 if __name__ == "__main__":
     print(json.dumps(_check_pages(sys.argv[1], sys.argv[2])))

@@ -40,21 +40,26 @@ HELP: dict[str, tuple[str, list[tuple[str, str]]]] = {
         ("Excel", "Görünen listeyi Excel'e aktarabilirsiniz; filtre ve arama aktarıma da uygulanır."),
     ]),
     "OperationsPage": ("İşlemler", [
-        ("Akış: dört adım", "Üstteki adımlar parçanın yolunu soldan sağa izler: 1 · Giriş (Stok ekle) → 2 · Adresleme "
-         "(ürünü ana depoda rafına koyma — depoya yalnızca böyle girilir) → 3 · Depolar arası transfer (ana → küçük "
-         "depo; sağdaki Ana depo / Küçük depo sekmelerinden raftaki stok seçilir) → 4 · Alan (Alana ver, Tüket, "
-         "Alandan iade). Alana yalnızca küçük depodan verilir."),
+        ("Depo akışı", "Mal geldi ile ürünü kabul edin. Rafa koy ile ana depodaki rafa yerleştirin. Küçük depoya gönder "
+         "ile depolar arasında taşıyın. Adres transferi ile raflar arasında birden çok kalem taşıyabilirsiniz."),
         ("Stok ekle", "Gelen ürünü giriş alanına alır; her kayıt bir parti kodu ve etiket alır. "
-         "Tanınmayan barkod okutulursa seçili ürüne bağlayabilir veya yeni ürün tanımlayabilirsiniz."),
+         "Ürün adı veya stok koduyla arayın ya da barkodu okutun. Eşleşme yoksa önceki seçim temizlenir."),
         ("Raf", "Ürünün rafı yoksa Stok ekle boş bir raf önerir; başka raf seçebilir veya yeni raf yazabilirsiniz "
          "(zorunlu). Stok ekle rafa koymaz, yalnız rafı tanımlar; Adreslemede ürün yalnız bu rafa konur."),
         ("Adresleme", "Önce parti etiketini okutun (veya yandaki listeden seçin), sonra rafı seçin. Miktar "
          "partinin tamamıdır. Partisiz eski stoğa önce 'Parti kodu ver' ile kod verilir."),
-        ("Kullanım: üç adım", "1) Alana ver: parça küçük depodan makineye / hatta verilir, henüz tüketilmez; teslim alan "
-         "olarak sizin adınız yazılır. 2) Tüket: makine listeden seçilir (zorunlu), ne için isteğe bağlı; önce "
-         "alandaki stoktan düşer. 3) Alandan iade: kullanılmayan parça depo giriş alanına döner."),
+        ("Saha işlemleri", "Parçayı alana vermek, kullanılanı kaydetmek ve artanı iade etmek için Alana ver sayfasını açın."),
         ("Geri al", "Kayıttan sonra çıkan bildirimdeki 'Geri al' ters kayıt yazar; sonradan hareket görmüş stok "
          "geri alınamaz."),
+    ]),
+    "AreaOpsPage": ("Alana ver", [
+        ("Üç adım", "1 · Alana ver: parça küçük depodan ekipman alanına verilir, henüz tüketilmez. "
+         "2 · Kullanıldı: parça kullanıldığında makine seçilip stoktan düşülür. "
+         "3 · Kullanılmayanı geri getir: alanda artan parça depoya geri alınır."),
+        ("Kolay ürün bulma", "Soldaki listede ürün adı, stok kodu, marka veya üretici kodu arayın. Kategori ve Marka "
+         "filtrelerinde birden çok değer seçebilirsiniz. Ürünü tıklayın veya sağdaki kutuda parti etiketini okutun."),
+        ("İade adresi", "Küçük depoya dönen parça ortak stok alanına eklenir. Ana depoya dönen parçayı giriş alanından "
+         "Rafa koy ile adresleyin."),
     ]),
     "AddressTransferPage": ("Adres transferi", [
         ("Kullanım", "Kaynak adresi seçin / okutun, taşınacak satırları işaretleyin, hedef rafı seçin. Hedef "
@@ -134,9 +139,7 @@ HELP: dict[str, tuple[str, list[tuple[str, str]]]] = {
          "belirlenir."),
     ]),
     "LocationsPage": ("Adresler", [
-        ("Depo ve raflar", "Toplu adres üret: depoyu (Ana depo / Küçük depo), raf harflerini, bölme ve kat sayısını "
-         "girin. Tek adres ekle: depoyu seçin, raf kodunu yazın (ör. E1-1). Raf kodu = raf harfi + bölme - kat; "
-         "etiketini Etiketler sayfasından basıp rafa yapıştırın."),
+        ("Depo ve raflar", "Ana depoda raf kodunu harf, bölme ve kat ile oluşturun (ör. A3-2). Küçük depoda ürünler raf adresi olmadan, miktarlarıyla izlenir."),
         ("Özel alanlar", "Giriş alanı, yolda, karantina ve ekipman alanı sistem adresleridir; silinmez. Stok buralara "
          "ilgili işlemle kendiliğinden girer."),
         ("Silme", "Üzerinde stok ya da hareket olan adres silinemez; önce stoğu başka adrese taşıyın."),
@@ -214,6 +217,30 @@ def guide_file():
     from . import i18n
     p = app_base() / "docs" / ("USER_GUIDE.tr.md" if i18n.LANG == "tr" else "USER_GUIDE.en.md")
     return p if p.exists() else None
+
+
+def release_notes_file():
+    from . import i18n
+    path = app_base() / "docs" / f"RELEASE_NOTES.{i18n.LANG}.md"
+    return path if path.is_file() else None
+
+
+def release_history() -> dict[str, list[str]]:
+    """Version headings and their bullet points for the About screens."""
+    from .guide_md import BulletList, Heading, MarkdownParser, plain_text
+
+    path = release_notes_file()
+    history: dict[str, list[str]] = {}
+    if path is None:
+        return history
+    version = None
+    for block in MarkdownParser(path.read_text(encoding="utf-8").splitlines()).parse():
+        if isinstance(block, Heading) and block.level == 2:
+            version = block.text
+            history[version] = []
+        elif isinstance(block, BulletList) and version is not None:
+            history[version].extend(plain_text(item.text) for item in block.items)
+    return history
 
 
 def guide_html_file():

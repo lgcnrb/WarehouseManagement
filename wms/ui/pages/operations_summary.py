@@ -52,7 +52,6 @@ class _OpsSummary:
         qty, unit = self._qty(), p["unit"]
         what = f"<b>{fmt(qty)} {escape(unit)}</b> {escape(p['sku'])} · {escape(p['name'])}"
         btxt = f" (parti {escape(stock.batch_label(batch))})" if batch else ""
-        wh_name = self.f_wh.currentText()
         need_from = OPS[op][2] is not None
         if need_from and not frm:
             return "Nereden alınacağını seçin" + (": bu ürün için stoklu adres yok." if not self.f_from.count() else "."), \
@@ -102,8 +101,9 @@ class _OpsSummary:
                 if op != "area_close":
                     return (f"{escape(frm)} alanından <b>{fmt(qty)} {escape(unit)}</b> {escape(p['sku'])}{btxt} "
                             f"<b>tüketildi</b> sayılır, stoktan düşer.{rest}"), "ok"
+                destination = stock.receiving_address(self.f_wh.currentData())
                 return (f"{escape(frm)} alanından <b>{fmt(qty)} {escape(unit)}</b> {escape(p['sku'])}{btxt} "
-                        f"{escape(wh_name)} giriş alanına iade edilir.{rest}"), "ok"
+                        f"→ <b>{escape(destination)}</b> adresine iade edilir.{rest}"), "ok"
             if qty > have:
                 alt = [a for a in self._alts if a["available"] > 0]
                 return (f"{escape(src)} adresinde yalnızca <b>{fmt(have)} {escape(unit)}</b> var{btxt}; {fmt(qty)} istendi."
@@ -120,8 +120,9 @@ class _OpsSummary:
             kind = "depolar arası transfer (" + ("ana → küçük" if frm.startswith("ANA") else "küçük → ana") + ")"
         else:
             kind = "adres değişimi"
+        receipt_location = "Küçük depo" if self.f_wh.currentData() == "KUCUK" else "ANA:GIRIS (giriş alanı)"
         sentences = {
-            "receive": f"{what} → <b>{escape(self.f_wh.currentData() or 'ANA')}:GIRIS</b> (giriş alanı) girecek · "
+            "receive": f"{what} → <b>{escape(receipt_location)}</b> girecek · "
                        "bu kayıt için <b>parti kodu şimdi verilir</b>; etiketini basıp ürüne yapıştırın."
                        + (f" Üretici SKT: <b>{self._expiry():%d.%m.%Y}</b> (partiye geçer)." if self._expiry() else "")
                        + self._shelf_sentence(),
@@ -147,11 +148,13 @@ class _OpsSummary:
 
     def _shelf_sentence(self) -> str:
         """Goods receipt: which shelf the package goes to with Putaway (assigned, or the one chosen now)."""
+        if self.f_wh.currentData() == "KUCUK":
+            return ""
         shelf = self.f_shelf.currentText().strip().upper() if hasattr(self, "f_shelf") else ""
         if not shelf:
             return " <b>Ürünün rafı yok</b>: Raf listesinden boş bir raf seçin (zorunlu)."
         if not self.f_shelf.isEnabled():
-            return f" Raf: <b>{escape(shelf)}</b> (tanımlı)."
+            return f" Sonraki adım: <b>{escape(shelf)}</b> rafına koy."
         return f" Raf: <b>{escape(shelf)}</b> — kaydedince ürünün tanımlı rafı olur."
 
     def _update_summary(self, *_):

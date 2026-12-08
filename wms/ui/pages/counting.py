@@ -12,18 +12,144 @@
   approver cannot be the counter; if stock changed after the count, that row is not applied and the shelf is
   reopened for counting.
 """
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QLineEdit, QMessageBox, QStackedWidget,
-                             QWidget, QVBoxLayout)
+from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QValidator
+from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QMessageBox,
+                             QStackedWidget, QVBoxLayout, QWidget)
 
 from ... import units
+from ...i18n import t
 from ...services import catalog, counting, labels, stock
 from ...units import fmt
 from ..base import KEY_ROLE, Cell, Page, make_table, selected_key, set_rows
-from ..widgets import Card, Segmented, button, label, qty_spin
+from ..widgets import Badge, Card, QtySpin, Segmented, button, divider, label, search_edit, set_qty_unit
 from .address_ops import _summary_style
 
 UNCOUNTED = -1
+
+
+class _NoWheelCombo(QComboBox):
+    """Combo box that never steals mouse-wheel scrolling from the page."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+    def wheelEvent(self, event):              # noqa: N802 (Qt name)
+        event.ignore()
+
+
+class _CountSpin(QtySpin):
+    """Click-to-edit blind-count box: completely passive on hover and wheel; clicking unlocks it for keyboard input;
+    Enter commits and locks it again until the next click; Esc or clearing resets back to '— sayılmadı'."""
+
+    focused = pyqtSignal()
+
+    def __init__(self, unit: str | None):
+        super().__init__()
+        self._editing = False
+        self.setProperty("countBox", "true")
+        self.setRange(UNCOUNTED, 10_000_000)
+        set_qty_unit(self, unit)
+        self.setSpecialValueText(t("— sayılmadı"))
+        self.setSuffix(f" {unit}" if unit else "")
+        self.setToolTip(t("Tıklayıp değeri yazın · Enter: kilitle · Esc: sayılmadıya al"))
+        self.lineEdit().installEventFilter(self)
+        self.valueChanged.connect(self._sync_visual)
+        self.setValue(UNCOUNTED)
+        self.end_edit()
+
+    def _polish(self):
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+    def _sync_visual(self, v: float):
+        want = "true" if v != UNCOUNTED else "false"
+        if self.property("counted") != want:
+            self.setProperty("counted", want)
+            self._polish()
+
+    def begin_edit(self):
+        if self._editing:
+            return
+        self._editing = True
+        self.setReadOnly(False)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.lineEdit().setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setCursor(Qt.CursorShape.IBeamCursor)
+        self.lineEdit().setCursor(Qt.CursorShape.IBeamCursor)
+        self.setProperty("editing", "true")
+        self._polish()
+        self.setFocus(Qt.FocusReason.MouseFocusReason)
+        self.focused.emit()
+        QTimer.singleShot(0, self.lineEdit().selectAll)
+
+    def end_edit(self):
+        self._editing = False
+        self.setReadOnly(True)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.lineEdit().setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setCursor(Qt.CursorShape.ArrowCursor)
+        self.lineEdit().setCursor(Qt.CursorShape.ArrowCursor)
+        self.lineEdit().deselect()
+        self.setProperty("editing", "false")
+        self._sync_visual(self.value())
+        self._polish()
+        self.clearFocus()
+
+    def eventFilter(self, obj, event):        # noqa: N802 (Qt name)
+        if obj is self.lineEdit():
+            if event.type() == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+                if not self._editing:
+                    self.begin_edit()
+                    return True
+            elif event.type() == QEvent.Type.Wheel:
+                event.ignore()
+                return True
+        return super().eventFilter(obj, event)
+
+    def mousePressEvent(self, event):         # noqa: N802 (Qt name)
+        if not self._editing and event.button() == Qt.MouseButton.LeftButton:
+            self.begin_edit()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def stepBy(self, steps: int):             # noqa: N802 (Qt name)
+        return
+
+    def valueFromText(self, text: str) -> float:   # noqa: N802 (Qt name)
+        body = self._body(text)
+        if not body or body.startswith("—"):
+            return UNCOUNTED
+        return super().valueFromText(text)
+
+    def validate(self, text: str, pos: int):
+        body = self._body(text)
+        if not body or body == self.specialValueText():
+            return QValidator.State.Acceptable, text, pos
+        return super().validate(text, pos)
+
+    def focusOutEvent(self, event):           # noqa: N802 (Qt name)
+        super().focusOutEvent(event)
+        if self._editing:
+            self.interpretText()
+            self.end_edit()
+
+    def keyPressEvent(self, event):           # noqa: N802 (Qt name)
+        if not self._editing:
+            event.ignore()
+            return
+        k = event.key()
+        if k == Qt.Key.Key_Escape:
+            self.setValue(UNCOUNTED)
+            self.end_edit()
+            return
+        if k in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.interpretText()
+            self.end_edit()
+            return
+        super().keyPressEvent(event)
 
 
 def _d(ts, hm=False) -> str:
@@ -96,7 +222,8 @@ class CountPage(Page):
     # ================================================================ tab: open count
     def _build_ac(self, lay):
         card = Card("Sayılacak rafları seçin",
-                    "Ctrl / Shift ile birden çok raf seçin. Hiç sayılmamış ve en uzun süredir sayılmayan raflar üstte.")
+                    "Ctrl / Shift ile birden çok raf seçin. Hiç sayılmamış ve en uzun süredir sayılmayan raflar üstte.",
+                    icon_name="pin")
         self.f_filter = QLineEdit()
         self.f_filter.setPlaceholderText("Raf ara (ör. ANA:A, KUCUK)…")
         self.f_filter.textChanged.connect(self._load_open)
@@ -109,6 +236,9 @@ class CountPage(Page):
         self.f_open_note = QLineEdit()
         self.f_open_note.setPlaceholderText("Not (isteğe bağlı): ör. ay sonu sayımı")
         row.addWidget(self.f_open_note, 1)
+        self.b_close = button("Sayımı kapat", "x", tip="Seçili raflardaki açık sayımı kapatır; stok değişmez")
+        self.b_close.clicked.connect(self._close_selected)
+        row.addWidget(self.b_close)
         self.b_open = button("Seçili rafları sayıma aç", "edit", variant="primary")
         self.b_open.clicked.connect(self._open_selected)
         row.addWidget(self.b_open)
@@ -120,6 +250,7 @@ class CountPage(Page):
             rows = counting.shelf_overview(s)
         q = self.f_filter.text().strip().upper()
         rows = [r for r in rows if q in r["location"]]
+        self._count_of = {r["location"]: (r["count_id"], r["state"]) for r in rows if r["count_id"]}
         state = {"OPEN": ("Sayılmayı bekliyor", "primary"), "COUNTED": ("Onay bekliyor", "warning")}
         set_rows(self.t_shelves, [[r["location"], r["items"],
                                    Cell(_d(r["last"]) if r["last"] else "Hiç sayılmadı",
@@ -139,9 +270,33 @@ class CountPage(Page):
         return out
 
     def _sel_changed(self):
-        n = len(self._selected_shelves())
+        sel = self._selected_shelves()
+        busy = [a for a in sel if a in getattr(self, "_count_of", {})]
+        n = len(sel) - len(busy)
         self.b_open.setText(f"{n} rafı sayıma aç" if n else "Seçili rafları sayıma aç")
         self.b_open.setEnabled(n > 0)
+        self.b_close.setText(f"{len(busy)} sayımı kapat" if len(busy) > 1 else "Sayımı kapat")
+        self.b_close.setEnabled(bool(busy))
+
+    def _close_selected(self):
+        """Closes the open counts of the selected shelves: stock does not change, the shelves are free again."""
+        picked = [(a, *self._count_of[a]) for a in self._selected_shelves() if a in self._count_of]
+        if not picked:
+            return self.ctx.fail("Açık sayımı olan bir raf seçin")
+        waiting = [a for a, _cid, st in picked if st == "COUNTED"]
+        text = f"{len(picked)} rafın sayımı kapatılsın mı? Stok değişmez."
+        if waiting:
+            text += f"\n\nSayılmış ve onay bekleyen {len(waiting)} rafın farkları işlenmez: {', '.join(waiting[:6])}"
+        if QMessageBox.question(self, "Sayımı kapat", text) != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            with self.ctx.scope() as s:
+                for _a, cid, _st in picked:
+                    counting.cancel(s, cid, self.ctx.username)
+        except counting.CountError as e:
+            return self.ctx.fail(str(e), "Sayım kapatılamadı")
+        self.ctx.ok(f"{len(picked)} sayım kapatıldı; stok değişmedi", "Sayım")
+        self.ctx.data_changed.emit()
 
     def _open_selected(self):
         addrs = self._selected_shelves()
@@ -162,25 +317,44 @@ class CountPage(Page):
     def _build_say(self, lay):
         top = QHBoxLayout()
         top.setSpacing(14)
-        left = Card("Sayılacak raflar", "Birini seçin veya rafın QR'ını okutun")
-        self.t_tasks = make_table(["No", "Raf", "Kalem", "Açan"], stretch=1, sort=(0, Qt.SortOrder.AscendingOrder))
+        left = Card("Sayılacak raflar", "Birini seçin veya rafın QR'ını okutun", icon_name="list")
+        self.t_tasks = make_table(["No", "Raf", "Kalem", "Açan"], stretch=1, widths={0: 42, 2: 52, 3: 64},
+                                  sort=(0, Qt.SortOrder.AscendingOrder))
         self.t_tasks.itemSelectionChanged.connect(self._task_selected)
         left.body.addWidget(self.t_tasks, 1)
-        left.setMaximumWidth(420)
+        left.setMinimumWidth(308)
+        left.setMaximumWidth(350)
         top.addWidget(left)
 
-        right = Card("Rafta ne görüyorsanız yazın", "Sistem miktarı gösterilmez. Rafta yoksa 0 yazın.")
+        right = Card("Rafta ne görüyorsanız yazın", "Sistem miktarı gösterilmez. Rafta yoksa 0 yazın.", icon_name="edit")
         self.count_title = label("", h2=True)
-        right.body.addWidget(self.count_title)
+        self.progress_badge = Badge("", "primary")
+        self.progress_badge.hide()
+        right.actions.addWidget(self.count_title)
+        right.actions.addWidget(self.progress_badge)
+
+        bar = QHBoxLayout()
+        bar.setSpacing(8)
         self.scan = QLineEdit()
         self.scan.setPlaceholderText("Raf veya parti barkodunu okutun (her okutma +1 kutu)")
         self.scan.returnPressed.connect(self.on_scan)
-        right.body.addWidget(self.scan)
-        self.table = make_table(["Stok kodu", "Ürün", "Parti", "Sayılan"], stretch=1, widths={3: 170}, keep=[0, 2])
+        bar.addWidget(self.scan, 3)
+        self.f_row_search = search_edit("Tabloda ara (kod, ürün, parti)…")
+        self.f_row_search.textChanged.connect(self._apply_row_filter)
+        bar.addWidget(self.f_row_search, 2)
+        self.only_uncounted = QCheckBox("Yalnız sayılmayanlar")
+        self.only_uncounted.toggled.connect(self._apply_row_filter)
+        bar.addWidget(self.only_uncounted)
+        right.body.addLayout(bar)
+
+        self.table = make_table(["Stok kodu", "Ürün", "Parti", "Sayılan"], stretch=1, widths={3: 175}, keep=[0, 2])
+        self.table.setObjectName("countTable")
         self.table.setSortingEnabled(False)
+        self.table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         right.body.addWidget(self.table, 1)
         add = QHBoxLayout()
-        self.f_new = QComboBox()
+        self.f_new = _NoWheelCombo()
         self.f_new.setEditable(True)
         self.f_new.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         add.addWidget(self.f_new, 1)
@@ -188,13 +362,17 @@ class CountPage(Page):
         b.clicked.connect(self.add_row)
         add.addWidget(b)
         right.body.addLayout(add)
+        right.body.addWidget(divider())
+        foot = QHBoxLayout()
+        foot.setSpacing(12)
         self.summary = label("", wrap=True)
         self.summary.setTextFormat(Qt.TextFormat.RichText)
-        right.body.addWidget(self.summary)
+        foot.addWidget(self.summary, 1)
         self.go = button("Sayımı gönder", "check", variant="primary")
-        self.go.setMinimumHeight(42)
+        self.go.setMinimumHeight(40)
         self.go.clicked.connect(self.submit)
-        right.body.addWidget(self.go)
+        foot.addWidget(self.go)
+        right.body.addLayout(foot)
         top.addWidget(right, 1)
         lay.addLayout(top, 1)
 
@@ -235,6 +413,12 @@ class CountPage(Page):
                 self.addr = s.get(counting.Location, cnt.location_id).full_code
                 self.rows = [dict(r, product_id=r["pid"], counted=UNCOUNTED) for r in counting.rows_to_count(s, cid)]
         self.count_title.setText(f"#{cid} · {self.addr}" if cid else "")
+        self.f_row_search.blockSignals(True)
+        self.f_row_search.clear()
+        self.f_row_search.blockSignals(False)
+        self.only_uncounted.blockSignals(True)
+        self.only_uncounted.setChecked(False)
+        self.only_uncounted.blockSignals(False)
         self._fill_new_products()
         self._render()
 
@@ -257,20 +441,30 @@ class CountPage(Page):
                                else stock.batch_label(r["batch"]), ""] for r in self.rows])
         self.spins = []
         for i, r in enumerate(self.rows):
-            sp = qty_spin(r["unit"], UNCOUNTED)
-            sp.setSpecialValueText("— sayılmadı")
+            sp = _CountSpin(r["unit"])
             sp.setValue(r["counted"])
-            sp.setSuffix(f" {r['unit']}")
             sp.valueChanged.connect(lambda v, i=i: self._counted(i, v))
+            sp.focused.connect(lambda i=i: self.table.selectRow(i))
             self.table.setCellWidget(i, 3, sp)
             self.spins.append(sp)
         self.table.empty_text = ("Rafta sistemde stok yok — bulduğunuz ürünü aşağıdan ekleyin" if self.count_id
                                  else "Soldan sayılacak rafı seçin")
+        self._apply_row_filter()
         self.table.viewport().update()
         self._update()
 
+    def _apply_row_filter(self, *_):
+        q = self.f_row_search.text().strip().lower()
+        only = self.only_uncounted.isChecked()
+        for i, r in enumerate(self.rows):
+            hide = only and r["counted"] != UNCOUNTED
+            if not hide and q:
+                hay = f"{r['sku']} {r['name']} {r['batch'] or ''}".lower()
+                hide = q not in hay
+            self.table.setRowHidden(i, hide)
+
     def _counted(self, i: int, v: float):
-        self.rows[i]["counted"] = units.norm(v)
+        self.rows[i]["counted"] = UNCOUNTED if v == UNCOUNTED else units.norm(v)
         self._update()
 
     def add_row(self):
@@ -282,7 +476,7 @@ class CountPage(Page):
         self.rows.append({"product_id": pid, "pid": pid, "sku": p["sku"], "name": p["name"], "unit": p["unit"],
                           "batch": None, "system": 0, "counted": UNCOUNTED})
         self._render()
-        self.spins[-1].setFocus()
+        self.spins[-1].begin_edit()
         self._fill_new_products()
 
     def on_scan(self):
@@ -345,6 +539,13 @@ class CountPage(Page):
         self.summary.setText(text)
         _summary_style(self.summary, tone)
         self.go.setEnabled(tone == "ok" and self.ctx.can("count"))
+        if self.count_id and self.rows:
+            done = sum(1 for r in self.rows if r["counted"] != UNCOUNTED)
+            self.progress_badge.set(t("{} / {} sayıldı").format(done, len(self.rows)),
+                                    "success" if done == len(self.rows) else "primary")
+            self.progress_badge.show()
+        else:
+            self.progress_badge.hide()
 
     def submit(self):
         text, tone = self._state()
@@ -370,19 +571,24 @@ class CountPage(Page):
     def _build_onay(self, lay):
         row = QHBoxLayout()
         row.setSpacing(14)
-        left = Card("Onay bekleyen sayımlar", "Sayılmış, farkı olan raflar")
-        self.t_rev = make_table(["No", "Raf", "Sayan", "Fark"], stretch=1, sort=(0, Qt.SortOrder.AscendingOrder))
+        left = Card("Onay bekleyen sayımlar", "Sayılmış, farkı olan raflar", icon_name="alert")
+        self.t_rev = make_table(["No", "Raf", "Sayan", "Fark"], stretch=1, widths={0: 42, 2: 68, 3: 48},
+                                sort=(0, Qt.SortOrder.AscendingOrder))
         self.t_rev.itemSelectionChanged.connect(self._rev_selected)
         left.body.addWidget(self.t_rev, 1)
-        left.setMaximumWidth(420)
+        left.setMinimumWidth(308)
+        left.setMaximumWidth(350)
         row.addWidget(left)
-        right = Card("Farklar", "Onaylanana kadar stok değişmez. Onaylayan, sayan kişi olamaz.")
+        right = Card("Farklar", "Onaylanana kadar stok değişmez. Onaylayan, sayan kişi olamaz.", icon_name="sliders")
         self.t_diff = make_table(["Stok kodu", "Ürün", "Parti", "Sistem", "Sayılan", "Fark"], stretch=1, keep=[0, 2])
         right.body.addWidget(self.t_diff, 1)
         dec = QHBoxLayout()
         self.f_dec = QLineEdit()
         self.f_dec.setPlaceholderText("Not (isteğe bağlı): ör. yeniden sayıldı, doğru")
         dec.addWidget(self.f_dec, 1)
+        cl = button("Farkları işlemeden kapat", "x", tip="Sayım kapanır, stok değişmez. Raf yeniden işlem görebilir")
+        cl.clicked.connect(self._close_review)
+        dec.addWidget(cl)
         rc = button("Yeniden saydır", "repeat")
         rc.clicked.connect(lambda: self._decide(False))
         ok = button("Onayla ve stoğa işle", "check", variant="primary")
@@ -390,12 +596,12 @@ class CountPage(Page):
         dec.addWidget(rc)
         dec.addWidget(ok)
         right.body.addLayout(dec)
-        open_card = Card("Sayılmayı bekleyenler", "Gerekmiyorsa iptal edin")
+        open_card = Card("Sayılmayı bekleyenler", "Gerekmiyorsa kapatın", icon_name="clock")
         self.t_open = make_table(["No", "Raf", "Açan", "Tarih"], stretch=1, sort=(0, Qt.SortOrder.AscendingOrder),
                                  min_height=80)
         self.t_open.setMaximumHeight(220)
         open_card.body.addWidget(self.t_open)
-        cb = button("Seçili sayımı iptal et", "x")
+        cb = button("Seçili sayımı kapat", "x")
         cb.clicked.connect(self._cancel_open)
         open_card.body.addWidget(cb, 0, Qt.AlignmentFlag.AlignRight)
         rcol = QVBoxLayout()
@@ -460,6 +666,22 @@ class CountPage(Page):
             self.ctx.ok(f"Sayım #{cid}: {res['applied']} fark stoğa işlendi", "Sayım onayı")
         self.ctx.data_changed.emit()
 
+    def _close_review(self):
+        cid = selected_key(self.t_rev)
+        if cid is None:
+            return self.ctx.fail("Soldan bir sayım seçin")
+        if QMessageBox.question(self, "Farkları işlemeden kapat",
+                                f"Sayım #{cid} kapatılsın mı? Farklar stoğa işlenmez.") != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            with self.ctx.scope() as s:
+                counting.cancel(s, cid, self.ctx.username, self.f_dec.text())
+        except counting.CountError as e:
+            return self.ctx.fail(str(e), "Sayım kapatılamadı")
+        self.f_dec.clear()
+        self.ctx.ok(f"Sayım #{cid} kapatıldı; farklar işlenmedi, stok değişmedi", "Sayım")
+        self.ctx.data_changed.emit()
+
     def _cancel_open(self):
         cid = selected_key(self.t_open)
         if cid is None:
@@ -469,12 +691,12 @@ class CountPage(Page):
                 counting.cancel(s, cid, self.ctx.username)
         except counting.CountError as e:
             return self.ctx.fail(str(e))
-        self.ctx.ok(f"Sayım #{cid} iptal edildi")
+        self.ctx.ok(f"Sayım #{cid} kapatıldı; stok değişmedi")
         self.ctx.data_changed.emit()
 
     # ================================================================ tab: history
     def _build_gecmis(self, lay):
-        card = Card("Sayım geçmişi", "Son 90 gün")
+        card = Card("Sayım geçmişi", "Son 90 gün", icon_name="clock")
         self.acc = label("", muted=True)
         card.actions.addWidget(self.acc)
         self.t_hist = make_table(["No", "Tarih", "Raf", "Açan", "Sayan", "Satır", "Farksız", "İşlenen fark",

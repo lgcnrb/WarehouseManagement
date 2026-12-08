@@ -13,8 +13,8 @@ from ..widgets import Card, button, qty_spin, search_edit
 VALUE = Qt.ItemDataRole.UserRole                         # the number behind a min / max cell (0 = not set)
 
 
-def _text(v: float) -> str:
-    return fmt(v) if v else "—"
+def _text(v: float | None) -> str:
+    return fmt(v) if v is not None else "—"
 
 
 class _QtyDelegate(QStyledItemDelegate):
@@ -28,7 +28,6 @@ class _QtyDelegate(QStyledItemDelegate):
     def createEditor(self, parent, option, index):
         sp = qty_spin(self.page.units[index.row()])
         sp.setParent(parent)
-        sp.setSpecialValueText("—")
         sp.setAlignment(Qt.AlignmentFlag.AlignCenter)
         return sp
 
@@ -45,7 +44,7 @@ class _QtyDelegate(QStyledItemDelegate):
 
 class RulesPage(Page):
     title = "Kritik stok kuralları"
-    subtitle = "Min = kritik seviye, Max = hedef seviye (transfer önerileri bu değere göre hesaplanır)"
+    subtitle = "Min = kritik seviye, max = hedef seviye. Her iki değer 0 ise bu depoda stok hedefi izlenmez."
 
     def external_change(self):
         """Data changed elsewhere: not refreshed under the user's unsaved edits; refreshed when shown again."""
@@ -85,7 +84,7 @@ class RulesPage(Page):
         super().refresh()
         with self.ctx.scope() as s:
             prods = catalog.list_products(s, self.search.text())
-            rules = stock.get_rules(s)
+            rules = stock.get_rules(s, include_disabled=True)
         self.pids, self.units = [p["id"] for p in prods], [p["unit"] for p in prods]
         self.orig = []
         t = self.table
@@ -99,9 +98,8 @@ class RulesPage(Page):
             it.setFlags(Qt.ItemFlag.ItemIsEnabled)
             t.setItem(r, 0, it)
             vals = []
-            for i, wh in enumerate(("ANA", "KUCUK")):
-                mn, mx = rules.get((p["id"], wh), (0, None))
-                vals += [mn or 0, mx or 0]
+            for wh in ("ANA", "KUCUK"):
+                vals.extend(rules.get((p["id"], wh), (None, None)))
             for c, v in enumerate(vals, 1):
                 cell = QTableWidgetItem(_text(v))
                 cell.setData(VALUE, v)
@@ -112,10 +110,10 @@ class RulesPage(Page):
         t.setUpdatesEnabled(True)
         self.save_btn.setText("Değişiklikleri kaydet")
 
-    def values(self) -> list[list[float]]:
+    def values(self) -> list[list[float | None]]:
         """[ANA min, ANA max, KÜÇÜK min, KÜÇÜK max] per row, as in the table now."""
         t = self.table
-        return [[float(t.item(r, c).data(VALUE) or 0) for c in range(1, 5)] for r in range(t.rowCount())]
+        return [[t.item(r, c).data(VALUE) for c in range(1, 5)] for r in range(t.rowCount())]
 
     def mark_changed(self):
         n = sum(1 for a, b in zip(self.values(), self.orig) if a != b)
@@ -129,10 +127,10 @@ class RulesPage(Page):
                         mn, mx = now[i * 2], now[i * 2 + 1]
                         if (mn, mx) == (before[i * 2], before[i * 2 + 1]):
                             continue                     # only what was changed is written
-                        if mn or mx:
-                            stock.set_rule(s, pid, wh, mn, mx or None)
-                        else:
-                            stock.clear_rule(s, pid, wh)
+                        if mn is not None or mx is not None:
+                            if mx == 0 and mn:
+                                mx = None
+                            stock.set_rule(s, pid, wh, mn or 0, mx)
         except stock.StockError as e:
             return self.ctx.fail(str(e))
         self.ctx.ok("Kurallar kaydedildi")

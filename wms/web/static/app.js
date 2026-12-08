@@ -39,6 +39,8 @@ const L = {
   userH: "Kullanıcı", noLot: "partisiz", noStock: "Depoda stoğu yok", lastMove: "Son hareket", productInfo: "Ürün bilgisi",
   definedShelves: "Tanımlı raflar", machines: "Kullanıldığı makineler", machineH: "Makine", lineH: "Hat", stationH: "İstasyon", enlarge: "Büyütmek için tıklayın", toList: "Listeye dön", alts: "Muadil ürünler", ruleNone: "kural yok",
   min: "min", target: "hedef", critical: "kritik", inMachines: "makinede / hatta", supplier: "Tedarikçi:", unitW: "birim:",
+  copySku: "Stok kodunu kopyala", skuCopied: "Stok kodu kopyalandı", quickReceive: "Mal geldi", quickTransfer: "Transfer",
+  quickIssue: "Kullanıldı", quickLabel: "Etiket",
 };
 L.desktopOnly = "Bu sayfa şimdilik yalnızca masaüstü uygulamasında kullanılabilir.";
 let TR = {}, LANG = "tr";
@@ -186,9 +188,14 @@ function card(title, sub, actions, ...body) {
     h("div", { class: "tt" }, title ? h("b", { text: title }) : null, sub ? h("div", { class: "sub", text: sub }) : null),
     ...(actions || [])) : null, ...body);
 }
-function kpi(title, icon, tone) {                       // KpiCard: title, icon bubble, value, sub line
+function kpi(title, icon, tone, onClick) {             // KpiCard: title, icon bubble, value, sub line
   const v = h("div", { class: "v", text: "—" }), s = h("div", { class: "s" });
-  const el = h("div", { class: "kpi" }, h("div", { class: "kh" }, h("div", { class: "l", text: title }),
+  const attrs = { class: "kpi" + (onClick ? " click" : "") };
+  if (onClick) {
+    attrs.role = "button"; attrs.tabindex = "0"; attrs.onclick = onClick;
+    attrs.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } };
+  }
+  const el = h("div", attrs, h("div", { class: "kh" }, h("div", { class: "l", text: title }),
     h("span", { class: "bub " + (tone || "primary") }, ic(icon))), v, s);
   el.set = (value, sub, subTone) => { v.textContent = value; s.textContent = sub || ""; s.className = "s" + (subTone ? " tone-" + subTone : ""); };
   return el;
@@ -229,16 +236,22 @@ function table(cols, rows, opts = {}) {
   const tb = h("tbody"), wrap = h("div", { class: "tbl" + (opts.cap ? " cap" : "") });
   let sortCol = opts.sort ?? -1, asc = !opts.desc, selected = new Set();
   const val = c => isObj(c) ? (c.v ?? c.t) : c;
-  const sorted = () => sortCol < 0 ? rows : [...rows].sort((a, b) => {
-    const x = val(a.cells[sortCol]), y = val(b.cells[sortCol]);
-    const r = (typeof x === "number" && typeof y === "number") ? x - y : String(x ?? "").localeCompare(String(y ?? ""), LANG, { numeric: true });
-    return asc ? r : -r;
-  });
+  const compare = new Intl.Collator(LANG, { numeric: true }).compare;
+  let sortedRows;
+  const sorted = () => {
+    if (sortCol < 0) return rows;
+    return sortedRows ??= [...rows].sort((a, b) => {
+      const x = val(a.cells[sortCol]), y = val(b.cells[sortCol]);
+      const comparison = typeof x === "number" && typeof y === "number" ? x - y : compare(String(x ?? ""), String(y ?? ""));
+      return asc ? comparison : -comparison;
+    });
+  };
   const api_ = {};
   const rowKeys = new WeakMap();
   const draw = () => {
     if (!rows.length) { tb.replaceChildren(h("tr", {}, h("td", { colspan: cols.length, class: "empty", text: opts.empty || t("noResults") }))); return; }
-    tb.replaceChildren(...sorted().map(r => {
+    const fragment = document.createDocumentFragment();
+    for (const r of sorted()) {
       const row = h("tr", { class: [r.cls, selected.has(r.key) ? "sel" : "", opts.onOpen || opts.select ? "click" : ""].filter(Boolean).join(" ") },
         r.cells.map((c, i) => {
           const o = isObj(c) ? c : { t: c }, col = cols[i] || {};
@@ -258,8 +271,8 @@ function table(cols, rows, opts = {}) {
           }
         });
       }
-      row.addEventListener("click", e => {
-        if (!opts.select || e.target.closest("button,a,input,select")) return;
+      if (opts.select) row.addEventListener("click", e => {
+        if (e.target.closest("button,a,input,select")) return;
         if (opts.select === "multi" && (e.ctrlKey || e.metaKey || matchMedia("(pointer: coarse)").matches)) { if (selected.has(r.key)) selected.delete(r.key); else selected.add(r.key); }
         else if (opts.select === "multi" && e.shiftKey && selected.size) {
           const list = sorted().map(x => x.key), last = [...selected].pop(), a = list.indexOf(last), b = list.indexOf(r.key);
@@ -270,11 +283,12 @@ function table(cols, rows, opts = {}) {
         if (opts.detail && selected.size) Promise.resolve(shown).then(() => reveal(opts.detail(), wrap));
       });
       if (opts.onOpen) row.addEventListener("dblclick", () => opts.onOpen(r.key));
-      return row;
-    }));
+      fragment.append(row);
+    }
+    tb.replaceChildren(fragment);
   };
   const ths = cols.map((c, i) => {
-    const sort = () => { asc = sortCol === i ? !asc : true; sortCol = i; mark(); draw(); };
+    const sort = () => { asc = sortCol === i ? !asc : true; sortCol = i; sortedRows = undefined; mark(); draw(); };
     return h("th", { text: c.t, scope: "col", tabindex: c.t ? 0 : null, onclick: sort, onkeydown: e => {
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sort(); }
     } });
@@ -292,7 +306,17 @@ function table(cols, rows, opts = {}) {
     selected: () => [...selected],
     selectedRows: () => rows.filter(r => selected.has(r.key)),
     sync: () => opts.onSelect?.(api_.selected()),        // after setRows(rows, true): buttons follow what is still selected
-    setRows: (nr, keep) => { rows = nr; selected = keep ? new Set([...selected].filter(k => rows.some(r => r.key === k))) : new Set(); draw(); },
+    setRows: (nr, keep) => {
+      rows = nr;
+      sortedRows = undefined;
+      if (keep && selected.size) {
+        const keys = new Set(rows.map(row => row.key));
+        selected = new Set([...selected].filter(key => keys.has(key)));
+      } else {
+        selected.clear();
+      }
+      draw();
+    },
     selectAll: on => { selected = on ? new Set(rows.map(r => r.key)) : new Set(); draw(); if (opts.onSelect) opts.onSelect(api_.selected()); },
     select: (key, fire) => { selected = new Set([key]); draw(); if (fire && opts.onSelect) opts.onSelect(api_.selected()); },
   });
@@ -366,6 +390,11 @@ function render() {
   const key = ALIAS[page] || page;
   if ((ME.hosted || {})[key]) { location.replace(ME.hosted[key]); return; }   // a page inside another page (old links)
   const allowed = (ME.nav || []).map(n => n.key);
+  if (key === "operations" && allowed.includes("area_ops") &&
+      ["area_out", "issue", "area_close"].includes(rest[0])) {
+    location.replace("#/area_ops/" + rest.join("/"));
+    return;
+  }
   const k = allowed.includes(key) ? key : "dashboard";
   document.querySelectorAll("nav a").forEach(a => {
     a.classList.toggle("on", a.dataset.key === k);
@@ -792,7 +821,8 @@ async function productInfo(id) {
   if (slots.length) photoLink.append(photo);
   const photoPanel = h("div", { class: "fix col" }, slots.length ? photoLink : photo, slots.length > 1
     ? seg(slots.map(slot => [slot, photoNames[slot]]), slots[0], showPhoto) : null);
-  const tech = h("table", { class: "kv" }, h("tbody", {}, d.tech.map(([a, b]) => h("tr", {}, h("td", { class: "muted", text: a }), h("td", { text: b })))));
+  const specGrid = h("div", { class: "spec-grid" }, d.tech.map(([a, b]) => h("div", { class: "spec-cell" },
+    h("span", { class: "muted small", text: a }), h("b", { text: b }))));
   const tabs = h("div", { class: "tabbody" });
   const stockT = table([{ t: "Depo" }, { t: t("place") }, { t: t("kind") }, { t: t("lot") }, { t: t("qty"), n: 1, b: 1 }, { t: t("expiry") }],
     d.stock.map((r, i) => ({ key: i, cells: [tr(r.wh_name), r.location, tr(r.kind_name), r.batch_label || t("noLot"), { t: `${fmt(r.qty)} ${unit}`, v: r.qty },
@@ -800,23 +830,46 @@ async function productInfo(id) {
     { empty: t("noStock") });
   const moves = table([{ t: t("date") }, { t: t("op") }, { t: t("qty"), n: 1 }, { t: t("from") }, { t: t("to") }, { t: t("lot") }, { t: t("userH") }, { t: "Makine / ref" }],
     d.recent.map((m, i) => ({ key: i, cls: m.reversed ? "undone" : "", cells: [{ t: dt(m.ts), v: m.ts }, tr(m.type_label), { t: fmt(m.qty), v: m.qty }, m.from, m.to, m.batch, m.user, m.ref] })));
-  const more = h("div", {}, h("b", { text: t("definedShelves") }), h("div", { text: `${t("ana")}: ${(d.addresses.ANA || []).join(", ") || "—"}` }),
-    h("div", { text: `${t("kucuk")}: ${(d.addresses.KUCUK || []).join(", ") || "—"}` }), h("br"), h("b", { text: t("machines") }),
-    d.machine_places.length ? h("table", { class: "kv" }, h("tbody", {},
-      h("tr", {}, ["machineH", "lineH", "stationH"].map(x => h("td", { class: "muted", text: t(x) }))),
-      d.machine_places.map(m => h("tr", {}, [m.name, m.line, m.station].map(x => h("td", { text: x || "—" }))))))
-      : h("div", { text: "—" }),
-    d.alternatives.length ? [h("br"), h("b", { text: t("alts") }), ...d.alternatives.map(a => h("div", { text: `${a.sku} · ${a.name || ""} — ${fmt(a.available)} ${tr(a.unit)}` }))] : null);
-  const tabSeg = seg([["s", `${t("stockInStore")} · ${d.stock.length}`], ["r", t("rulesMachines")], ["m", t("recent")]], "s",
+  const addrPills = list => (list && list.length ? list.map(a => h("span", { class: "pill primary mono", text: a })) : [h("span", { class: "muted", text: "—" })]);
+  const more = h("div", { class: "col" },
+    h("div", {}, h("b", { text: t("definedShelves") }),
+      h("div", { class: "bar small" }, h("span", { class: "muted", text: t("ana") + ":" }), ...addrPills(d.addresses.ANA)),
+      h("div", { class: "bar small" }, h("span", { class: "muted", text: t("kucuk") + ":" }), ...addrPills(d.addresses.KUCUK))),
+    h("div", {}, h("b", { text: t("machines") }),
+      d.machine_places.length ? h("table", { class: "kv" }, h("tbody", {},
+        h("tr", {}, ["machineH", "lineH", "stationH"].map(x => h("td", { class: "muted", text: t(x) }))),
+        d.machine_places.map(m => h("tr", {}, [m.name, m.line, m.station].map(x => h("td", { text: x || "—" }))))))
+        : h("div", { class: "muted", text: "—" })),
+    d.alternatives.length ? h("div", {}, h("b", { text: t("alts") }), ...d.alternatives.map(a => h("div", { class: "bar small" },
+      h("b", { text: a.sku }), h("span", { text: a.name || "" }), h("span", { class: "pill " + (a.available > 0 ? "success" : ""), text: `${fmt(a.available)} ${tr(a.unit)}` })))) : null);
+  const tabSeg = seg([["s", `${t("stockInStore")} · ${d.stock.length}`], ["r", t("rulesMachines")], ["m", `${t("recent")} · ${d.recent.length}`]], "s",
     v => tabs.replaceChildren(v === "s" ? stockT.el : v === "r" ? more : moves.el));
   tabs.append(stockT.el);
-  const dd = dialog(`${t("productInfo")} · ${p.sku}`, h("div", { class: "pinfo" },
-    h("div", { class: "row" }, h("div", { class: "w2" }, h("h1", { text: p.sku }), h("h3", { text: p.name }),
-      h("div", { class: "muted", text: [`${p.brand} ${modelOf(p)}`.trim(), tr(p.category || "Kategorisiz"), `${t("unitW")} ${unit}`].join(" · ") }),
-      h("div", {}, h("b", { text: t("ifsL") + ": " }), h("span", { class: p.ifs_state === "approved" ? "" : "tone-danger",
-        text: p.ifs_state === "pending" ? `${p.ifs_code} · ${t("ifsWait")}` : p.ifs_code || t("ifsYok") })),
-      d.tech.length ? [h("b", { text: t("techInfo") }), tech] : null, p.description ? h("div", { text: p.description }) : null,
-      p.supplier ? h("div", {}, h("b", { text: t("supplier") + " " }), p.supplier) : null), photoPanel),
+  const ifsTone = p.ifs_state === "approved" ? "success" : p.ifs_state === "pending" ? "warning" : "danger";
+  const ifsLabel = p.ifs_state === "pending" ? `${p.ifs_code} · ${t("ifsWait")}` : p.ifs_code || t("ifsYok");
+  const copySku = btn("", "copy", "ghost", () => {
+    if (navigator.clipboard) navigator.clipboard.writeText(p.sku).then(() => toast(t("skuCopied"), "ok")).catch(() => {});
+  }, t("copySku"));
+  let dd;
+  const jump = href => { dd.close(); go(href); };
+  const quickActs = [];
+  if (p.active !== false && can("operate")) {
+    quickActs.push(btn(t("quickReceive"), "inbox", "", () => jump("#/operations/receive/" + p.id)),
+      btn(t("quickTransfer"), "truck", "", () => jump("#/operations/transfer/" + p.id)),
+      btn(t("quickIssue"), "check", "", () => jump("#/operations/issue/" + p.id)));
+  }
+  if (p.active !== false && can("labels")) quickActs.push(btn(t("quickLabel"), "tag", "", () => jump("#/labels")));
+  dd = dialog(`${t("productInfo")} · ${p.sku}`, h("div", { class: "pinfo" },
+    h("div", { class: "pinfo-hero" }, h("div", { class: "w2 col" },
+      h("div", { class: "bar" }, h("h1", { text: p.sku }), copySku,
+        h("span", { class: "pill primary", text: tr(p.category || "Kategorisiz") }),
+        h("span", { class: "pill", text: unit }),
+        h("span", { class: "pill " + ifsTone, text: ifsLabel })),
+      h("h3", { text: p.name }),
+      h("div", { class: "muted", text: [p.brand, modelOf(p), p.supplier].filter(Boolean).join(" · ") }),
+      quickActs.length ? h("div", { class: "bar" }, ...quickActs) : null,
+      d.tech.length ? [h("b", { text: t("techInfo") }), specGrid] : null,
+      p.description ? h("div", { class: "muted", text: p.description }) : null), photoPanel),
     h("div", { class: "kpis" }, k1, k2, k3, k4), tabSeg, tabs,
     h("div", { class: "muted small", text: d.last_move ? `${t("lastMove")}: ${dt(d.last_move)}` : "" })),
     can("catalog") ? [{ text: t("edit"), icon: "edit", cls: "", onclick: () => { dd.close(); productEdit(p.id); } }] : [], true);

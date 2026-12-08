@@ -49,7 +49,10 @@ def test_add_blocks_same_name_and_warns_about_look_alikes(eng):
         with pytest.raises(picklists.SimilarExists) as e:
             picklists.add(s, picklists.BRAND, "Fessto")
         assert e.value.similar == ["Festo"]
-        assert picklists.add(s, picklists.BRAND, "Fessto", confirm_similar=True) == "Fessto"   # confirmed: really another
+        with pytest.raises(picklists.SimilarExists):
+            picklists.add(s, picklists.BRAND, "Fessto", confirm_similar=True)
+        with authz.acting("ADMIN", "admin"):
+            assert picklists.add(s, picklists.BRAND, "Fessto", confirm_similar=True) == "Fessto"   # confirmed: really another
     with authz.acting("OPERATOR", "ali"), session_scope(eng) as s:
         with pytest.raises(picklists.PickListError):                        # operators cannot add
             picklists.add(s, picklists.BRAND, "Bosch")
@@ -155,7 +158,7 @@ def test_product_form_ticks_locations_picks_equivalents_and_keeps_two_photos(eng
     from wms.ui.base import Context
     from wms.ui.dialogs import ProductDialog
     with session_scope(eng) as s:
-        for a in ("ANA:A1-1", "ANA:A1-2", "KUCUK:K1-1"):
+        for a in ("ANA:A1-1", "ANA:A1-2", "KUCUK:STOK"):
             stock.add_location(s, a)
         pid = _p(s, "SKF", "6204").id
         other = _p(s, "SKF", "6205").sku
@@ -165,9 +168,7 @@ def test_product_form_ticks_locations_picks_equivalents_and_keeps_two_photos(eng
     assert not hasattr(dlg.addrs, "setText") and not dlg.alts.box.isEditable()       # nothing typed
     lst = dlg.addrs.list
     lst.item(1).setCheckState(Qt.CheckState.Checked)                                # ANA:A1-2
-    dlg.addrs.wh.set_current("KUCUK")
-    dlg.addrs.list.item(0).setCheckState(Qt.CheckState.Checked)                     # KUCUK:K1-1
-    assert dlg.addrs.value() == ["ANA:A1-2", "KUCUK:K1-1"]
+    assert dlg.addrs.value() == ["ANA:A1-2"]
     dlg.alts.box.setCurrentIndex(dlg.alts.box.findData(other))
     dlg.alts._add()
     old_code = dlg.data["sku"]
@@ -186,7 +187,7 @@ def test_product_form_ticks_locations_picks_equivalents_and_keeps_two_photos(eng
     assert dlg.result() == 1, dlg.err.text()
     with session_scope(eng) as s:
         p = s.get(Product, pid)
-        assert stock.product_addresses(s, pid) == ["ANA:A1-2", "KUCUK:K1-1"]
+        assert stock.product_addresses(s, pid) == ["ANA:A1-2"]
         assert [a["sku"] for a in maintenance.alternatives(s, pid)] == [other]
         assert maintenance.photo_path(p, 1) and maintenance.photo_path(p, 2)
         assert maintenance.photo_path(p, 1) != maintenance.photo_path(p, 2)
@@ -205,10 +206,10 @@ def test_transfer_side_list_tabs_per_store_and_click_fills_the_form(eng):
     from wms.ui.pages.operations_defs import GROUPS
     assert [g[1] for g in GROUPS][1:3] == ["2 · Rafa koy", "3 · Küçük depoya gönder"]
     with session_scope(eng) as s:
-        for a in ("ANA:A1-1", "KUCUK:K1-1"):
+        for a in ("ANA:A1-1", "KUCUK:STOK"):
             stock.add_location(s, a)
         pid = _p(s, "SKF", "6204").id
-        stock.set_product_addresses(s, pid, ["ANA:A1-1", "KUCUK:K1-1"])
+        stock.set_product_addresses(s, pid, ["ANA:A1-1", "KUCUK:STOK"])
         lot = stock.receive(s, pid, 6).batch
         stock.putaway(s, pid, 6, "ANA:GIRIS", "ANA:A1-1", batch=lot)
     page = OperationsPage(Context(eng, {"username": "admin", "role": "ADMIN"}))
@@ -220,7 +221,7 @@ def test_transfer_side_list_tabs_per_store_and_click_fills_the_form(eng):
     page.wsearch.setText("")
     page._pick_shelf(0)
     assert page.f_product.currentData() == pid and page._from_addr() == "ANA:A1-1" and page.f_batch.currentData() == lot
-    assert page.f_to.currentText() == "KUCUK:K1-1"                       # the only possible target: selected
+    assert page.f_to.currentText() == "KUCUK:STOK"                       # the only possible target: selected
     page.rtabs.set_current("KUCUK")
     assert page.rtable.rowCount() == 0
 
@@ -289,3 +290,66 @@ def test_category_editor_rows_instead_of_coded_text(tmp_path):
         c = next(c for c in catalog.list_categories(s) if c["name"] == "Rulman")
     assert [(f["label"], f["type"], f["unit"]) for f in c["fields"]] == [("İç çap", "number", "mm"),
                                                                           ("Sızdırmazlık", "text", "")]
+
+
+def test_brand_spelling_and_model_variants_do_not_duplicate_products(engine):
+    from wms.services.catalog import CatalogError
+    with session_scope(engine) as s:
+        catalog.save_product(s, None, {"brand": "SKF", "code": "6205", "name": "Rulman"})
+        with pytest.raises(CatalogError, match="Benzer marka"):
+            catalog.save_product(s, None, {"brand": "SKT", "code": "6205", "name": "Rulman"})
+        with pytest.raises(CatalogError, match="zaten kayıtlı"):
+            catalog.save_product(s, None, {"brand": "S.K.F.", "code": "62 05", "name": "Rulman"})
+
+
+def test_product_form_does_not_save_unresolved_brand_search(engine):
+    from PyQt6.QtWidgets import QDialog
+    from wms.ui.base import Context
+    from wms.ui.dialogs import ProductDialog
+
+    with session_scope(engine) as s:
+        category = catalog.save_category(s, None, "Rulman", [])
+        picklists.add(s, picklists.BRAND, "SKF")
+        category_id = category.id
+    dlg = ProductDialog(Context(engine, {"username": "admin", "role": "ADMIN"}))
+    dlg.name.setText("Bilyalı rulman")
+    dlg.category.setCurrentIndex(dlg.category.findData(category_id))
+    dlg.brand.box.setEditText("SKT")
+    dlg.save()
+    assert dlg.result() != QDialog.DialogCode.Accepted
+    assert "Listeden" in dlg.err.text() and dlg.brand.box.currentText() == "SKT"
+    with session_scope(engine) as s:
+        assert not catalog.list_products(s)
+    dlg.brand.box.setEditText("S.K.F.")
+    dlg.save()
+    assert dlg.result() == QDialog.DialogCode.Accepted
+    with session_scope(engine) as s:
+        assert catalog.list_products(s)[0]["brand"] == "SKF"
+
+
+def test_product_matches_include_inactive_and_skip_identity_already_saved(engine):
+    from wms.services import data_quality as dq
+
+    with session_scope(engine) as s:
+        group = catalog.save_category(s, None, "Rulman", [])
+        p = catalog.save_product(s, None, {"name": "Rulman", "brand": "SKF", "code": "6204",
+                                           "category_id": group.id, "active": False})
+        assert dq.product_entry_matches(s, None, p.name, "62 04", "S.K.F.", group.id) == [
+            {"sku": p.sku, "title": p.title, "active": False, "duplicate": True}]
+        assert not dq.product_entry_matches(s, p.id, p.name, "6204", "SKF", group.id)
+        matches = dq.product_entry_matches(s, None, p.name, "", "SKF", group.id)
+        assert len(matches) == 1 and not matches[0]["duplicate"]
+
+
+def test_category_change_cannot_reinterpret_a_saved_measurement(engine):
+    with session_scope(engine) as s:
+        field = {"key": "cap", "label": "Çap", "type": "number", "unit": "mm"}
+        first = catalog.save_category(s, None, "Parça milimetre", [field])
+        second = catalog.save_category(s, None, "Parça santimetre", [{**field, "unit": "cm"}])
+        data = {"name": "Burç", "category_id": first.id, "specs": {"cap": 12.5}}
+        p = catalog.save_product(s, None, data)
+        with pytest.raises(catalog.CatalogError, match="birimi değişiyor"):
+            catalog.save_product(s, p.id, {**data, "category_id": second.id})
+        assert p.specs["cap"] == 12.5 and p.category_id == first.id
+        catalog.save_product(s, p.id, {**data, "category_id": second.id, "specs": {"cap": 1.25}})
+        assert p.category_id == second.id and p.specs["cap"] == 1.25

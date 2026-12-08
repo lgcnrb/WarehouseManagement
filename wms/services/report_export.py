@@ -23,8 +23,8 @@ def _xl():
     FMT["money"] = excel_format()                 # the currency of the setting
 
 
-FMT = {"qty": "#,##0.###;[Red]-#,##0.###", "money": '#,##0.00 "₺";[Red]-#,##0.00 "₺"', "pct": '0.0"%"',
-       "int": "#,##0;[Red]-#,##0", "days": "#,##0", "date": "dd.mm.yyyy"}
+FMT = {"qty": "#,##0.###;[Red]-#,##0.###", "money": '#,##0.00 "₺";[Red]-#,##0.00 "₺"', "pct": '"%"0.0;[Red]-"%"0.0',
+       "int": "#,##0;[Red]-#,##0", "days": "#,##0", "date": "dd.mm.yyyy", "datetime": "dd.mm.yyyy hh:mm:ss"}
 STATUS_FILL = {"KRİTİK": "FDE4E2", "UYARI": "FEF0D6", "A": "FDE4E2", "B": "FEF0D6", "C": "EEF2F6",
                "GEÇTİ": "FDE4E2", "YAKLAŞTI": "FEF0D6", "GECİKTİ": "FDE4E2", "YAKLAŞIYOR": "FEF0D6"}
 
@@ -320,9 +320,11 @@ def cell_text(v, kind: str) -> str:
     if kind == "money":
         return money(v)
     if kind == "pct":
-        return f"%{v:.1f}".replace(".", ",")
+        return ("−" if v < 0 else "") + f"%{abs(v):.1f}".replace(".", ",")         # −%8,7, never %-8,7
     if kind in ("qty", "int", "days"):
         return fmt(v)
+    if kind == "datetime" and isinstance(v, datetime):
+        return v.strftime("%d.%m.%Y %H:%M:%S")
     if kind == "date":
         return v.strftime("%d.%m.%Y") if isinstance(v, (date, datetime)) else str(v)
     return tc(str(v)) if kind == "status" else str(v)

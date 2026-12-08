@@ -7,28 +7,65 @@ Stock is kept per location + product + lot. Lot "" = unlotted (old records, unlo
 On the issue side, if no lot is given the oldest lot is deducted first (FIFO); one operation may be split over several
 lots. All movements of the same operation carry the same `op_id` and are cancelled together.
 """
+import math
 import re
 import uuid
 import weakref
 from collections import defaultdict
 from datetime import date, datetime
-from sqlalchemy import Integer, cast, func, select
+from sqlalchemy import Integer, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import log as applog, units
 from ..config import LOAD_REF, MOVEMENT_LABELS
+from ..db import SMALL_STOCK
 from ..errors import DomainError
 
 _log = applog.get("stok")
-from ..models import Category, Location, Movement, Product, ProductLocation, StockBalance, StockRule, Warehouse
+from ..models import (Category, Location, Movement, Product, ProductLocation, StockBalance, StockCount, StockRule, Warehouse)
 from .. import authz
 
+CORRECTION_REF = "STOK-DUZELTME"
 NOT_AVAILABLE = {"TRANSIT", "KARANTINA", "ALAN"}   # does not count as available stock
 AREA_WAREHOUSE = "EKIPMAN"                        # every location in this warehouse is an equipment area (type ALAN)
 DEFAULT_AREA = "EKIPMAN:ALAN"
 AREA_SOURCE_WH = "KUCUK"                          # flow: receiving → main → line-side store → area (user, 2026-11-18)
 TRANSFER_TRANSIT = "YOLDA:TRANSIT"                # main → line-side store shipment
 RETURN_TRANSIT = "YOLDA:IADE"                     # line-side → main warehouse return
+
+
+SMALL_RELOCATION = "KUCUK_DEPO_BIRLESTIRME"
+
+
+def consolidate_small_warehouse(s: Session):
+    """Post transfers for existing lots and retain old locations for movement history."""
+    from .counting import cancel
+
+    wh_code, code = SMALL_STOCK.split(":")
+    wh_id = s.scalar(select(Warehouse.id).where(Warehouse.code == wh_code))
+    target = s.scalar(select(Location).where(Location.warehouse_id == wh_id, Location.code == code))
+    if target is None:
+        target = Location(warehouse_id=wh_id, code=code)
+        s.add(target)
+    target.active, target.kind = True, "NORMAL"
+    s.flush()
+    small_ids = select(Location.id).where(Location.warehouse_id == target.warehouse_id)
+    old_ids = small_ids.where(Location.id != target.id)
+    for count_id in s.scalars(select(StockCount.id).where(
+            StockCount.location_id.in_(small_ids), StockCount.status.in_(("OPEN", "COUNTED")))).all():
+        cancel(s, count_id, "SYSTEM", "Küçük depo ortak stok alanına geçti")
+    balances = s.execute(select(StockBalance.location_id, StockBalance.product_id, StockBalance.batch, StockBalance.qty)
+                         .where(StockBalance.location_id.in_(old_ids), StockBalance.qty > 0)
+                         .order_by(StockBalance.location_id, StockBalance.product_id, StockBalance.batch)).all()
+    for lid, pid, batch, qty in balances:
+        movement = Movement(type="PUTAWAY", product_id=pid, qty=qty, batch=batch,
+                            from_loc_id=lid, to_loc_id=target.id, ref=SMALL_RELOCATION, user="SYSTEM",
+                            note="Küçük depo ortak stok alanına taşındı")
+        s.add(movement)
+        _record(s, movement)
+    s.execute(ProductLocation.__table__.delete().where(ProductLocation.location_id.in_(small_ids)))
+    s.execute(Location.__table__.update().where(Location.id.in_(old_ids)).values(active=False))
+    _invalidate(s)
 
 
 def _kind_for(wh_code: str, kind: str = "NORMAL") -> str:
@@ -149,11 +186,18 @@ class InsufficientStock(StockError):
 
 
 # ---------------- locations ----------------
+def receiving_address(warehouse: str) -> str:
+    warehouse = warehouse.upper()
+    return SMALL_STOCK if warehouse == "KUCUK" else f"{warehouse}:GIRIS"
+
+
 def get_location(s: Session, full_code: str) -> Location:
     try:
         wh_code, loc_code = full_code.strip().upper().split(":", 1)
     except ValueError:
         raise StockError(f"Adres 'DEPO:ADRES' biçiminde olmalı (örn. ANA:A1-1): {full_code}")
+    if (wh_code, loc_code) == ("KUCUK", "GIRIS"):
+        loc_code = "STOK"  # compatibility for callers selecting the receiving area
     loc = s.scalar(select(Location).join(Warehouse).where(Warehouse.code == wh_code, Location.code == loc_code))
     if not loc:
         raise StockError(f"Adres bulunamadı: {full_code}")
@@ -165,6 +209,10 @@ def get_location(s: Session, full_code: str) -> Location:
 @authz.needs("catalog", StockError)
 def add_location(s: Session, full_code: str, kind: str = "NORMAL") -> Location:
     wh_code, _, loc_code = full_code.strip().upper().partition(":")
+    if f"{wh_code}:{loc_code}" == SMALL_STOCK:
+        return get_location(s, SMALL_STOCK)
+    if wh_code == "KUCUK":
+        raise StockError("Küçük depo ortak stok alanı kullanır. Raflar ana depoda tanımlanır.")
     wh = s.scalar(select(Warehouse).where(Warehouse.code == wh_code))
     if not wh or not loc_code:
         raise StockError(f"Geçersiz adres: {full_code}")
@@ -184,8 +232,8 @@ def add_location(s: Session, full_code: str, kind: str = "NORMAL") -> Location:
 def generate_locations(s: Session, wh_code: str, rows: list[str], bays: int, levels: int) -> int:
     """rows=['A','B'], bays=6, levels=3 → A1-1 … B6-3. Returns the number of new locations created."""
     wh = s.scalar(select(Warehouse).where(Warehouse.code == wh_code.strip().upper()))
-    if not wh:
-        raise StockError(f"Geçersiz depo: {wh_code}")
+    if wh is None or wh.code not in ("ANA", AREA_WAREHOUSE):
+        raise StockError("Raflar ana depoda tanımlanır.")
     known = {x.code: x for x in s.scalars(select(Location).where(Location.warehouse_id == wh.id))}
     existing = {code for code, x in known.items() if x.active}
     kind = _kind_for(wh.code)
@@ -224,7 +272,7 @@ SHELF_CODE = re.compile(r"[A-Z0-9]+(?:-[A-Z0-9]+)*")
 
 def _shelf(s: Session, full_code: str) -> Location:
     loc = get_location(s, full_code)
-    if loc.kind != "NORMAL":
+    if loc.kind != "NORMAL" or loc.warehouse.code != "ANA":
         raise StockError(f"{loc.full_code} sistem adresidir; değiştirilemez ve silinemez")
     return loc
 
@@ -444,10 +492,17 @@ def balance(s: Session, product_id: int, location_id: int, batch: str | None = N
     return units.norm(s.scalar(select(func.coalesce(func.sum(StockBalance.qty), 0)).where(*conds)))
 
 
-def _batch_age(s: Session, product_id: int) -> dict[str, datetime]:
-    """The moment the lot first entered the system (for FIFO order)."""
-    return dict(s.execute(select(Movement.batch, func.min(Movement.ts)).where(Movement.product_id == product_id)
-                          .group_by(Movement.batch)).all())
+def _batch_age(s: Session, product_id: int, batches) -> dict[str, datetime]:
+    """First movement of each requested lot and its ancestors for FIFO ordering."""
+    keys = set(batches)
+    for batch in tuple(keys):
+        while (batch := parent_batch(batch)) and batch not in keys:
+            keys.add(batch)
+    ordered = sorted(keys)
+    q = (select(Movement.batch, func.min(Movement.ts)).where(Movement.product_id == product_id)
+         .group_by(Movement.batch))
+    return {batch: ts for start in range(0, len(ordered), 500)
+            for batch, ts in s.execute(q.where(Movement.batch.in_(ordered[start:start + 500])))}
 
 
 def _fifo_key(age: dict[str, datetime]):
@@ -463,16 +518,21 @@ def _fifo_key(age: dict[str, datetime]):
 
 def batches_at(s: Session, product_id: int, location_id: int) -> list[tuple[str, float]]:
     """Lots in the location in FIFO order: [(lot, qty)]."""
-    here = {b: q for (lid, pid, b), q in lots(s, product_id).items() if lid == location_id}
-    key = _fifo_key(_batch_age(s, product_id))
-    return [(b, here[b]) for b in sorted(here, key=key)]
+    here = list(s.execute(select(StockBalance.batch, StockBalance.qty).where(
+        StockBalance.location_id == location_id, StockBalance.product_id == product_id, StockBalance.qty > 0)))
+    key = _fifo_key(_batch_age(s, product_id, (batch for batch, _ in here)))
+    return sorted(((batch, units.norm(qty)) for batch, qty in here), key=lambda row: key(row[0]))
 
 
 def fifo_lots(s: Session, product_id: int) -> list[tuple[str, str, float]]:
     """(address, lot, balance), oldest receipt first across all locations."""
-    locs = {l.id: l.full_code for l in s.scalars(select(Location))}
-    key = _fifo_key(_batch_age(s, product_id))
-    rows = [(locs[lid], b, q) for (lid, _, b), q in lots(s, product_id).items()]
+    query = (select(Warehouse.code, Location.code, StockBalance.batch, StockBalance.qty)
+             .join(Location, Location.id == StockBalance.location_id).join(Location.warehouse)
+             .where(StockBalance.product_id == product_id, StockBalance.qty > 0))
+    s.flush()
+    rows = [(f"{warehouse}:{location}", batch, units.norm(qty))
+            for warehouse, location, batch, qty in s.execute(query)]
+    key = _fifo_key(_batch_age(s, product_id, (batch for _, batch, _ in rows)))
     return sorted(rows, key=lambda row: (key(row[1]), row[0]))
 
 
@@ -563,6 +623,15 @@ def available_map(s: Session) -> dict[tuple[int, int], float]:
     return {k: units.norm(v) for k, v in res.items()}
 
 
+def pending_stock_counts(s: Session) -> tuple[int, int]:
+    """Number of distinct products waiting in receiving and in the equipment area."""
+    counts = {kind: set() for kind in ("GIRIS", "ALAN")}
+    for (pid, _, kind), qty in _agg(s).items():
+        if kind in counts and qty > 0:
+            counts[kind].add(pid)
+    return len(counts["GIRIS"]), len(counts["ALAN"])
+
+
 def product_totals(s: Session) -> dict[int, dict]:
     """{product_id: {'available':…, 'transit':…, 'quarantine':…, 'area':…}}"""
     keys = {"TRANSIT": "transit", "KARANTINA": "quarantine", "ALAN": "area"}
@@ -620,11 +689,20 @@ def migrate_transit_split(s: Session) -> float:
     return moved
 
 
+def counting_at(s: Session) -> dict[int, int]:
+    """Shelves with a count that is open or waiting for approval: {location id: count id}. Nothing goes in or out."""
+    s.flush()
+    return dict(s.execute(select(StockCount.location_id, StockCount.id)
+                          .where(StockCount.status.in_(("OPEN", "COUNTED")))).all())
+
+
 def suggest_pick(s: Session, product_id: int, qty: float, wh_code: str | None = None) -> list[tuple[str, str, float]]:
     """Issue suggestion: [(location, lot, qty)]. Oldest lot first (FIFO); within the same lot the receiving area first,
     then the least-filled shelf (to empty the shelf)."""
-    key = _fifo_key(_batch_age(s, product_id))
-    cand = [r for r in stock_rows(s, product_id, wh_code, by_batch=True) if r["kind"] in ("NORMAL", "GIRIS")]
+    busy = {s.get(Location, lid).full_code for lid in counting_at(s)}
+    cand = [r for r in stock_rows(s, product_id, wh_code, by_batch=True)
+            if r["kind"] in ("NORMAL", "GIRIS") and r["location"] not in busy]
+    key = _fifo_key(_batch_age(s, product_id, (row["batch"] for row in cand)))
     cand.sort(key=lambda r: (key(r["batch"]), 0 if r["kind"] == "GIRIS" else 1, r["qty"]))
     out, need = [], units.norm(qty)
     for r in cand:
@@ -652,6 +730,11 @@ def move(s: Session, type_: str, product_id: int, qty: float, from_loc: Location
         if loc is not None and not loc.active:
             raise StockError(f"{loc.full_code} adresi kullanımdan kaldırılmış. Önce Adresler sayfasından aynı kodla "
                              "yeniden ekleyin")
+    for loc in (from_loc, to_loc):                   # a shelf being counted: only that count's own approval may change it
+        cid = loc is not None and counting_at(s).get(loc.id)
+        if cid and not (type_ == "ADJUST" and ref == f"SAYIM-{cid}"):
+            raise StockError(f"{loc.full_code} rafında açık sayım var (#{cid}). Sayım bitene ya da kapatılana kadar bu "
+                             "rafa stok girmez, bu raftan stok çıkmaz")
     p = s.get(Product, product_id)
     if p is None or not p.active:
         raise StockError("Ürün bulunamadı veya pasif")
@@ -683,11 +766,18 @@ def move(s: Session, type_: str, product_id: int, qty: float, from_loc: Location
     if (to_loc is not None and to_loc.kind == "NORMAL" and type_ not in FREE_TYPES
             and (from_loc is None or from_loc.id != to_loc.id)):
         _check_address(s, p, to_loc)
+    from ..db import get_setting
+    machine = None
+    if ref and type_ in ("ISSUE", "RETURN_USE"):
+        from .maintenance import get_machine
+        machine = get_machine(s, ref)
     m = Movement(type=type_, product_id=product_id, qty=qty, batch=batch, op_id=op_id,
                  from_loc_id=from_loc.id if from_loc else None, to_loc_id=to_loc.id if to_loc else None,
                  ref=ref, user=user, note=note, ts=ts or datetime.now(), receiver=(receiver or "").strip(),
                  work_order=(work_order or "").strip(), order_no=(order_no or "").strip(), expiry=expiry,
-                 unit_cost=p.price)            # the price at this moment: past usage cost does not change later
+                 machine_id=machine.id if machine else None, machine_line=machine.line if machine else "",
+                 cost_currency=get_setting(s, "currency", "TRY") if p.price is not None else None,
+                 usage_unit=p.unit, unit_cost=p.price)
     s.add(m)
     _record(s, m)    # balance table in the same transaction: if one is not written neither is the other
     s.flush()
@@ -704,7 +794,7 @@ FREE_TYPES = {"REVERSE", "BATCH_SPLIT", "BATCH_ASSIGN", "TRANSIT_SPLIT"}   # rec
 
 def _defined(s: Session, product_id: int, warehouse_id: int | None = None) -> list[Location]:
     q = (select(Location).join(ProductLocation, ProductLocation.location_id == Location.id)
-         .where(ProductLocation.product_id == product_id))
+         .join(Warehouse).where(ProductLocation.product_id == product_id, Warehouse.code == "ANA"))
     if warehouse_id is not None:
         q = q.where(Location.warehouse_id == warehouse_id)
     return list(s.scalars(q.order_by(Location.code)))
@@ -712,6 +802,8 @@ def _defined(s: Session, product_id: int, warehouse_id: int | None = None) -> li
 
 def _check_address(s: Session, p: Product, loc: Location):
     """May the product go on this shelf? With no assignment in the warehouse this first putaway creates it."""
+    if loc.warehouse.code != "ANA":
+        return
     defined = _defined(s, p.id, loc.warehouse_id)
     if not defined:
         s.add(ProductLocation(product_id=p.id, location_id=loc.id))
@@ -748,6 +840,8 @@ def product_addresses(s: Session, product_id: int) -> list[str]:
 
 def allowed_targets(s: Session, product_id: int, wh_code: str) -> list[str] | None:
     """The product's assigned shelves in this warehouse; None = no assignment in the warehouse (the first putaway assigns)."""
+    if wh_code.upper() == "KUCUK":
+        return [SMALL_STOCK]
     wh = s.scalar(select(Warehouse).where(Warehouse.code == wh_code.upper()))
     if wh is None:
         return []
@@ -756,7 +850,9 @@ def allowed_targets(s: Session, product_id: int, wh_code: str) -> list[str] | No
 
 
 def free_shelves(s: Session, wh_code: str) -> list[str]:
-    """Shelves of the warehouse that hold no stock and are assigned to no product (candidates for a new product)."""
+    """Main warehouse shelves that hold no stock and are assigned to no product."""
+    if wh_code.upper() != "ANA":
+        return []
     wh = s.scalar(select(Warehouse).where(Warehouse.code == wh_code.upper()))
     if wh is None:
         return []
@@ -791,7 +887,7 @@ def assign_first_address(s: Session, product_id: int, addr: str, user: str = "")
     same rule as the first putaway, so no catalog permission is needed). Changing an existing assignment stays in
     Products → product card → Assigned locations."""
     loc = get_location(s, addr.strip().upper())
-    if loc.kind != "NORMAL":
+    if loc.kind != "NORMAL" or loc.warehouse.code != "ANA":
         raise StockError(f"Tanımlı adres yalnız raf olabilir: {loc.full_code}")
     defined = _defined(s, product_id, loc.warehouse_id)
     if defined:
@@ -813,10 +909,10 @@ def set_product_addresses(s: Session, product_id: int, addrs: list[str], user: s
     want = {}
     for a in addrs:
         a = a.strip().upper()
-        if not a:
+        if not a or a == SMALL_STOCK:
             continue
         loc = get_location(s, a)
-        if loc.kind != "NORMAL":
+        if loc.kind != "NORMAL" or loc.warehouse.code != "ANA":
             raise StockError(f"Tanımlı adres yalnız raf olabilir: {loc.full_code}")
         want[loc.id] = loc
     current = {l.id: l for l in _defined(s, product_id)}
@@ -908,7 +1004,11 @@ def _out(s, type_, product_id, qty, from_loc, to_loc, batch=None, **kw) -> Movem
     location, that part is first split into a sub-lot (a lot code must not be in two places). Returns the first movement."""
     kw = _new_op(kw)
     moves = []
-    for b, q in allocate(s, product_id, from_loc, qty, batch):
+    allocations = allocate(s, product_id, from_loc, qty, batch)
+    if (from_loc.full_code == SMALL_STOCK and to_loc is not None and to_loc.kind == "NORMAL"
+            and to_loc.warehouse.code == "ANA" and any(not b for b, _ in allocations)):
+        raise StockError("Partisiz stok adreslenemez: önce 'Parti kodu ver' ile kod verip etiketini basın")
+    for b, q in allocations:
         if b and to_loc is not None and to_loc.id != from_loc.id and q < balance(s, product_id, from_loc.id, b):
             b = _split(s, product_id, from_loc, b, q, kw)
         moves.append(move(s, type_, product_id, q, from_loc, to_loc, batch=b, **kw))
@@ -931,7 +1031,7 @@ def receive(s, product_id, qty, warehouse="ANA", batch=None, to_addr: str | None
         if dest.warehouse.code != warehouse.upper() or dest.kind not in ("NORMAL", "GIRIS"):
             raise StockError(f"Mal kabul adresi {warehouse} deposunda bir raf veya giriş alanı olmalı: {to_addr}")
     else:
-        dest = get_location(s, f"{warehouse}:GIRIS")
+        dest = get_location(s, receiving_address(warehouse))
     if batch is None:
         batch = next_batch(s, kw.get("ts"))
     return move(s, "RECEIVE", product_id, qty, None, dest, batch=batch, **_new_op(kw))
@@ -965,7 +1065,9 @@ def relocate(s, product_id, qty, from_addr, to_addr, batch=None, *, warehouse_fi
     if src.kind == "NORMAL":
         _check_fifo(s, product_id, src, batch)
         if warehouse_fifo and a != b:
-            shelves = {r["location"] for r in stock_rows(s, product_id, a) if r["kind"] == "NORMAL"}
+            busy = {s.get(Location, lid).full_code for lid in counting_at(s)}       # cannot be moved now: skipped
+            shelves = {r["location"] for r in stock_rows(s, product_id, a)
+                       if r["kind"] == "NORMAL" and r["location"] not in busy}
             need = units.norm(qty)
             for address, lot, available in fifo_lots(s, product_id):
                 if need <= 0:
@@ -1024,8 +1126,8 @@ def assign_lot(s, product_id, receiving_addr, qty=None, **kw) -> str:
     new system code (BATCH_SPLIT pair, in the same location). The manufacturer expiry entered at goods receipt goes to
     the lot. Its label is printed and stuck on the package; only then can it be put away. Returns the lot code."""
     loc = get_location(s, receiving_addr)
-    if loc.kind != "GIRIS":
-        raise StockError(f"Parti kodu yalnız giriş alanındaki partisiz stoğa verilir: {receiving_addr}")
+    if loc.kind != "GIRIS" and loc.full_code != SMALL_STOCK:
+        raise StockError(f"Bu adreste parti kodu verilemez: {receiving_addr}")
     have = balance(s, product_id, loc.id, "")
     qty = have if qty is None else units.norm(qty)
     if have <= 0:
@@ -1340,7 +1442,7 @@ def close_area(s, product_id, area_addr, used: float, return_wh="KUCUK", batch=N
         kw["ref"] = s.scalar(select(Movement.ref).where(
             Movement.type == "AREA_OUT", Movement.product_id == product_id, Movement.to_loc_id == area.id,
             Movement.ref.is_not(None), Movement.ref != "").order_by(Movement.id.desc()).limit(1))
-    dest = get_location(s, f"{return_wh}:GIRIS")
+    dest = get_location(s, receiving_address(return_wh))
     need = used
     for b, q in here:
         take = units.norm(min(need, q))
@@ -1374,7 +1476,7 @@ def area_take(s, product_id, area_addr, qty: float, consume: bool, return_wh="KU
         kw["ref"] = s.scalar(select(Movement.ref).where(
             Movement.type == "AREA_OUT", Movement.product_id == product_id, Movement.to_loc_id == area.id,
             Movement.ref.is_not(None), Movement.ref != "").order_by(Movement.id.desc()).limit(1))
-    dest = None if consume else get_location(s, f"{return_wh}:GIRIS")
+    dest = None if consume else get_location(s, receiving_address(return_wh))
     need = qty
     for b, q in here:
         take = units.norm(min(need, q))
@@ -1430,6 +1532,44 @@ def adjust_to(s, product_id, addr, counted: float, batch: str | None = None, **k
     return _out(s, "ADJUST", product_id, -delta, loc, None, batch, **kw)
 
 
+@authz.needs("stock_correct", StockError)
+def correct_stock(s, product_id: int, addr: str, batch: str | None, quantity: float, expected: float,
+                  reason: str, expiry: date | None = None) -> Movement | None:
+    """Correct one lot, or add a new lot, with a checked starting balance."""
+    actor = authz.actor()
+    if actor is None or not actor[1]:
+        raise StockError("Stok düzeltmek için yönetici olarak giriş yapın.")
+    reason = " ".join(reason.split())
+    if not reason or len(reason) > 200:
+        raise StockError("Düzeltme gerekçesini yazın (en çok 200 karakter).")
+    if not math.isfinite(quantity) or quantity < 0:
+        raise StockError("Geçerli bir stok miktarı girin.")
+    loc = get_location(s, addr)
+    if not (loc.full_code == SMALL_STOCK or loc.warehouse.code == "ANA" and loc.kind in {"NORMAL", "GIRIS"}):
+        raise StockError("Ana depo rafını, ana depo girişini veya küçük depo stok alanını seçin.")
+    if batch is not None:
+        current = balance(s, product_id, loc.id, norm_batch(batch))
+        if current <= 0 or units.norm(expected) != units.norm(current):
+            raise StockError("Bu partinin stoğu değişti. Pencereyi yeniden açıp miktarı kontrol edin.")
+        if expiry is not None:
+            raise StockError("Mevcut partinin son kullanım tarihi stok düzeltmesinde değiştirilemez.")
+    else:
+        if quantity == 0:
+            return None
+        product = s.get(Product, product_id)
+        if expiry is not None and product and product.has_expiry is False:
+            raise StockError("Bu ürün SKT takibi olmadan kayıtlı.")
+        batch = next_batch(s)
+    return adjust_to(s, product_id, loc.full_code, quantity, batch, ref=CORRECTION_REF,
+                     user=actor[1], note=reason, expiry=expiry)
+
+
+def movement_label(movement: Movement) -> str:
+    if movement.type == "ADJUST" and movement.ref == CORRECTION_REF:
+        return "Stok düzeltme"
+    return MOVEMENT_LABELS.get(movement.type, movement.type)
+
+
 @authz.needs("operate", StockError)
 def reverse_movement(s: Session, movement_id: int, user: str = "", note: str = "", op_id: str = "") -> Movement:
     """Undoes a movement: writes a new REVERSE record with source and target swapped (same lot).
@@ -1441,6 +1581,10 @@ def reverse_movement(s: Session, movement_id: int, user: str = "", note: str = "
     m = s.get(Movement, movement_id)
     if m is None:
         raise StockError("Hareket bulunamadı")
+    if m.ref == CORRECTION_REF:
+        authz.require("stock_correct", StockError)
+    if m.ref == SMALL_RELOCATION:
+        raise StockError("Küçük depo birleştirmesi geri alınamaz. Stok düzeltmesi için sayım kullanın.")
     if m.type == "RECEIVE" and m.ref == LOAD_REF:
         raise StockError("İlk yükleme kaydı geri alınamaz; miktarı sayımla düzeltin")
     marker = f"STORNO-{m.id}"
@@ -1453,9 +1597,13 @@ def reverse_movement(s: Session, movement_id: int, user: str = "", note: str = "
         old, new = get_location(s, TRANSFER_TRANSIT), get_location(s, RETURN_TRANSIT)
         from_loc = new if from_loc is not None and from_loc.id == old.id else from_loc
         to_loc = new if to_loc is not None and to_loc.id == old.id else to_loc
-    if from_loc is None and to_loc is None:
-        raise StockError("Geri alınacak hareket geçersiz")
-    detail = f"#{m.id} no'lu {MOVEMENT_LABELS.get(m.type, m.type)} hareketi geri alındı"
+    if from_loc is not None and not from_loc.active and from_loc.warehouse.code == "KUCUK":
+        from_loc = get_location(s, SMALL_STOCK)
+    if to_loc is not None and not to_loc.active and to_loc.warehouse.code == "KUCUK":
+        to_loc = get_location(s, SMALL_STOCK)
+    if (from_loc is None and to_loc is None) or (from_loc is not None and to_loc is not None and from_loc.id == to_loc.id):
+        raise StockError("Geri alınacak hareketin iki ucu aynı stok alanında veya adresi geçersiz")
+    detail = f"#{m.id} no'lu {movement_label(m)} hareketi geri alındı"
     try:
         return move(s, "REVERSE", m.product_id, m.qty, from_loc, to_loc, batch=m.batch, op_id=op_id,
                     ref=marker, user=user, note=f"{note} · {detail}" if note else detail)
@@ -1547,10 +1695,18 @@ def set_rule(s: Session, product_id: int, wh_code: str, min_qty: float, max_qty:
     s.flush()
 
 
-def get_rules(s: Session) -> dict[tuple[int, str], tuple[float, float | None]]:
+def enabled_rule():
+    """An explicit zero minimum and zero target marks a depot where this item is not planned."""
+    return or_(StockRule.min_qty != 0, StockRule.max_qty.is_(None), StockRule.max_qty != 0)
+
+
+def get_rules(s: Session, *, include_disabled: bool = False) -> dict[tuple[int, str], tuple[float, float | None]]:
     whs = {w.id: w.code for w in s.scalars(select(Warehouse))}
+    query = select(StockRule)
+    if not include_disabled:
+        query = query.where(enabled_rule())
     return {(r.product_id, whs[r.warehouse_id]): (units.norm(r.min_qty), None if r.max_qty is None else units.norm(r.max_qty))
-            for r in s.scalars(select(StockRule))}
+            for r in s.scalars(query)}
 
 
 def status_for(qty: float, min_qty: float, factor: float) -> str:
@@ -1575,10 +1731,11 @@ def location_contents(s: Session, addr: str) -> list[dict]:
     for pid, batch, qty, p in s.execute(q):
         rows.append({"product_id": pid, "sku": p.sku or "", "code": p.code, "brand": p.brand, "name": p.title,
                      "unit": p.unit, "batch": batch, "qty": units.norm(qty)})
-    ages = {}
+    batches_by_product = defaultdict(set)
     for r in rows:
-        ages.setdefault(r["product_id"], _batch_age(s, r["product_id"]))
-    rows.sort(key=lambda r: (r["sku"], _fifo_key(ages[r["product_id"]])(r["batch"])))
+        batches_by_product[r["product_id"]].add(r["batch"])
+    keys = {pid: _fifo_key(_batch_age(s, pid, batches)) for pid, batches in batches_by_product.items()}
+    rows.sort(key=lambda r: (r["sku"], keys[r["product_id"]](r["batch"])))
     return rows
 
 

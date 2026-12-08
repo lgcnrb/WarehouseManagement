@@ -95,6 +95,30 @@ def test_guide_found_without_module_file(monkeypatch, tmp_path):
     assert hp.guide_file() == tmp_path / "docs" / "USER_GUIDE.tr.md"
 
 
+def test_release_notes_open_from_about(monkeypatch, tmp_path):
+    from PyQt6.QtWidgets import QPushButton
+    from wms import help as hp
+    from wms.config import VERSION
+    from wms.db import init_db, make_engine
+    from wms.ui import base
+    from wms.ui.pages.settings import SettingsPage
+
+    engine = make_engine(f"sqlite:///{tmp_path / 'about.db'}")
+    init_db(engine)
+    opened = []
+    monkeypatch.setattr(base, "show_guide", lambda parent, title, path: opened.append(path))
+    page = SettingsPage(base.Context(engine, {"username": "test", "full_name": "Test", "role": "ADMIN"}))
+    notes = next(b for b in page.findChildren(QPushButton) if b.text() == "Sürüm notları")
+    notes.click()
+    assert opened == [hp.release_notes_file()]
+    assert f"## {VERSION}" in opened[0].read_text(encoding="utf-8")
+    versions = hp.release_history()
+    assert next(iter(versions)) == VERSION and all(versions.values())
+    assert {"1.9.6", "1.8.1", "1.6.0", "1.1.x"} <= versions.keys()
+    page.close()
+    engine.dispose()
+
+
 def test_app_code_never_reads_module_file_unguarded():
     """__file__ may only be used in development-only branches (see wms/help.py, wms/autostart.py)."""
     root = Path(__file__).resolve().parents[1] / "wms"

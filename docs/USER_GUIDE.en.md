@@ -1,6 +1,6 @@
 # Warehouse Management — Illustrated User Guide
 
-**Version 1.8** · Stock, location, usage and cycle-count tracking for a maintenance / spare-parts store
+**Version 2.0.4** · Stock, location, usage and cycle-count tracking for a maintenance / spare-parts store
 
 > The screenshots were taken with the sample factory dataset (automotive supplier: press, welding, paint shop,
 > assembly, machining, plastic injection). Your screens show your own product, shelf and machine names.
@@ -9,11 +9,12 @@
 
 ---
 
+Use the **Release notes** button in the guide window to open the version history.
+
 ## Contents
 
 **For everyone**
 
-0. [New in this version (1.8.6)](#new-in-this-version-186)
 1. [Quick start](#1-quick-start)
    - [Where is what? (menu map)](#where-is-what-menu-map)
    - [Step by step: locations, categories, products, machines](#step-by-step-locations-categories-products-machines)
@@ -53,92 +54,6 @@
 
 ---
 
-## New in this version (1.8.6)
-
-- **The product label has the card layout again:** stock code, QR code, product name, brand and model, quantity and
-  barcode (depends on the template). Location and equipment labels are unchanged. You still choose the content of each
-  kind of label.
-
-**New in 1.8.5**
-
-- **Easier product form:** only the name and category are required; the system gives the stock code. *Fill in from a
-  similar product…*, *Save and new* and *New property for the category…* save typing.
-- **The IFS code is optional:** it is saved when the administrator approves it and is shown only to the administrator and
-  on the order list. Codes that are not approved, and missing codes of products to order, are critical warnings.
-- **Excel:** *Download the stored products* → correct → *Import products from Excel*. Before saving you see all problems
-  and the old and new value of every change. Pictures in the cells or in the *Resimler* folder (desktop only) are added.
-- **Locations:** change the code, assign products or delete the location. A used shelf keeps its history.
-- **Labels:** choose what is printed with the QR code for each kind of label. A product can have **three photos**.
-
-**New in 1.8.4**
-
-- **Licence and agreements:** *Settings → About* opens the *Licence and Usage Information* and the *Personal Data (KVKK)*
-  text (desktop and web). They are the same texts as in setup.
-- **MIT License:** the application's own code is now released under the MIT License.
-
-**Came with 1.8.3**
-
-- **Product info:** click a photo to enlarge it; the machines that use the product are shown with their line and
-  station (desktop and web).
-- **Your work is kept on the web:** when a page updates, the selected row and unsaved changes stay. On a phone, tap a
-  row to open its details and use *Back to the list* to return.
-- **Statistics (administrator):** *Settings → Statistics* shows web requests, problems and response times.
-- **Phone address:** the QR code opens the address of the connected network card; virtual network and VPN addresses
-  are listed separately.
-- **Products and machines from Excel:** in *Settings → Data and backup* create the empty template, fill it in and import
-  it. The file is checked first: you see how many records are new or updated and which rows have errors. After you
-  confirm, a backup is made and the records are saved. A product import does not change stock; empty cells erase
-  nothing (desktop and web).
-- **Give to area:** the new name of the *Give to machine* step. A part is first given to an area; the machine is chosen
-  in the *Used* step.
-- **About on the web:** the same information as the desktop; one button copies the system information.
-
-**Came with 1.8.2**
-
-- **Guide up to date:** every screenshot renewed; menu paths, roles, Settings sections and the dashboard tasks
-  match the current screens.
-- **Camera scanning on every phone:** on Android and on iPhone (Safari) the *Camera* button reads the label; the code
-  appears in the scan box and is handled as if Enter was pressed. If access was not allowed or the camera is busy in
-  another app, the screen says what to do ([section 14](#14-field-terminal)).
-- **Web pages no longer refresh themselves:** a page is updated only when something was really saved; it waits while
-  you type or a window is open, and keeps your place. Pulling a list down on a phone no longer reloads the page.
-- **Phone layout:** the help icon beside the title, warnings stacked, step buttons wrap instead of being cut, cards no
-  longer cover each other.
-- **Settings:** the currency of costs (₺ / $ / €) can be chosen; small equipment labels can be printed
-  ([section 19](#19-equipment)).
-
-**Came with 1.8.0**
-
-- **Equipment (new menu):** who has what, what is where; label code, dates, calibration and photos. Information only,
-  it does not affect stock ([section 19](#19-equipment)).
-- **A simpler menu:** Address transfer is a tab of *Operations*, Audit log of *Users*, Web server of *Settings*;
-  Equipment is under *Records*, Definitions start with Products.
-- **Lists page:** sections are grouped by where they are used; their names say what they are for.
-- **Faster:** the Stock status and Stock rules pages open much faster (with thousands of products too).
-- **Training:** [section 4](#4-training-a-packages-journey-step-by-step) walks a package's journey step by step.
-
-**Came with 1.7.0**
-
-- **Simpler operation names:** Goods receipt → **Goods arrived**, Putaway → **Put on shelf**, Transfer between
-  warehouses → **Send to line-side store**, Consume → **Used**, Return from area →
-  **Bring back unused**. The rules did not change.
-- **Scan first:** scan a label on the Operations screen; the step that fits where the lot is opens by itself
-  ([section 5](#5-scanning-barcodes-and-labels)).
-- **Today's work:** an operator's start screen shows only their own tasks; the warning banners appear only on the
-  dashboard and only to whoever acts on them.
-- **Open pages:** the administrator chooses which pages each user has in the menu
-  ([section 20](#20-system-users-and-settings)).
-- **One session:** a user is signed in from one place at a time (desktop or web); administrators are not limited.
-- **Lists and definitions:** categories, brands, suppliers, consumable types, technical values and the machine
-  nameplate in one page ([section 18](#18-definitions-products-stock-rules-locations-machines-lists)).
-- **Machines:** nameplate data and photo, planned replacement interval per part with notifications.
-- **Products:** consumable type, a reason when deactivating, shelf search for assigned locations.
-- **Send to line-side store:** suggestions under the form; the shelf is always the assigned or a suggested free one.
-- **Web:** after installing the certificate once per device the "connection isn't private" warning is gone
-  ([section 14](#14-field-terminal)).
-
----
-
 ## 1. Quick start
 
 If you only have a few minutes, read this section. The four steps at the top of the Operations screen follow a part's path through the store from left to right: **Goods arrived → Put on shelf → Send to line-side store → Machine**. Scan a label and the right step opens by itself.
@@ -148,7 +63,7 @@ If you only have a few minutes, read this section. The four steps at the top of 
 | **1 · Goods arrived** | Product arrives from the supplier | Operations → 1 · Goods arrived | Each receipt record gets a **lot code**; you print its label and stick it on. The product waits in the receiving area. |
 | **2 · Put on shelf** | Placing the package on a shelf | Operations → 2 · Put on shelf | Scan the label, choose the shelf; the whole lot goes onto the shelf. |
 | **3 · Send to line-side store** | Preparing parts that the line / machines will need | Operations → 3 · Send to line-side store | The part moves from the main warehouse to the line-side store. It can be brought back if needed. |
-| **4 · Machine** | A part is handed to a machine | Operations → 4 · Machine or Field terminal | *Give to area* (only from the line-side store) → when used, *Used* (machine is chosen) → leftovers via *Bring back unused*. |
+| **4 · Machine** | A part is handed to a machine | Give to area or Field terminal | *Give to area* (only from the line-side store) → when used, *Used* (machine is chosen) → leftovers via *Bring back unused*. |
 
 Counting is separate: when a manager opens a shelf for counting, enter what you see with **Counting → Count**; an engineer approves any difference.
 
@@ -181,10 +96,11 @@ Counting is separate: when a manager opens a shelf for counting, enter what you 
 | Min / max (critical stock) | **Definitions → Stock rules** |
 | Receive goods | **Warehouse operations → Operations → 1 · Goods arrived** |
 | Put a package on a shelf | **Operations → 2 · Put on shelf** |
-| Issue a part to a machine | **Operations → 4 · Machine** (Give to area / Used / Bring back unused) |
+| Issue, use or return a part | **Field operations → Give to area** |
 | Move main → line-side store | **Operations → 3 · Send to line-side store** |
 | Print labels | **Warehouse operations → Labels** |
-| Counting | **Warehouse operations → Counting** |
+| Counting or reservations | **Stock control → Counting / Reservations** |
+| Scan parts in the field | **Field operations → Field terminal** |
 | Empty / reorganise a shelf at once | **Operations → Address transfer** |
 | Equipment: who has it, where, calibration | **Records → Equipment** |
 | Lists (brand, supplier, technical value, person…) | **Definitions → Lists** |
@@ -227,7 +143,7 @@ On a new installation follow this order (engineer or administrator account).
 
 1. Enter the **Product name** (e.g. *5/2 solenoid valve*) and choose the **Category**. If you know them, add the
    **Brand** and **Model** (e.g. `VALVE-SAMPLE-01`).
-2. Choose the **Unit** and fill in the category's technical properties. Open **Other data** for the shelf.
+2. Choose the **Unit** and fill in the category's technical properties. Open **Stock and storage** for the shelf.
 3. **Assigned locations:** the product's shelf (e.g. `ANA:A1-1`; also `KUCUK:K1-2` if it is kept in the line-side
    store). You can leave it empty and choose the shelf at the first **Goods arrived**.
 4. Optional: **Barcodes** (supplier barcode on the box), **Shelf life**, **Alternatives**, **Photo**.
@@ -255,10 +171,6 @@ On a new installation follow this order (engineer or administrator account).
 1. Run `WarehouseManagement-Setup-<version>.exe`. Administrator rights are not required. On the **Kurulum
    bilgileri** (setup details) page of the wizard enter the **company name** (shown in the window title and the
    sidebar; it can be changed later in Settings → Company) and the **database name** (`warehouse` if left empty).
-2. **Device activation:** the app only runs on activated computers. The window shown at first launch displays this
-   computer's **device code** (e.g. `7KQ4M-2XHTA`). Send it to your vendor, copy the **activation code** you receive
-   (a long text starting with `WMS3-…`; it contains the registered name), paste it into the same window with **Paste** and press **Activate**. Each
-   computer needs its own code; a code does not work on another computer.
 3. An **administrator account** is created on first launch. Use it to add the other users (see [Users](#users)).
    For a new installation, follow [Initial setup](#21-initial-setup-administrator).
 4. **Updating:** install the new version's setup file over the existing installation. Your data is kept, and an
@@ -300,6 +212,8 @@ Menus and buttons you have no permission for are hidden or greyed out. The admin
 ### Screen layout
 
 ![Dashboard and screen layout](guide/en/01_dashboard.png)
+
+![Product info and online research](guide/en/26_product_info.png)
 
 - **Left menu** is ordered by workflow: *General → Warehouse operations → Records → Definitions → System*. Number
   badges on the menu show pending work (e.g. packages waiting for putaway). **Collapse menu** at the bottom (Ctrl+B)
@@ -387,7 +301,7 @@ you.
 
 1. Open **Operations → 3 · Send to line-side store** (or press **pull** on a suggestion).
 2. Scan the label of the package in the main store and enter the quantity to send (e.g. `5`).
-3. The target shelf is picked by itself: the product's line-side shelf or a suggested free one. **Save**.
+3. The shared line-side stock area is selected automatically. **Save**.
 
 - **In stock:** 15 pcs in the main store, 5 pcs in the line-side store.
 
@@ -397,9 +311,8 @@ you.
 
 **When:** a technician asks for a part for a machine.
 
-1. Open **Operations → 4 · Machine → Give to area**.
-2. Scan the label of the package in the line-side store, check **which area** it goes to and enter the quantity (`2`).
-   No machine is asked here; it is chosen in the *Used* step.
+1. Open **Field operations → Give to area → 1 · Issue to area**.
+2. Scan the package label or pick a product from **Line-side stock** on the left. Check the destination area and enter the quantity (`2`). Choose the machine later in *Used*.
 3. **Save**.
 
 - **In stock:** 3 pcs remain in the line-side store; 2 pcs show **in the area**. They are not used yet and not
@@ -411,8 +324,8 @@ you.
 
 **When:** the job is done and the part is fitted.
 
-1. Open **Operations → 4 · Machine → Used** (scanning the part's label at the machine opens it too).
-2. Pick the machine and **what for** (e.g. *Breakdown*, *Periodic maintenance*), enter the quantity (`1`).
+1. Open **Give to area → 2 · Consumed**. Pick the product from **In the area** on the left or scan its label.
+2. Pick the machine and enter the quantity (`1`). You can also select a usage reason.
 3. **Save**.
 
 - **In stock:** 1 pc is deducted; it is written to the machine's usage history and the reports.
@@ -423,8 +336,8 @@ you.
 
 **When:** part of what was given to a machine was not used.
 
-1. Open **Operations → 4 · Machine → Bring back unused**, enter the quantity (`1`), **Save**.
-2. The part goes back to the line-side store's **receiving**. Scan its label and place it with **Put on shelf**.
+1. Open **Give to area → 3 · Return unused**. Pick the part from the list, check the destination warehouse, enter the quantity (`1`), then select **Save**.
+2. The part returns to **shared line-side stock** and is available for use.
 
 > **Caution:** do not leave unused parts at the machine. The dashboard shows *products at a machine, not closed* and
 > counts will not match.
@@ -454,7 +367,7 @@ you.
 The app works with USB / wireless barcode scanners. A scanner acts like a keyboard; no setup is needed.
 
 > **Scan first:** on the Operations screen it does not matter which step is open. Scan the lot label: in receiving
-> **Put on shelf** opens, on a main-store shelf **Send to line-side store**, on a line-side shelf **Give to
+> **Put on shelf** opens, on a main-store shelf **Send to line-side store**, in the line-side stock area **Give to
 > machine**, at a machine **Used** — and the form fills in. The open step stays when it fits the lot.
 
 - **What to scan?** The **barcode** at the bottom of the lot label (lot code), the barcode on a shelf label
@@ -594,9 +507,7 @@ the dashboard opens this screen with the right quantity.
 3. Enter the quantity and save. If only part of a package moves, that part becomes a sub-lot; print its new label.
 
 > **Suggestions and shelf:** products below the line-side target are listed under the form; **pull** fills the form
-> (product, main-store shelf, quantity). The target shelf is picked automatically: the product's assigned line-side
-> shelf, or a suggested **free** shelf (another product's shelf is never offered). The first transfer makes it the
-> product's assigned location.
+> (product, main-store shelf, quantity). The shared line-side stock area is selected automatically.
 
 ### Address transfer (several items on a shelf)
 
@@ -614,31 +525,33 @@ The **Operations → Address transfer** tab. Used when emptying or reorganising 
 
 ## 11. Usage: issuing a part to a machine
 
-![Issue to consumption](guide/en/06_issue.png)
+![Usage flow](flow/03_usage.svg)
 
 **The path of a part:**
 
 ```
 Main ──Send──► Line-side store ──Give to area──► Equipment area ──Used──► deducted from stock
-                     │                                  └──Bring back──► line-side receiving → Put on shelf
+                     │                                  └──Bring back──► shared line-side stock
                      └────────────Used (directly)─────────────────────────────► deducted
 ```
 
+Open **Field operations → Give to area**. The product list is on the left, with the form and product details on the right. Search by stock code, product name, brand or manufacturer code. Select one or more values in **Category** and **Brand**. Use **Clear** to reset your search and filters. Scan lot labels in the form's scan box.
+
 Items are issued to an area only from the **line-side store**. If the part is in the main warehouse, first send it
-with **3 · Send to line-side store**. Parts can still be consumed directly from the main warehouse (e.g. a
+with **Warehouse operations → Operations → 3 · Send to line-side store**. Parts can still be consumed directly from the main warehouse (e.g. a
 part fitted and used up right away).
 
 **Example:** the belt of press 2 is replaced. The technician takes 2 belts (**Give to area**,
 2 pcs). One is fitted (**Used**, 1 pc, machine *Press 2*, purpose *Periodic maintenance*). The unused
 one comes back (**Bring back unused**, 1 pc). The report shows 1 belt for press 2; nothing stays in the area.
 
-The **Operations → 4 · Machine** step has three operations, in order:
+The **Give to area** step has three operations, in order:
 
-| Operation | When | List on the right |
+| Operation | When | List on the left |
 |---|---|---|
-| **1 · Give to area** | Handing a part to a machine / line (not consumed yet); only from the line-side store | Products with line-side stock (the Main column is for information) |
-| **2 · Used** | The part was used: the quantity is deducted from stock. Area items come first; consuming directly from a shelf also works | In the area |
-| **3 · Bring back unused** | An unused part comes back (to the selected warehouse's receiving area) | In the area |
+| **1 · Issue to area** | A part moves from the line-side store to the equipment area. Total stock stays the same | Line-side stock |
+| **2 · Consumed** | The used quantity is deducted. To consume directly from a shelf, choose the product and source in the form | In the area |
+| **3 · Return unused** | The remaining quantity returns to the chosen warehouse | In the area |
 
 Partial quantities are allowed; the rest stays in the area. After each save the list and the drop-down quantities
 update immediately.
@@ -651,10 +564,11 @@ update immediately.
 
 ![Give to area](guide/en/07_issue_area.png)
 
-Choose the product or scan the lot / product label. Check where from and which area, enter the quantity and save.
-No machine, receiver or work order is asked; **the name of the user doing it is recorded as the receiver**.
+Pick the product from the list or scan its lot or product label. Check the source, destination area and lot. Enter the quantity and save. The app records the signed-in user as the receiver.
 
 ### Used
+
+![Used](guide/en/06_issue.png)
 
 1. Select the product or scan the lot / product label. The **Product info** card on the right shows stock, lots,
    assigned shelf, rules and the **machines it is used on**.
@@ -668,9 +582,9 @@ No machine, receiver or work order is asked; **the name of the user doing it is 
 
 ### Bring back unused
 
-Choose the part in the area. Enter the return warehouse (where it came from is preselected) and the quantity, then
-save. No machine / purpose is asked. The returned part goes to that warehouse's receiving area and is put away again
-with its lot label.
+![Bring back unused](guide/en/29_area_return.png)
+
+Choose the part in the area or scan its label. Check the equipment area, lot and return warehouse, then enter the quantity and save. The app can preselect the original warehouse. Returns to the line-side store go into shared stock. Returns to the main warehouse go to receiving for putaway.
 
 **What is recorded with each use, and where does it show?**
 
@@ -682,7 +596,7 @@ with its lot label.
 | Waiting in the area | *Stock status* (In area column), the **In area** card on the dashboard |
 
 > - If the part is **reserved** for a job, the app warns you. To issue it anyway, press the button again.
-> - Stock in the receiving area (not put away) cannot be issued; put it away first.
+> - Put away stock in the main warehouse receiving area before issuing it.
 > - If a machine is missing from the list, an engineer adds it under *Definitions → Machines*.
 > - A part waiting in the area for long is a forgotten job: check the area at the end of every shift and return
 >   what is left.
@@ -739,9 +653,11 @@ Counting has three steps: **Open count → Count → Approval.** A shelf that ha
 - Pick the count on the left; system / counted / difference are shown on the right.
 - **Approve and apply to stock** or **Recount** (stock unchanged, the shelf is reopened for counting).
 - **Two-person rule:** the person who counted cannot approve their own count.
-- If stock moved on that shelf after the count, that row is **not applied** and the shelf is reopened automatically.
-  This way an old count cannot corrupt current stock.
-- Open counts that are no longer needed can be cancelled in **Waiting to be counted** below.
+- **A shelf being counted is locked:** while its count is open or waiting for approval, no stock goes in or out
+  (goods receipt, putaway, transfer, consumption and undo included). Only the approval of that count changes stock.
+- **Closing a count:** close a count that is not needed on the **Open count** tab (select the shelf → **Close the
+  count**) or in **Waiting to be counted**. A counted one is closed with **Close without applying the differences**.
+  The stock does not change and the shelf can be used again.
 
 ---
 
@@ -783,7 +699,9 @@ it opens from ☰); only the pages the user is allowed to see are shown. **Setti
 | Menu | On the web |
 |---|---|
 | **General** | Dashboard (cards, in / out chart, critical products, transfer suggestion, recent movements); Stock status (search, warehouse filter, export to Excel). |
-| **Warehouse operations** | Operations: *1 · Goods arrived* (quantity, expiry, shelf for a new product, labels PDF), *2 · Put on shelf* (waiting packages, lot code for unlotted stock), *3 · Send to line-side store*, *4 · Machine → Give to area, Used, Bring back unused*. The *Address transfer* tab. Labels (lots / products / locations, template, copies → PDF, recent prints). Reservations (new, used, cancel). Counting (count, open counts, approval, history). Field terminal. |
+| **Warehouse operations** | Operations (*Goods arrived*, *Put on shelf*, *Send to line-side store*, *Address transfer*) and Labels. |
+| **Field operations** | Give to area (*Issue to area*, *Used*, *Bring back unused*) and Field terminal. |
+| **Stock control** | Counting and Reservations. |
 | **Records** | Movements (**Undo** with a reason, Excel). Reports (11 reports, download Excel). Equipment (list, details, photos). Audit log. |
 | **Definitions** | Products (new / edit: category fields, assigned locations, min / target, barcodes, equivalents, shelf life, **photo upload**, deactivate; Categories; import from / export to Excel). Stock rules (edit, suggestion from usage). Locations (add, bulk create). Machines (new / edit, fitting parts). Lists. |
 | **System** | Users (new, edit, web access, reset password, unlock, delete, recent activity, role permissions, audit log). Settings (appearance, thresholds, backup, **Web server**). |
@@ -868,6 +786,18 @@ Duplicate entry, Not carried out (cancelled), Other.* Reasons are collected in *
 
 Current stock by location and lot. Filter by warehouse, search product / location / lot, **Export to Excel**.
 
+### Direct stock correction (administrator)
+
+![Direct stock correction](guide/en/27_stock_correction.png)
+
+1. Open **Products → Product info → Stock → Correct stock**.
+2. Choose the main warehouse shelf or receiving area, or choose the line-side store.
+3. Select the lot and enter the **correct total**. Choose **New lot** for separately identified stock.
+4. Review the difference, enter a reason and save.
+
+The **Movements** page shows the adjustment, its location, reason and operator. If the lot has changed, reopen the
+dialog and check the quantity. Finish an open count before correcting stock at the counted location.
+
 ### Movements
 
 ![Movements](guide/en/15_movements.png)
@@ -889,6 +819,10 @@ List of all operations. Filter by operation type, user and date. Wrong operation
 4. **Export:** Excel, *Excel pack* (all reports for the same period in one file, one sheet each), CSV or PDF.
    **Print** sends it straight to the printer.
 
+**Usage history** shows the recorded machine name, line, reason and quantity unit for new usage entries. Select the current machine name to include earlier entries linked to its identity. The line filter uses the line recorded with each movement. Fields that older versions did not capture appear blank.
+
+Desktop users with cost access can open **Price history** to see initial prices and subsequent changes recorded on product cards. **Usage history** shows each movement’s unit price, currency and amount. Period totals include only amounts in the selected currency. After searching the table, **Export visible rows only** controls the scope of Excel, CSV, PDF and printed output.
+
 **Which report for which question?**
 
 | Your question | Report |
@@ -904,6 +838,9 @@ List of all operations. Filter by operation type, user and date. Wrong operation
 | What should be ordered, how much? Is it already on order? | Shortage / order list |
 | How long have packages been waiting on the shelves? | Ageing stock |
 | Any lots expired or about to expire? (**EXPIRED / NEAR**) | Expiry |
+| **Cost** (cost permission only, desktop) | |
+| Where did the money go this period, is it more than the period before? | Cost summary |
+| What is the stock worth today? | Stock value |
 | **Control** | |
 | What difference was found on which shelf in a count, who approved it? | Count differences |
 | Which operations were undone, and why? | Undo reasons |
@@ -911,6 +848,11 @@ List of all operations. Filter by operation type, user and date. Wrong operation
 > **Tip:** looking at *Replacement frequency* and the *Shortage / order list* once a month is the easiest
 > way to have a part ready before it fails. The *Usage* reports are only meaningful if the **machine** is chosen
 > correctly at consumption.
+
+**How is the cost calculated?** Quantity used × the unit price on the day the part was used. A later price change
+does not change past costs; parts returned unused are deducted and undone operations are not counted. A part without
+a price is **not counted as 0**: the table shows **—**, the total is marked *(incomplete)* and the share of usage with a
+known price is shown.
 
 The weekly Excel report can also be emailed (*Settings → Notifications and background*).
 
@@ -970,7 +912,12 @@ The most used page, *Products*, is at the top of the menu. During initial setup 
     **New property for the category…** to add it to the whole category.
   - **Fill in from a similar product…** takes the category, brand, unit and properties from another product. **Save
     and new** opens the next product with the same brand, category and unit.
-  - The **Other data** button opens the shelf, stock limits, photo, supplier, barcode and expiry fields.
+  - Use the **Stock and storage**, **Supply and use**, and **Photos** tabs for the related fields.
+- **Search online:** in **Product info → Basic information**, opens a technical document search for the brand and
+  exact model. It uses the product name if the model is blank. Compare the suffix and label before editing the card.
+- **Category suggestions:** for new products, you can accept a category when the name clearly matches. The model
+  lookup in the new-product form previews verified names from the ifm catalogue.
+
 - **IFS code (optional):** everyone sees it. A code entered by anyone but the administrator, or coming from an Excel
   file, waits for the **administrator's approval** in **Products → IFS approval**. On the order list the cell of a
   product without an IFS code is yellow. Only the **administrator** sees the number of missing and waiting codes
@@ -998,19 +945,25 @@ The most used page, *Products*, is at the top of the menu. During initial setup 
     that fits more than one product is not taken; files without a product are listed.
   - **File size:** the file can be up
     to 800 MB (20 MB on the web).
-  - **Note:** the application's backup does not include the photos; copy the **foto** folder in the data folder too.
+  - **Note:** a database-only backup needs a separate copy of **foto**. Use a **full backup** ZIP to keep both together.
 - **Critical IFS warning:** a code that is not approved is left out of the order list. Codes waiting for approval, and
   products to order without an approved IFS code, are shown in red on the **Dashboard**. The administrator also gets
   waiting codes in the bell. On the request list a waiting cell is red and says so; the code itself is not written.
-- **Deactivate:** a product with movements is not deleted, it is deactivated. The reason is picked from a list
-  (*Supplier changed*, *Product changed*…); *Other* requires an explanation.
+- **Deactivate:** a product is **never deleted**. It leaves the list and stays under **Deactivated** with its data,
+  photos, shelves and history, and can be activated again there. The reason is picked from a list (*Supplier
+  changed*, *Product changed*…); *Other* requires an explanation.
 - **Consumable type:** mark parts that are used up all the time (belts, cable ties, chemicals…); the *Consumables
   only* filter on the Products page shows them.
 - **Assigned locations:** tick the shelves; typing `a4` or `z12` in *Search shelves* filters the list.
 
 ### Stock rules
 
+If the minimum and target are both zero, that warehouse has no tracked stock target. These values appear as 0 in the table and the rule is excluded from stock alerts and replenishment suggestions.
+
 ![Stock rules](guide/en/20_stock_rules.png)
+
+Main warehouse and line-side store rules have separate minimum and target levels. **Suggest from usage** uses actual consumption from the last six months. With no usage history, start with thresholds for critical parts that are physically stocked. Use available main warehouse stock and the existing minimum when setting a line-side replenishment target.
+
 
 **Min / max** values per product for the main warehouse and the line-side store. Edit the values in the table and
 press **Save changes**.
@@ -1034,6 +987,8 @@ average replacement interval are also shown.
 
 ### Lists and definitions
 
+![Category editor](guide/en/25_categories.png)
+
 **Definitions → Lists.** Everything picked in the forms is defined here. The menu on the left has three groups; a
 group's name says where its lists are used. Choose a section and what it is for is written at the top:
 
@@ -1052,6 +1007,12 @@ group's name says where its lists are used. Choose a section and what it is for 
 > list; old records keep it.
 
 ---
+
+Search the category list by name, stock-code prefix or property. Select a category to edit its title, prefix and
+property definitions. **Add missing fields** fills in the selected template. Save to apply the changes.
+Existing stock codes remain valid. New cards can use letter prefixes or dotted numeric prefixes such as
+`KNV-0001` and `01.1.01-0001`.
+
 
 ## 19. Equipment
 
@@ -1122,7 +1083,7 @@ is where** at a glance. Information only; it **does not affect stock or movement
 | **Notifications and background** | Running in the background when the window is closed, start with Windows; daily email summary and weekly Excel report |
 | **Web server** | Phone / tablet access: start / stop, port, address and QR, certificate (*Trust this computer*), open sessions, access log ([section 14](#14-field-terminal)) |
 | **Support** | Copy system info, create support pack, open operation log |
-| **About** | Version; **Device lock:** this computer's status, **licensed to**, device code, *Enter activation code…*; **Update:** checks the network folder for a new version, the **Update** button takes a backup, checks the setup file's signature and starts setup (an unsigned or modified file is never run); **Licence and agreements** (MIT License, usage information and the KVKK text) |
+| **About** | Version; **Update:** checks the network folder for a new version, the **Update** button takes a backup, checks the setup file's signature and starts setup (an unsigned or modified file is never run); **Licence and agreements** (MIT License, usage information and the KVKK text) |
 
 > **Always set up a backup copy.** The pictures are copied too; the last 30 backups and one for each of the last 12
 > months are kept. After a restore, copy the pictures from the copy's `foto` folder to `foto` in the data folder. Otherwise backups stay only on this computer; if the disk fails, data is lost.
@@ -1131,10 +1092,14 @@ is where** at a glance. Information only; it **does not affect stock or movement
 > **Data security:** every movement is recorded with a seal linked to the previous one. If the database is changed
 > outside the app, *Check stock consistency* and the hourly background check report it.
 >
-> **Changing computers:** the new computer is activated again with its own device code. To move the data, take a
+> **Changing computers:** to move the data, take a
 > backup on the old computer and use *Data and backup → Restore* on the new one.
 
 ---
+
+Open **Settings → About → Version information** to see the installed version and recorded releases. **Release notes** opens the searchable change history.
+
+![Version](guide/en/28_about.png)
 
 ## 21. Initial setup (administrator)
 
@@ -1164,7 +1129,7 @@ is loaded only once.** A file without any quantity saves the shelves and the dat
 
 | Sheet | Contents |
 |---|---|
-| **Veri Girişi** | One product per row: its data and, for the main and the line-side store, the shelf, quantity, minimum and target. A shelf you write is created. |
+| **Veri Girişi** | One product per row: its data, main-store shelf, and quantity, minimum and target for each store. Any main-store shelf you enter is created. |
 | **Ek stok** | Only if a product is on several shelves or has an **expiry date** (SKT). Enter its stock code, product code or full name. |
 | **Adresler** | Optional: shelves that have no product yet. |
 | **Makineler, Kategoriler** | Optional: machines and categories. |
@@ -1209,6 +1174,7 @@ is loaded only once.** A file without any quantity saves the shelves and the dat
 - *Expiry* and *lot age* reports: clear out expired and dead stock.
 - Update min / max values with *Suggest from usage*.
 - Check that the backup copy folder has a recent backup.
+- Use **Settings → Data and backup → Test backup…** to check a copy. The trial verifies the schema, stock balances and record seals in a temporary database.
 
 ---
 
@@ -1230,7 +1196,6 @@ is loaded only once.** A file without any quantity saves the shelves and the dat
 | "Database busy" | Another computer is saving at that moment. Try again in a few seconds; nothing is half-saved. |
 | Critical stock alert persists | Start purchasing from *Reports → Shortage / order list*. For a line-side store alert, press **Transfer**. |
 | My account is locked | Too many wrong passwords. Wait a few minutes, or an administrator presses *Users → Unlock*. |
-| An activation window appears at startup | This computer is not activated. Send the device code in the window to your vendor and enter the code you receive. |
 
 If a problem persists, send the file created by **Settings → Support → Create support pack** to your support contact.
 

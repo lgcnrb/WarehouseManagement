@@ -12,7 +12,7 @@ from ...models import Warehouse
 from ...services import auth, catalog, importer, stock
 from ..base import Cell, Page, make_table, selected_key, set_rows
 from ..dialogs import ProductDialog
-from ..widgets import Card, button, label, search_edit
+from ..widgets import Card, MultiFilterButton, Segmented, button, flow_host, label, search_edit
 
 
 def ifs_cell(p: dict) -> Cell:
@@ -45,7 +45,8 @@ class ProductsPage(Page):
         self.actions.addWidget(self.info_btn)          # top row: select a product, then Ürün bilgisi (or double click)
         self.toggle_btn = None
         if ctx.can("catalog"):
-            self.toggle_btn = button("Pasife al", "archive", tip="Hareketi olan ürün pasife alınır, hiç hareketi yoksa silinir")
+            self.toggle_btn = button("Pasife al", "archive", tip="Ürün silinmez: listeden kalkar, 'Pasife alınanlar' "
+                                                                 "bölümünde bilgileriyle durur ve yeniden aktifleştirilebilir")
             self.toggle_btn.setEnabled(False)
             self.toggle_btn.clicked.connect(self.toggle_active)
             self.actions.addWidget(self.toggle_btn)
@@ -53,23 +54,40 @@ class ProductsPage(Page):
             b.clicked.connect(lambda: self.edit(None))
             self.actions.addWidget(b)
 
-        bar = QHBoxLayout()
-        self.search = search_edit("Stok kodu, marka, üretici kodu, ad veya açıklama ara…")
+        bar_host = flow_host(8)
+        bar = bar_host.layout()
+        self.search = search_edit("Kod, ad veya teknik özellik ara (ör. 12,5 mm)…")
+        self.search.setMinimumWidth(210)
+        self.search.setProperty("flowFill", True)
         self.search.changed.connect(self.refresh)
-        self.cat = QComboBox()
-        self.cat.setMinimumHeight(38)
-        self.cat.setMinimumWidth(200)
-        self.cat.currentIndexChanged.connect(self.refresh)
-        self.show_inactive = QCheckBox("Pasifleri göster")
-        self.show_inactive.toggled.connect(self.refresh)
+        self.cat = MultiFilterButton("Kategori")
+        self.cat.changed.connect(self.refresh)
+        self.f_brand = MultiFilterButton("Marka")
+        self.f_brand.changed.connect(self.refresh)
+        self.f_status = MultiFilterButton("Durum")
+        self.f_status.set_options([
+            ("Kritik", "KRİTİK"),
+            ("Uyarı", "UYARI"),
+            ("Yeterli", "YETERLİ"),
+            ("Kural yok", "NONE"),
+            ("IFS yok / onaysız", "NO_IFS"),
+        ])
+        self.f_status.changed.connect(self.refresh)
+        self.view = Segmented([("active", "Ürünler"), ("inactive", "Pasife alınanlar")], "active")
+        self.view.changed.connect(self.refresh)
         self.count = label("", muted=True)
-        bar.addWidget(self.search, 1)
+        bar.addWidget(self.search)
         bar.addWidget(self.cat)
-        bar.addWidget(self.show_inactive)
+        bar.addWidget(self.f_brand)
+        bar.addWidget(self.f_status)
         self.only_sarf = QCheckBox("Yalnız sarf")
         self.only_sarf.setToolTip("Yalnızca sarf malzeme olarak işaretli ürünler (kayış, bağlama plastiği, kimyasal…)")
         self.only_sarf.toggled.connect(self.refresh)
         bar.addWidget(self.only_sarf)
+        self.clear_btn = button("Temizle", "x", variant="ghost", tip="Tüm süzgeçleri temizle")
+        self.clear_btn.clicked.connect(self._reset_filters)
+        self.clear_btn.setVisible(False)
+        bar.addWidget(self.clear_btn)
         self.ifs_btn = None
         if ctx.can("ifs"):                   # only there while a code is waiting
             self.ifs_btn = button("IFS onayı", "check", tip="Yönetici onayı bekleyen IFS kodları")
@@ -77,7 +95,8 @@ class ProductsPage(Page):
             bar.addWidget(self.ifs_btn)
             self.ifs_btn.setVisible(False)
         bar.addWidget(self.count)
-        self.body.addLayout(bar)
+        self.body.addWidget(self.view)
+        self.body.addWidget(bar_host)
         card = Card()
         self.table = make_table(["Stok kodu", "IFS kodu", "Marka", "Üretici kodu", "Ürün", "Kategori", "Özellikler",
                                  "Ana", "Küçük", "Alanda", "Durum", "SKT", "Sarf"], stretch=[4], keep=[0, 1, 10])
@@ -90,6 +109,17 @@ class ProductsPage(Page):
         self.body.addWidget(card, 1)
         self._loading = False
         self.active_of: dict[int, bool] = {}
+        self._shown_prods: list[dict] = []
+
+    def _reset_filters(self):
+        self.cat.clear()
+        self.f_brand.clear()
+        self.f_status.clear()
+        self.only_sarf.blockSignals(True)
+        self.only_sarf.setChecked(False)
+        self.only_sarf.blockSignals(False)
+        self.search.clear()
+        self.refresh()
 
     def refresh(self, *_):
         if self._loading:
@@ -98,28 +128,38 @@ class ProductsPage(Page):
         self._loading = True
         with self.ctx.scope() as s:
             cats = catalog.list_categories(s)
-            cur = self.cat.currentData()
-            self.cat.clear()
-            self.cat.addItem("Tüm kategoriler", None)
-            for c in cats:
-                self.cat.addItem(f"{c['name']} ({c['products']})", c["id"])
-            self.cat.setCurrentIndex(max(0, self.cat.findData(cur)))
+            self.cat.set_options([(f"{c['name']} ({c['products']})", c["id"]) for c in cats] + [("Kategorisiz", 0)])
             self.cat_fields = {c["id"]: c["fields"] for c in cats}
-            prods = catalog.list_products(s, self.search.text(), self.cat.currentData(),
-                                          active_only=not self.show_inactive.isChecked())
+            gone = self.view.current == "inactive"
+            all_prods = catalog.list_products(s, self.search.text(), None, inactive_only=gone)
+            n_gone = catalog.inactive_count(s)
             av = stock.available_map(s)
             tot = stock.product_totals(s)
             rules = stock.get_rules(s)
             whs = {w.code: w.id for w in s.scalars(select(Warehouse))}
             factor = float(get_setting(s, "warning_factor", str(WARNING_FACTOR)))
+        brands = sorted({(p["brand"] or "").strip() for p in all_prods if (p["brand"] or "").strip()})
+        brand_opts = [(b, b) for b in brands]
+        if any(not (p["brand"] or "").strip() for p in all_prods):
+            brand_opts.append(("Markasız", ""))
+        self.f_brand.set_options(brand_opts)
         self._loading = False
-        if self.only_sarf.isChecked():
-            prods = [p for p in prods if p.get("consumable")]
+
+        sel_cats = self.cat.selected()
+        sel_brands = self.f_brand.selected()
+        sel_status = self.f_status.selected()
+        prods = []
         rows = []
-        for p in prods:
+        order = {"YETERLİ": 0, "UYARI": 1, "KRİTİK": 2}
+        for p in all_prods:
+            if self.only_sarf.isChecked() and not p.get("consumable"):
+                continue
+            if sel_cats and (p.get("category_id") or 0) not in sel_cats:
+                continue
+            if sel_brands and (p["brand"] or "").strip() not in sel_brands:
+                continue
             a, k = av.get((p["id"], whs["ANA"]), 0), av.get((p["id"], whs["KUCUK"]), 0)
             st = Cell("—", "muted")
-            order = {"YETERLİ": 0, "UYARI": 1, "KRİTİK": 2}
             worst = None
             for code, q in (("ANA", a), ("KUCUK", k)):
                 r = rules.get((p["id"], code))
@@ -127,20 +167,37 @@ class ProductsPage(Page):
                     v = stock.status_for(q, r[0], factor)
                     if worst is None or order[v] > order[worst]:
                         worst = v
+            if sel_status:
+                hit = (worst in sel_status
+                       or ("NONE" in sel_status and worst is None)
+                       or ("NO_IFS" in sel_status and p.get("ifs_state") != "approved"))
+                if not hit:
+                    continue
             if not p["active"]:
-                st = Cell("Pasif" + (f" · {p['inactive_reason']}" if p.get("inactive_reason") else ""), "muted")
+                st = Cell("Pasif", "muted")
             elif worst:
                 st = Cell({"KRİTİK": "Kritik", "UYARI": "Uyarı", "YETERLİ": "Yeterli"}[worst],
                           {"KRİTİK": "danger", "UYARI": "warning", "YETERLİ": "success"}[worst])
             ar = tot.get(p["id"], {}).get("area", 0)
             expiry = p["has_expiry"]
             expiry_status = "SKT var" if expiry is True or p["shelf_life_months"] else "SKT'siz" if expiry is False else "—"
+            sixth = (p.get("inactive_reason") or "—") if gone else (catalog.specs_summary(p, self.cat_fields) or "—")
+            prods.append(p)
             rows.append([Cell(p["sku"], bold=True), ifs_cell(p), p["brand"], p["model"], p["name"], p["category"] or "—",
-                         catalog.specs_summary(p, self.cat_fields) or "—", a, k, ar, st, expiry_status,
+                         sixth, a, k, ar, st, expiry_status,
                          p.get("consumable") or "—"])
+        from ... import i18n                         # a header item is not translated by itself
+        self.table.horizontalHeaderItem(6).setText(i18n.t("Pasife alma nedeni" if gone else "Özellikler"))
+        self._shown_prods = prods
         self.active_of = {p["id"]: p["active"] for p in prods}
         set_rows(self.table, rows, [p["id"] for p in prods], preserve_selection=True)
-        self.count.setText(f"{len(prods)} ürün")
+        filtered = bool(sel_cats or sel_brands or sel_status or self.only_sarf.isChecked() or self.search.text().strip())
+        self.clear_btn.setVisible(filtered)
+        self.count.setText(f"{len(prods)} / {len(all_prods)} ürün" if filtered and len(prods) != len(all_prods)
+                           else f"{len(prods)} ürün")
+        self.view.set_text("inactive", f"Pasife alınanlar ({n_gone})" if n_gone else "Pasife alınanlar")
+        self.table.empty_text = ("Pasife alınmış ürün yok" if gone else
+                                 "Eşleşen ürün yok. Aramayı temizleyin veya başka bir kategori seçin.")
         if self.ifs_btn is not None:
             with self.ctx.scope() as s:
                 n = len(catalog.pending_ifs(s))
@@ -169,8 +226,8 @@ class ProductsPage(Page):
         try:
             with self.ctx.scope() as s:
                 if active:
-                    res = catalog.deactivate_product(s, pid, reason)
-                    msg = "Ürün silindi" if res == "deleted" else "Ürün pasife alındı"
+                    catalog.deactivate_product(s, pid, reason)
+                    msg = "Ürün pasife alındı; 'Pasife alınanlar' bölümünde duruyor"
                 else:
                     catalog.reactivate_product(s, pid)
                     msg = "Ürün yeniden aktif"
@@ -224,9 +281,8 @@ class ProductsPage(Page):
 
         def write():
             with self.ctx.scope() as s:
-                importer.export_products(catalog.list_products(s, self.search.text(), self.cat.currentData(),
-                                                               active_only=not self.show_inactive.isChecked()),
-                                         stock.product_totals(s), path, include_price=self.ctx.can("cost"))
+                importer.export_products(list(self._shown_prods), stock.product_totals(s), path,
+                                         include_price=self.ctx.can("cost"))
         self.ctx.save_file(write, "Ürün listesi kaydedildi")
 
 

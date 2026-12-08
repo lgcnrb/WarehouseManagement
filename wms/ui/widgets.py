@@ -7,8 +7,9 @@ import re
 from datetime import date
 from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen, QValidator
-from PyQt6.QtWidgets import (QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLayout, QLineEdit,
-                             QPushButton, QScrollArea, QSizePolicy, QToolTip, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QCheckBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLayout, QLineEdit,
+                             QMenu, QPushButton, QScrollArea, QSizePolicy, QToolTip, QVBoxLayout, QWidget,
+                             QWidgetAction)
 
 from .. import units
 from . import icons
@@ -49,11 +50,20 @@ class _ThemeButton(_IconTextButton):
         self._recolor()
         T.changed.connect(self._recolor)
 
+    def changeEvent(self, event):             # noqa: N802 (Qt name)
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.EnabledChange:
+            self._recolor()
+
     @pyqtSlot()
     def _recolor(self):
         name, variant, size = self._glyph
-        role = {"primary": "on_primary", "danger": "danger", "link": "primary"}.get(variant, "muted")
-        self.setIcon(icons.icon(name, T.c[role], size))
+        if not self.isEnabled():
+            color = T.c.get("disabled_text", T.c["muted"]) if variant == "primary" else T.c["faint"]
+        else:
+            role = {"primary": "on_primary", "danger": "danger", "link": "primary"}.get(variant, "muted")
+            color = T.c[role]
+        self.setIcon(icons.icon(name, color, size))
 
 
 def button(text="", icon_name=None, variant="", tip="", icon_color=None, size=18) -> QPushButton:
@@ -73,7 +83,15 @@ def button(text="", icon_name=None, variant="", tip="", icon_color=None, size=18
 
 class QtySpin(QDoubleSpinBox):
     """Quantity box: shows no needless zeros (1 → "1", 2,5 → "2,5"); accepts both comma and dot.
-    (The standard box with 3 decimals shows 1 as "1.000", which reads as one thousand in Turkish.)"""
+    (The standard box with 3 decimals shows 1 as "1.000", which reads as one thousand in Turkish.)
+    Ignores mouse wheel events so scrolling a table or form never mutates quantities by accident."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+    def wheelEvent(self, event):              # noqa: N802 (Qt name)
+        event.ignore()
 
     def textFromValue(self, v: float) -> str:
         return units.fmt(v, thousands=False)
@@ -121,6 +139,16 @@ class SearchEdit(QLineEdit):
         self._timer.timeout.connect(self.apply_search)
         self.textChanged.connect(lambda _: self._timer.start())
         self.returnPressed.connect(self.apply_search)
+        self._search_action = None
+
+    def attach_search_icon(self):
+        self._search_action = self.addAction(icons.icon("search", T.c["faint"], 16), QLineEdit.ActionPosition.LeadingPosition)
+        T.changed.connect(self._restyle_icon)
+
+    @pyqtSlot()
+    def _restyle_icon(self):
+        if self._search_action is not None:
+            self._search_action.setIcon(icons.icon("search", T.c["faint"], 16))
 
     def apply_search(self):
         self._timer.stop()
@@ -140,7 +168,7 @@ def search_edit(placeholder="Ara…", width: int = 0):
     e.setPlaceholderText(placeholder)
     e.setClearButtonEnabled(True)
     e.setMinimumHeight(38)
-    e.addAction(icons.icon("search", T.c["faint"], 16), QLineEdit.ActionPosition.LeadingPosition)
+    e.attach_search_icon()
     if width:
         e.setFixedWidth(width)
     return e
@@ -179,15 +207,80 @@ class Badge(QLabel):
         self.setStyleSheet(f"background:{bg}; color:{fg}; border-radius:9px; padding:3px 10px; font-weight:600; font-size:11px;")
 
 
+def divider() -> QFrame:
+    """Subtle 1 px horizontal divider styled by the active theme's QSS."""
+    line = QFrame()
+    line.setObjectName("divider")
+    line.setFixedHeight(1)
+    line.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+    return line
+
+
+class _DialogHeader(QFrame):
+    def __init__(self, title: str, subtitle: str = "", icon_name: str = "box", tone: str = "primary",
+                 badge=None, action=None):
+        super().__init__()
+        self.setObjectName("productHero")
+        self._icon_name, self._tone = icon_name, tone
+        hl = QHBoxLayout(self)
+        hl.setContentsMargins(16, 12, 16, 12)
+        hl.setSpacing(12)
+        self._ic = QLabel()
+        self._ic.setFixedSize(40, 40)
+        self._ic.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        hl.addWidget(self._ic, 0, Qt.AlignmentFlag.AlignVCenter)
+        col = QVBoxLayout()
+        col.setSpacing(2)
+        top = QHBoxLayout()
+        top.setSpacing(8)
+        self.title = label(title, h2=True)
+        top.addWidget(self.title)
+        if badge is not None:
+            top.addWidget(badge)
+        top.addStretch(1)
+        col.addLayout(top)
+        self.sub = label(subtitle, muted=True, wrap=True)
+        self.sub.setVisible(bool(subtitle))
+        col.addWidget(self.sub)
+        hl.addLayout(col, 1)
+        if action is not None:
+            hl.addWidget(action, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._restyle()
+        T.changed.connect(self._restyle)
+
+    @pyqtSlot()
+    def _restyle(self):
+        fg, bg = T.tone(self._tone)
+        self._ic.setStyleSheet(f"background:{bg}; border-radius:9px;")
+        self._ic.setPixmap(icons.pixmap(self._icon_name, fg, 19))
+
+
+def dialog_header(title: str, subtitle: str = "", icon_name: str = "box", tone: str = "primary",
+                  badge=None, action=None) -> QFrame:
+    """Unified hero header card for dialogs (icon bubble + title + optional badge/subtitle/action)."""
+    return _DialogHeader(title, subtitle, icon_name, tone, badge, action)
+
+
 class Card(QFrame):
     """Card with a title. Content goes into the `body` layout, top-right buttons into the `actions` layout."""
-    def __init__(self, title="", subtitle=""):
+    def __init__(self, title="", subtitle="", icon_name: str = ""):
         super().__init__()
         self.setObjectName("card")
+        self._icon_name = icon_name
         root = QVBoxLayout(self)
         root.setContentsMargins(18, 16, 18, 16)
         root.setSpacing(12)
         head = QHBoxLayout()
+        head.setSpacing(10)
+        self._head_icon = None
+        if icon_name:
+            ic = QLabel()
+            ic.setFixedSize(28, 28)
+            ic.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self._head_icon = ic
+            head.addWidget(ic, 0, Qt.AlignmentFlag.AlignTop if subtitle else Qt.AlignmentFlag.AlignVCenter)
+            self._restyle_icon()
+            T.changed.connect(self._restyle_icon)
         box = QVBoxLayout()
         box.setSpacing(1)
         self.title = QLabel(title)
@@ -207,6 +300,14 @@ class Card(QFrame):
         self.sub.setVisible(bool(subtitle))
         self.title.setVisible(bool(title))
 
+    @pyqtSlot()
+    def _restyle_icon(self):
+        if self._head_icon is None or not self._icon_name:
+            return
+        fg, bg = T.tone("primary")
+        self._head_icon.setStyleSheet(f"background:{bg}; border-radius:7px;")
+        self._head_icon.setPixmap(icons.pixmap(self._icon_name, fg, 15))
+
 
 class TileRow(QWidget):
     """Equal tiles in one row; when the row is too narrow for `min_w` each, they wrap into balanced rows
@@ -215,40 +316,62 @@ class TileRow(QWidget):
     def __init__(self, tiles, min_w: int = 170, spacing: int = 14):
         super().__init__()
         self.tiles, self.min_w, self.cols = list(tiles), min_w, 0
+        self._shown_tiles: tuple = ()
         self.grid = QGridLayout(self)
         self.grid.setContentsMargins(0, 0, 0, 0)
         self.grid.setSpacing(spacing)
-        self._place(len(self.tiles))
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        self.reflow()
 
-    def _place(self, cols: int):
-        if cols == self.cols:
+    def _active_tiles(self) -> list:
+        return [t for t in self.tiles
+                if not (t.isHidden() and t.testAttribute(Qt.WidgetAttribute.WA_WState_ExplicitShowHide))]
+
+    def _place(self, cols: int, active: list):
+        key = tuple(active)
+        if cols == self.cols and key == self._shown_tiles:
             return
-        self.cols = cols
+        self.cols, self._shown_tiles = cols, key
         for t in self.tiles:
             self.grid.removeWidget(t)
         for c in range(self.grid.columnCount()):
             self.grid.setColumnStretch(c, 0)
-        for i, t in enumerate(self.tiles):
+        if not active:
+            return
+        for i, t in enumerate(active):
             self.grid.addWidget(t, i // cols, i % cols)
         for c in range(cols):
             self.grid.setColumnStretch(c, 1)
 
+    def reflow(self, width: int | None = None):
+        active = self._active_tiles()
+        n, sp = len(active), self.grid.spacing()
+        if not n:
+            self._place(0, active)
+            return
+        w = self.width() if width is None else width
+        if w <= 0:
+            self._place(n, active)
+            return
+        fit = max(1, (w + sp) // (self.min_w + sp))
+        rows = -(-n // min(n, fit))
+        self._place(-(-n // rows), active)
+
     def resizeEvent(self, e):                 # noqa: N802 (Qt name)
-        n, sp = len(self.tiles), self.grid.spacing()
-        if n:
-            fit = max(1, (e.size().width() + sp) // (self.min_w + sp))
-            rows = -(-n // min(n, fit))
-            self._place(-(-n // rows))
+        self.reflow(e.size().width())
         super().resizeEvent(e)
 
 
 class KpiCard(QFrame):
+    clicked = pyqtSignal()
+
     def __init__(self, title: str, icon_name: str, tone: str = "primary"):
         super().__init__()
         self.setObjectName("card")
         self.icon_name, self.tone = icon_name, tone
+        self._clickable = False
         self.setMinimumWidth(0)
-        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)   # never taller than its content
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         col = QVBoxLayout(self)
         col.setContentsMargins(16, 14, 16, 14)
         col.setSpacing(2)
@@ -275,6 +398,30 @@ class KpiCard(QFrame):
         self.restyle()
         T.changed.connect(self.restyle)
 
+    def set_clickable(self, handler=None):
+        """Makes the KPI card act as a navigation button with hover styling and keyboard activation."""
+        self._clickable = handler is not None
+        self.setProperty("clickable", self._clickable)
+        self.setCursor(Qt.CursorShape.PointingHandCursor if self._clickable else Qt.CursorShape.ArrowCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus if self._clickable else Qt.FocusPolicy.NoFocus)
+        if handler is not None:
+            self.clicked.connect(handler)
+        repolish(self)
+
+    def mouseReleaseEvent(self, e):           # noqa: N802 (Qt name)
+        if self._clickable and e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
+            self.clicked.emit()
+            e.accept()
+            return
+        super().mouseReleaseEvent(e)
+
+    def keyPressEvent(self, e):               # noqa: N802 (Qt name)
+        if self._clickable and e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.clicked.emit()
+            e.accept()
+            return
+        super().keyPressEvent(e)
+
     def set(self, value: str, sub: str = "", sub_tone: str = "muted"):
         import re
         from . import motion
@@ -298,6 +445,10 @@ class KpiCard(QFrame):
         self.bubble.setStyleSheet(f"background:{bg}; border-radius:6px;")
         self.bubble.setPixmap(icons.pixmap(self.icon_name, fg, 16))
         self.sub.setStyleSheet(f"color:{T.tone(self.sub_tone)[0]}; font-size:12px; font-weight:500;")
+        want = self.sub_tone if self.sub_tone in ("danger", "warning") else ""
+        if (self.property("alertTone") or "") != want:
+            self.setProperty("alertTone", want)
+            repolish(self)
 
 
 class FlowLayout(QLayout):
@@ -655,49 +806,110 @@ class DonutChart(_Chart):
     def __init__(self):
         super().__init__()
         self.setMinimumHeight(200)
+        self.setMouseTracking(True)
         self.items: list[tuple[str, float]] = []
         self.center_label = "toplam"
+        self.hover: int | None = None
+        self._legend_rects: list[tuple[QRectF, int]] = []
+        self._slices: list[tuple[float, float, int]] = []
+        self._ring_center = QPointF()
+        self._ring_radii = (0.0, 0.0)
 
     def set_data(self, items: list[tuple[str, float]], center_label="toplam"):
         changed = items != self.items
-        self.items, self.center_label = items, center_label
+        self.items, self.center_label, self.hover = items, center_label, None
         if changed:
             self._grow()
         self.update()
 
+    def _hit(self, pos: QPointF) -> int | None:
+        for rect, idx in self._legend_rects:
+            if rect.contains(pos):
+                return idx
+        r_in, r_out = self._ring_radii
+        if r_out > 0:
+            dx, dy = pos.x() - self._ring_center.x(), pos.y() - self._ring_center.y()
+            dist = math.hypot(dx, dy)
+            if r_in <= dist <= r_out:
+                deg = (math.degrees(math.atan2(dy, dx)) + 90.0) % 360.0
+                for a0, a1, idx in self._slices:
+                    if a0 <= deg <= a1:
+                        return idx
+        return None
+
+    def mouseMoveEvent(self, e):              # noqa: N802 (Qt name)
+        idx = self._hit(e.position())
+        if idx != self.hover:
+            self.hover = idx
+            self.update()
+        if idx is not None and 0 <= idx < len(self.items):
+            nm, v = self.items[idx]
+            total = sum(val for _, val in self.items) or 1
+            QToolTip.showText(e.globalPosition().toPoint(), f"{nm}: {units.fmt(v)} ({v / total * 100:.0f}%)", self)
+        else:
+            QToolTip.hideText()
+
+    def leaveEvent(self, e):                  # noqa: N802 (Qt name)
+        if self.hover is not None:
+            self.hover = None
+            self.update()
+        QToolTip.hideText()
+
     def paintEvent(self, e):
         p = self._painter()
+        self._legend_rects, self._slices = [], []
+        self._ring_radii = (0.0, 0.0)
         if not self.items:
             return self._empty(p)
-        c, cols, total = T.c, T.c["chart"], sum(v for _, v in self.items)
+        c, cols, total = T.c, T.c["chart"], sum(v for _, v in self.items) or 1
         size = min(self.height() - 8, self.width() * 0.46)
         ring = QRectF(6 + 11, (self.height() - size) / 2 + 11, size - 22, size - 22)
-        start = 90 * 16
+        self._ring_center = ring.center()
+        half = max(0.0, ring.width() / 2)
+        self._ring_radii = (max(0.0, half - 14), half + 14)
+        start, deg_acc = 90 * 16, 0.0
         for i, (nm, v) in enumerate(self.items):
-            span = -int(v / total * 360 * 16 * self.progress)
-            p.setPen(QPen(qcolor(cols[i % len(cols)]), 22, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+            deg = v / total * 360.0 * self.progress
+            span = -int(deg * 16)
+            self._slices.append((deg_acc, deg_acc + deg, i))
+            deg_acc += deg
+            pen_w = 25 if i == self.hover else 22
+            p.setPen(QPen(qcolor(cols[i % len(cols)]), pen_w, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
             p.drawArc(ring, start, span + (24 if len(self.items) > 1 else 0))
             start += span
         p.setPen(qcolor(c["text"]))
         p.setFont(self._font(22, True))
-        p.drawText(ring, Qt.AlignmentFlag.AlignCenter, f"{total:,.0f}".replace(",", "."))
-        p.setPen(qcolor(c["muted"]))
-        p.setFont(self._font(11))
-        p.drawText(ring.adjusted(0, 36, 0, 36), Qt.AlignmentFlag.AlignCenter, self.center_label)
+        if self.hover is not None and 0 <= self.hover < len(self.items):
+            hv = self.items[self.hover][1]
+            p.drawText(ring, Qt.AlignmentFlag.AlignCenter, units.fmt(hv))
+            p.setPen(qcolor(c["muted"]))
+            p.setFont(self._font(11))
+            p.drawText(ring.adjusted(0, 36, 0, 36), Qt.AlignmentFlag.AlignCenter, f"{hv / total * 100:.0f}%")
+        else:
+            p.drawText(ring, Qt.AlignmentFlag.AlignCenter, f"{total:,.0f}".replace(",", "."))
+            p.setPen(qcolor(c["muted"]))
+            p.setFont(self._font(11))
+            p.drawText(ring.adjusted(0, 36, 0, 36), Qt.AlignmentFlag.AlignCenter, self.center_label)
         # legend
         lx, row_h = size + 28, 24
         y = max(4, (self.height() - row_h * min(len(self.items), 7)) / 2)
         fm = QFontMetrics(self._font(12))
         for i, (nm, v) in enumerate(self.items[:7]):
+            row_rect = QRectF(lx - 4, y, max(40.0, self.width() - lx), row_h)
+            self._legend_rects.append((row_rect, i))
+            if i == self.hover:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(qcolor(c["surface2"]))
+                p.drawRoundedRect(row_rect, 5, 5)
             p.setBrush(qcolor(cols[i % len(cols)]))
             p.setPen(Qt.PenStyle.NoPen)
             p.drawRoundedRect(QRectF(lx, y + 7, 10, 10), 3, 3)
-            p.setFont(self._font(12))
+            p.setFont(self._font(12, bold=i == self.hover))
             p.setPen(qcolor(c["text"]))
             pct = f"{v / total * 100:.0f}%"
-            avail = self.width() - lx - 22 - 44
+            avail = max(20.0, self.width() - lx - 22 - 44)
             p.drawText(QRectF(lx + 18, y, avail, row_h), Qt.AlignmentFlag.AlignVCenter, fm.elidedText(nm, Qt.TextElideMode.ElideRight, int(avail)))
-            p.setPen(qcolor(c["muted"]))
+            p.setPen(qcolor(c["text"] if i == self.hover else c["muted"]))
             p.drawText(QRectF(self.width() - 52, y, 46, row_h), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, pct)
             y += row_h
 
@@ -709,15 +921,40 @@ class HBarChart(_Chart):
         super().__init__()
         self.items: list[tuple[str, float]] = []
         self.color_idx = color_idx
+        self.hover: int | None = None
+        self.setMouseTracking(True)
         self.setMinimumHeight(60)
 
     def set_data(self, items: list[tuple[str, float]]):
         changed = items != self.items
-        self.items = items
+        self.items, self.hover = items, None
         self.setMinimumHeight(max(60, len(items) * self.ROW + 4))
         if changed:
             self._grow()
         self.update()
+
+    def _row_at(self, y: float) -> int | None:
+        if not self.items or y < 2:
+            return None
+        idx = int((y - 2) // self.ROW)
+        return idx if 0 <= idx < len(self.items) else None
+
+    def mouseMoveEvent(self, e):              # noqa: N802 (Qt name)
+        idx = self._row_at(e.position().y())
+        if idx != self.hover:
+            self.hover = idx
+            self.update()
+        if idx is not None:
+            nm, v = self.items[idx]
+            QToolTip.showText(e.globalPosition().toPoint(), f"{nm} — {units.fmt(v)}", self)
+        else:
+            QToolTip.hideText()
+
+    def leaveEvent(self, e):                  # noqa: N802 (Qt name)
+        if self.hover is not None:
+            self.hover = None
+            self.update()
+        QToolTip.hideText()
 
     def paintEvent(self, e):
         p = self._painter()
@@ -725,22 +962,27 @@ class HBarChart(_Chart):
             return self._empty(p)
         c = T.c
         mx = max(v for _, v in self.items) or 1
-        lw = int(self.width() * 0.40)
+        lw = int(self.width() * 0.45)
         fm = QFontMetrics(self._font(12))
         for i, (nm, v) in enumerate(self.items):
             y = i * self.ROW + 2
+            if i == self.hover:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(qcolor(c["surface2"]))
+                p.drawRoundedRect(QRectF(0, y + 1, self.width(), self.ROW - 2), 6, 6)
             p.setFont(self._font(12))
             p.setPen(qcolor(c["text"]))
-            p.drawText(QRectF(0, y, lw - 8, self.ROW), Qt.AlignmentFlag.AlignVCenter, fm.elidedText(nm, Qt.TextElideMode.ElideRight, lw - 10))
-            track = QRectF(lw, y + 9, self.width() - lw - 46, 12)
+            p.drawText(QRectF(4, y, lw - 10, self.ROW), Qt.AlignmentFlag.AlignVCenter,
+                       fm.elidedText(nm, Qt.TextElideMode.ElideRight, max(20, lw - 12)))
+            track = QRectF(lw, y + 9, max(20, self.width() - lw - 46), 12)
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(qcolor(c["grid"]))
             p.drawRoundedRect(track, 6, 6)
             p.setBrush(qcolor(c["chart"][(self.color_idx + (i if self.color_idx < 0 else 0)) % len(c["chart"])]))
             p.drawRoundedRect(QRectF(track.left(), track.top(), max(10, track.width() * v / mx * self.progress),
                                      track.height()), 6, 6)
-            p.setPen(qcolor(c["muted"]))
-            p.drawText(QRectF(self.width() - 40, y, 40, self.ROW), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, units.fmt(v))
+            p.setPen(qcolor(c["text"] if i == self.hover else c["muted"]))
+            p.drawText(QRectF(self.width() - 42, y, 40, self.ROW), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, units.fmt(v))
 
 
 class HeatGrid(_Chart):
@@ -811,3 +1053,152 @@ class HeatGrid(_Chart):
         p.drawRoundedRect(QRectF(left + 36, y, 100, 7), 3, 3)
         p.setPen(qcolor(c["faint"]))
         p.drawText(QRectF(left + 142, y - 4, 40, 16), Qt.AlignmentFlag.AlignVCenter, "Dolu")
+
+
+class MultiFilterButton(QPushButton):
+    """Multi-select dropdown filter button: opens a searchable Fluent checkbox list that stays open while picking multiple values."""
+
+    changed = pyqtSignal()
+
+    def __init__(self, label_text: str, parent=None):
+        super().__init__(parent)
+        self._base = label_text
+        self._items: list[tuple[str, object]] = []
+        self._checks: list[tuple[QCheckBox, object]] = []
+        self._selected: set = set()
+        self.setProperty("seg", True)
+        self.setCheckable(True)
+        self.setMinimumHeight(36)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.clicked.connect(self._open_popup)
+        self._menu = QMenu(self)
+        host = QWidget(self._menu)
+        lay = QVBoxLayout(host)
+        lay.setContentsMargins(10, 10, 10, 10)
+        lay.setSpacing(8)
+        self._search = QLineEdit()
+        self._search.setPlaceholderText("Ara…")
+        self._search.setClearButtonEnabled(True)
+        self._search.textChanged.connect(self._apply_search)
+        lay.addWidget(self._search)
+        self._scroll = QScrollArea()
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._scroll.setFixedWidth(250)
+        self._scroll.setMaximumHeight(240)
+        self._list_host = QWidget()
+        self._list_lay = QVBoxLayout(self._list_host)
+        self._list_lay.setContentsMargins(2, 2, 6, 2)
+        self._list_lay.setSpacing(6)
+        self._list_lay.addStretch(1)
+        self._scroll.setWidget(self._list_host)
+        lay.addWidget(self._scroll)
+        foot = QHBoxLayout()
+        foot.setSpacing(6)
+        b_all = button("Tümünü seç", variant="ghost")
+        b_all.clicked.connect(self._select_visible)
+        b_clr = button("Temizle", variant="ghost")
+        b_clr.clicked.connect(lambda: self.clear(emit=True))
+        b_ok = button("Tamam", variant="primary")
+        b_ok.clicked.connect(self._menu.close)
+        foot.addWidget(b_all)
+        foot.addWidget(b_clr)
+        foot.addStretch(1)
+        foot.addWidget(b_ok)
+        lay.addLayout(foot)
+        act = QWidgetAction(self._menu)
+        act.setDefaultWidget(host)
+        self._menu.addAction(act)
+        self._sync_button()
+
+    def _open_popup(self):
+        self.setChecked(bool(self._selected))
+        self._search.clear()
+        self._search.setVisible(len(self._items) >= 6)
+        rows_h = min(240, max(44, len(self._items) * 28 + 12))
+        self._scroll.setFixedHeight(rows_h)
+        self._menu.popup(self.mapToGlobal(QPoint(0, self.height() + 4)))
+        if self._search.isVisible():
+            self._search.setFocus()
+
+    def _apply_search(self, text: str):
+        q = text.replace("İ", "i").lower().strip()
+        for cb, _ in self._checks:
+            cb.setVisible(not q or q in cb.text().replace("İ", "i").lower())
+
+    def _on_toggled(self, val, checked: bool):
+        if checked:
+            self._selected.add(val)
+        else:
+            self._selected.discard(val)
+        self._sync_button()
+        self.changed.emit()
+
+    def _select_visible(self):
+        changed = False
+        for cb, val in self._checks:
+            if not cb.isHidden() and not cb.isChecked():
+                cb.blockSignals(True)
+                cb.setChecked(True)
+                cb.blockSignals(False)
+                self._selected.add(val)
+                changed = True
+        if changed:
+            self._sync_button()
+            self.changed.emit()
+
+    def set_options(self, items: list[tuple[str, object]]):
+        """Update available (label, value) pairs while preserving any still-valid selected values."""
+        if items == self._items:
+            return
+        self._items = list(items)
+        valid = {v for _, v in self._items}
+        self._selected &= valid
+        clear_layout(self._list_lay)
+        self._checks = []
+        for text, val in self._items:
+            cb = QCheckBox(text)
+            cb.setChecked(val in self._selected)
+            cb.toggled.connect(lambda on, v=val: self._on_toggled(v, on))
+            self._list_lay.addWidget(cb)
+            self._checks.append((cb, val))
+        self._list_lay.addStretch(1)
+        self._sync_button()
+
+    def selected(self) -> set:
+        return set(self._selected)
+
+    def set_selected(self, values, *, emit: bool = False):
+        valid = {v for _, v in self._items}
+        self._selected = {v for v in values if v in valid}
+        for cb, val in self._checks:
+            cb.blockSignals(True)
+            cb.setChecked(val in self._selected)
+            cb.blockSignals(False)
+        self._sync_button()
+        if emit:
+            self.changed.emit()
+
+    def clear(self, *, emit: bool = False):
+        had = bool(self._selected)
+        self.set_selected((), emit=False)
+        if emit and had:
+            self.changed.emit()
+
+    def _sync_button(self):
+        from ..i18n import t
+        base = t(self._base)
+        names = [text for text, val in self._items if val in self._selected]
+        n = len(names)
+        if n == 0:
+            self.setText(f"{base} ▾")
+            self.setToolTip(base)
+        elif n == 1:
+            short = names[0] if len(names[0]) <= 18 else names[0][:17] + "…"
+            self.setText(f"{base}: {short} ▾")
+            self.setToolTip(f"{base}: {names[0]}")
+        else:
+            self.setText(f"{base} ({n}) ▾")
+            self.setToolTip(f"{base}: " + ", ".join(names))
+        self.setChecked(n > 0)

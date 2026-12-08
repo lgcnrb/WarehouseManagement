@@ -46,6 +46,9 @@ Rule: UI → services → models. Services never import the UI. Every user opera
 | The movement type is known and matches its direction (receipt only in, issue only out, a move between two different locations) | one type per function | `trg_movement_type_known`, `trg_movement_direction` |
 | Machine area rules (give to area → area only; bring back ← area only; no direct receipt into an area / in transit) | `to_area`, `close_area` | `trg_movement_area_kinds` |
 | A product only goes onto its assigned shelves | `_check_address` (before writing) | `trg_movement_defined_address` |
+| No stock moves in or out of a shelf while it is being counted | `stock.move`, `counting` | `trg_movement_counting_shelf` |
+| An inactive shelf cannot be used; a shelf with stock cannot be deactivated | `stock.get_location`, `set_location_active` | `trg_movement_inactive_location`, `trg_location_deactivate` |
+| Price history cannot be edited or deleted | `catalog.save_product` | `trg_price_change_no_update`, `trg_price_change_no_delete` |
 | A big count difference is never applied without approval; the approver ≠ the counter; a stale count is not applied | `counting.submit / approve` | — |
 | Reservations do not move stock | `reservations` (never writes the ledger / balances) | — |
 | The audit log cannot be deleted / changed | — | `trg_audit_no_update`, `trg_audit_no_delete` |
@@ -78,7 +81,7 @@ On a database in a network folder the classic rollback journal is used instead o
 
 ## Schema migrations
 
-`db.MIGRATIONS` is an ordered list; the version is kept in `PRAGMA user_version` (currently 27).
+`db.MIGRATIONS` is an ordered list; the version is kept in `PRAGMA user_version` (currently 37).
 
 - A new change = a new `(version, name, function)` step at the end of the list. Steps are written to be re-runnable.
 - A new **table**: models.py (create_all creates it) + a migration step for old databases. A new **column**:

@@ -108,6 +108,39 @@ def same_code(s: Session, code: str, exclude_id: int | None = None) -> list[Prod
             if p.id != exclude_id and _code_key(p.code) == key]
 
 
+def product_entry_matches(s: Session, product_id: int | None, name: str, code: str, brand: str,
+                          category_id: int | None) -> list[dict]:
+    """Find likely matches, including archived products, when a form creates or changes an identity."""
+    from . import catalog, picklists
+
+    category_id = category_id or None
+    current = s.get(Product, product_id) if product_id else None
+    model_key, brand_key, name_key = _code_key(code), picklists.key(brand), picklists.key(name)
+    if current and (_code_key(catalog.model_of(current)), picklists.key(current.brand),
+                    picklists.key(current.name), current.category_id) == (model_key, brand_key, name_key, category_id):
+        return []
+    if not model_key and not name_key:
+        return []
+    candidates = (select(Product.brand, Product.code, Product.sku, Product.name, Product.active)
+                  .where(Product.id != (product_id or 0)).order_by(Product.active.desc(), Product.sku))
+    if not model_key:
+        candidates = candidates.where(Product.category_id == category_id)
+    matches = []
+    normalized_code = catalog.norm_code(code)
+    for p in s.execute(candidates):
+        old_brand = picklists.key(p.brand)
+        model = catalog.real_model(p.code, p.sku)
+        if model_key:
+            same = _code_key(model) == model_key
+        else:
+            same = picklists.key(p.name) == name_key and (not brand_key or not old_brand or brand_key == old_brand)
+        if same:
+            duplicate = bool(code and catalog.norm_code(model) == normalized_code
+                             and old_brand == brand_key)
+            matches.append({"sku": p.sku, "title": p.name or p.code, "active": p.active, "duplicate": duplicate})
+    return sorted(matches, key=lambda item: not item["duplicate"])[:5]
+
+
 def active_count(s: Session) -> int:
     from sqlalchemy import func
     return s.scalar(select(func.count()).select_from(Product).where(Product.active.is_(True))) or 0

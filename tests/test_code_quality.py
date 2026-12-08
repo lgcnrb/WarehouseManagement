@@ -53,15 +53,17 @@ def test_models_and_db_do_not_import_services():
 
 def test_lint_is_clean():
     import importlib.util
-    if importlib.util.find_spec("pyflakes"):
-        py = sys.executable
+    import os
+    override = os.environ.get("WMS_RUFF")
+    if override:
+        cmd = [override]
+    elif importlib.util.find_spec("ruff"):
+        cmd = [sys.executable, "-m", "ruff"]
     else:
-        py = str(ROOT / ".venv-build" / "Scripts" / "python.exe")
-        if not Path(py).exists():
-            pytest.skip("pyflakes not installed")
-    out = subprocess.run([py, "-m", "pyflakes", "wms", "tools", "tests", "run.py", "wms_loader.py"], cwd=ROOT,
-                         capture_output=True, text=True, timeout=300)
-    assert out.stdout.strip() == "", out.stdout[-3000:]
+        pytest.skip("ruff not installed")
+    out = subprocess.run([*cmd, "check"], cwd=ROOT, capture_output=True, text=True, timeout=300)
+    assert out.returncode == 0, out.stdout + out.stderr
+
 
 def test_every_program_file_carries_the_copyright_notice():
     """The copyright / licence notice heads every source file of the program (user, 2026-11-17)."""

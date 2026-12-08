@@ -271,7 +271,7 @@ def receive(s, user, p):
     stock.receive(s, pid, qty, wh, batch=None, **kw)
     lots = stock.new_lots_of_op(s, kw["op_id"])
     return {"movement_id": _first_mid(s, kw["op_id"]), "lots": lots,
-            "text": f"Stok eklendi · {wh}:GIRIS · {units.fmt(qty)}"}
+            "text": f"Stok eklendi · {stock.receiving_address(wh)} · {units.fmt(qty)}"}
 
 
 @read("receiving", "operate")
@@ -404,6 +404,8 @@ def label_items(s, user, p):
         out = equipment_items(s, t)
     else:
         for l in stock.list_locations(s, kinds={"NORMAL", "GIRIS", "KARANTINA", "ALAN"}):
+            if l["wh"] == "KUCUK":
+                continue
             if not t or t.lower() in l["full"].lower():
                 out.append({"kind": "location", "full": l["full"]})
     return out
@@ -666,8 +668,9 @@ def count_open(s, user, p):
 
 @write("count_cancel", "adjust")
 def count_cancel(s, user, p):
-    counting.cancel(s, _i(p, "id"), user["username"])
-    return {"text": "Sayım iptal edildi"}
+    was = counting.cancel(s, _i(p, "id"), user["username"], p.get("note", ""))
+    return {"text": "Sayım kapatıldı; farklar işlenmedi, stok değişmedi" if was == "COUNTED"
+            else "Sayım kapatıldı; stok değişmedi"}
 
 
 @write("count_approve", "approve")
@@ -711,6 +714,7 @@ def audit_list(s, user, p):
 # ================================================================ locations
 @read("locations")
 def location_list(s, user, p):
+    from ..db import SMALL_STOCK
     wh = p.get("wh") or None
     qty: dict[int, float] = {}
     items: dict[int, int] = {}
@@ -720,9 +724,11 @@ def location_list(s, user, p):
             items[lid] = items.get(lid, 0) + 1
     out = []
     for l in stock.list_locations(s, wh):
-        if l["kind"] == "TRANSIT":
+        small_store = l["full"] == SMALL_STOCK
+        if l["kind"] == "TRANSIT" or (l["wh"] == "KUCUK" and not small_store):
             continue
-        out.append({**l, "kind_name": LOCATION_KINDS.get(l["kind"], l["kind"]), "items": items.get(l["id"], 0),
+        out.append({**l, "kind_name": "Rafsız stok alanı" if small_store else LOCATION_KINDS.get(l["kind"], l["kind"]),
+                    "editable": l["wh"] == "ANA" and l["kind"] == "NORMAL", "items": items.get(l["id"], 0),
                     "qty": qty.get(l["id"], 0)})
     return out
 
@@ -811,6 +817,11 @@ def picklist_edit(s, user, p):
         raise PageError("Liste bulunamadı")
     actor, action = user["username"], p["action"]
     if action == "add":
+        if p.get("reuse_existing") is True:
+            key = picklists.key(p["name"])
+            existing = next((name for name in picklists.values(s, kind) if picklists.key(name) == key), None)
+            if existing:
+                return {"name": existing}
         try:
             name = picklists.add(s, kind, p["name"], actor, confirm_similar=p.get("confirm_similar") is True)
         except picklists.SimilarExists as exc:
@@ -831,7 +842,7 @@ def picklist_edit(s, user, p):
 def product_form(s, user, p):
     from . import picklists, spec_presets
     cats = catalog.list_categories(s)
-    shelves = {wh: [l["full"] for l in stock.list_locations(s, wh, {"NORMAL"})] for wh in ("ANA", "KUCUK")}
+    shelves = {"ANA": [l["full"] for l in stock.list_locations(s, "ANA", {"NORMAL"})]}
     base = {"categories": cats, "units": UNITS, "suppliers": [x["name"] for x in catalog.list_suppliers(s)],
             "shelves": shelves, "can_edit": can(user["role"], "catalog"), "can_rules": can(user["role"], "rules")}
     base.update(spec_presets=spec_presets.PRESETS, spec_choices=spec_presets.CHOICES)
@@ -851,7 +862,7 @@ def product_form(s, user, p):
     if d["has_expiry"] is None:
         d["has_expiry"] = bool(pr.shelf_life_months or s.scalar(select(Movement.id).where(
             Movement.product_id == pr.id, Movement.expiry.is_not(None)).limit(1)))
-    rules = {wh: {"min": mn, "max": mx} for (q, wh), (mn, mx) in stock.get_rules(s).items() if q == pid}
+    rules = {wh: {"min": mn, "max": mx} for (q, wh), (mn, mx) in stock.get_rules(s, include_disabled=True).items() if q == pid}
     return {**base, "product": {**d, "shelf_life_months": pr.shelf_life_months or 0,
                                 "barcodes": catalog.barcodes_of(s, pid),
                                 "addresses": stock.product_addresses(s, pid),
@@ -859,6 +870,13 @@ def product_form(s, user, p):
                                 "rules": rules, "photo": bool(maintenance.photo_path(pr)),
                                 "photo2": bool(maintenance.photo_path(pr, 2)),
                                 "photo3": bool(maintenance.photo_path(pr, 3))}}
+
+
+@read("product_matches", "catalog")
+def product_matches(s, user, p):
+    from .data_quality import product_entry_matches
+    return product_entry_matches(s, _i(p, "id") or None, p.get("name", ""), p.get("code", ""), p.get("brand", ""),
+                                 _i(p, "category_id") or None)
 
 
 @write("product_save", "catalog")
@@ -884,7 +902,7 @@ def product_save(s, user, p):
         for wh, r in (p.get("rules") or {}).items():
             if r and str(r.get("min", "")).strip() != "":
                 mx = r.get("max")
-                stock.set_rule(s, pr.id, wh, _f(r, "min"), _f(r, "max") if str(mx or "").strip() else None)
+                stock.set_rule(s, pr.id, wh, _f(r, "min"), _f(r, "max") if mx is not None and str(mx).strip() else None)
             elif r is not None:
                 stock.clear_rule(s, pr.id, wh)
     auth.audit(s, user["username"], "PRODUCT_SAVE", f"{pr.sku} (web)")
@@ -919,8 +937,8 @@ def product_active(s, user, p):
         reason = " ".join(str(p.get("reason") or "").split())
         if not reason:
             raise catalog.CatalogError("Pasife alma nedenini seçin")
-        msg = "Ürün silindi" if catalog.deactivate_product(s, pid, reason) == "deleted" else "Ürün pasife alındı"
-        msg += f" — {reason}"
+        catalog.deactivate_product(s, pid, reason)
+        msg = f"Ürün pasife alındı — {reason}"
     auth.audit(s, user["username"], "PRODUCT_ACTIVE", f"#{pid} {msg} (web)")
     return {"text": msg}
 
@@ -993,7 +1011,7 @@ def excel_setup_action(s, user, p):
 @read("rules")
 def rule_list(s, user, p):
     from ..config import WARNING_FACTOR
-    rules = stock.get_rules(s)
+    rules = stock.get_rules(s, include_disabled=True)
     avail = stock.available_map(s)
     from ..models import Warehouse
     whs = {w.code: w.id for w in s.scalars(select(Warehouse))}
@@ -1006,7 +1024,7 @@ def rule_list(s, user, p):
             r = rules.get((x["id"], wh))
             q = avail.get((x["id"], whs[wh]), 0)
             row[wh] = {"qty": q, "min": r[0] if r else None, "max": r[1] if r else None,
-                       "status": stock.status_for(q, r[0], WARNING_FACTOR) if r else ""}
+                       "status": stock.status_for(q, r[0], WARNING_FACTOR) if r and r != (0, 0) else ""}
             has = has or bool(r)
         if has or p.get("all") == "1":
             out.append(row)
@@ -1179,7 +1197,7 @@ def export_file(s, name: str, p: dict, user: dict | None = None) -> tuple[str, b
             rows = [[x["sku"], x["brand"], x["model"], x["name"], x["category"], x["unit"],
                      tot.get(x["id"], {}).get("available", 0), x["supplier"], x["description"]]
                     for x in catalog.list_products(s, p.get("q", ""), int(p["cat"]) if p.get("cat") else None,
-                                                   active_only=p.get("inactive") != "1")]
+                                                   inactive_only=p.get("inactive") == "1")]
             importer._write(str(f), "Ürünler", ["Stok Kodu", "Marka", "Ürün Kodu", "Ürün Adı", "Kategori", "Birim",
                                                 "Kullanılabilir", "Tedarikçi", "Açıklama"], rows,
                             [12, 14, 30, 34, 18, 8, 12, 18, 36])

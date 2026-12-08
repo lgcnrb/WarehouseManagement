@@ -20,7 +20,7 @@ from wms.db import init_db, make_engine, session_scope
 from wms.models import Location, StockBalance
 from wms.services import catalog, stock
 
-SHELVES = ["ANA:A1-1", "ANA:A1-2", "ANA:A2-1", "KUCUK:K1-1", "KUCUK:K1-2"]
+SHELVES = ["ANA:A1-1", "ANA:A1-2", "ANA:A2-1", "KUCUK:STOK"]
 
 
 def _snapshot(s) -> dict:
@@ -40,7 +40,7 @@ def _check(s, expected: dict, where: str):
             places[(p, b)].add(l)
     multi = {k: v for k, v in places.items() if len(v) > 1}
     assert not multi, f"{where}: parti birden çok adreste {multi}"
-    shelves = {l.id for l in s.scalars(select(Location).where(Location.kind == "NORMAL"))}
+    shelves = {l.id for l in s.scalars(select(Location).where(Location.kind == "NORMAL")) if l.warehouse.code == "ANA"}
     loose = [(l, p) for (l, p, b), q in _snapshot(s).items() if l in shelves and not b and q > 0]
     assert not loose, f"{where}: rafta partisiz ('havadan') stok {loose}"
     tot = defaultdict(float)
@@ -113,7 +113,7 @@ def test_random_operations_keep_invariants(tmp_path, seed):
                         sp.rollback()
                         continue
                     addr, pid, b, have = rnd.choice(c)
-                    to = rnd.choice([x for x in SHELVES + ["ANA:GIRIS", "KUCUK:GIRIS"] if x != addr])
+                    to = rnd.choice([x for x in SHELVES + ["ANA:GIRIS"] if x != addr])
                     m = stock.relocate(s, pid, q(have), addr, to, batch=b, user="t")
                 elif op == "move_address":
                     c = _lots_at(s, {"GIRIS", "NORMAL"})

@@ -8,7 +8,8 @@ Object.assign(L, {
   schemaVersion: "Veritabanı şeması", developerName: "Geliştirici", systemName: "İşletim sistemi",
   updateTitle: "Güncelleme", checkNow: "Şimdi kontrol et", updateUnknown: "Klasör ayarlanmamış",
   updateUnavailable: "Klasöre ulaşılamıyor", updateCurrent: "Yeni sürüm bulunamadı", updateAvailable: "Yeni sürüm var",
-  releaseNotes: "Sürüm notları", updateDesktop: "Güncellemeyi sunucu bilgisayardaki masaüstü uygulamasından başlatın.",
+  releaseNotes: "Sürüm notları", releaseInfo: "Sürüm bilgileri",
+  updateDesktop: "Güncellemeyi sunucu bilgisayardaki masaüstü uygulamasından başlatın.",
   generalSettings: "Genel", stockSettings: "Stok ve denetim", dataSettings: "Veri ve yedek",
   notifySettings: "Bildirim ve arka plan", supportSettings: "Destek", aboutSettings: "Hakkında",
   myAccount: "Hesabım", myPassword: "Parolamı değiştir", appearance: "Görünüm", themeName: "Tema",
@@ -138,12 +139,6 @@ ROUTES.settings = async (root, section = "general", sub = "") => {
         h("div", { class: "bar" }, pill(`${t("versionName")} ${about.version}`, "primary"),
           pill(t(about.packaged ? "packagedBuild" : "devBuild"), "muted")),
         h("div", { class: "bar" }, guide, copyInfoButton(), linkBtn(t("supportSettings"), "activity", "#/settings/support"))));
-    const license = about.license;
-    const active = license.state === "active", dev = license.state === "dev";
-    const copy = btn(t("copyDevice"), "copy", "", async () => {
-      try { await navigator.clipboard.writeText(license.device); toast(t("copiedDevice"), "ok"); }
-      catch (error) { fail(error); }
-    });
     const updateStatus = h("div", { role: "status", class: "muted", text: "—" }), notes = h("div", { class: "about-notes" });
     const check = btn(t("checkNow"), "refresh", "", async () => {
       check.disabled = true; updateStatus.textContent = t("loading"); notes.replaceChildren();
@@ -158,9 +153,12 @@ ROUTES.settings = async (root, section = "general", sub = "") => {
       } catch (error) { updateStatus.replaceChildren(msg("err", error.message)); }
       finally { check.disabled = false; }
     });
-    body.append(hero, card(t("licenseDevice"), "", dev ? [] : [pill(active ? tr("Etkin") : t("activationNeeded"), active ? "success" : "danger")],
-      form([[t("licenseOwner"), license.customer || (dev ? t("devNote") : "—")],
-      [t("deviceCode"), h("div", { class: "bar" }, h("code", { text: license.device }), copy)]])),
+    const history = h("details", {},
+      h("summary", { text: t("releaseNotes") }),
+      (about.release_history || []).map(([version, items]) =>
+        h("details", {}, h("summary", { text: version }), h("ul", {}, items.map(text => h("li", { text }))))));
+    body.append(hero,
+    card(t("releaseInfo"), `${t("versionName")} ${about.version}`, [], history),
     card(t("updateTitle"), t("updateSub"), [check], updateStatus, notes),
     card(t("techTitle"), "", [], form([[t("appName2"), `${t("app")} ${about.version}`], [t("schemaVersion"), String(about.schema)],
       [t("developerName"), author], [t("runtimeName"), about.runtime], [t("systemName"), about.system], [t("companyName"), d.company_name || "—"]])),

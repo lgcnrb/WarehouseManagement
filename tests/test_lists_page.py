@@ -71,6 +71,9 @@ def overlap(page) -> bool:
 def test_the_tables_never_cover_each_other_with_long_texts_in_a_small_window(page):
     """English texts are longer: the right table lay over the left one."""
     from wms.ui.base import set_rows
+    page.tabs.set_current("brand")
+    settle()
+    assert page.table.isVisible() and page.ptable.isVisible()
     for card in (1000, 700, 640, 560):
         page.card.setFixedWidth(card)
         for text in ("OK", "should be completed as soon as possible"):
@@ -221,3 +224,35 @@ def test_a_category_changed_elsewhere_is_not_overwritten(page, monkeypatch):
 def _categories(page):
     with page.ctx.scope() as s:
         return catalog.list_categories(s)
+
+
+def test_category_rename_keeps_products_and_can_be_found(page):
+    ed = editor(page)
+    cid = ed.current_id
+    ed.name.setText("Özel ekipman")
+    ed._save()
+    ed.reload(cid)
+    ed.search.setText("ozel ekipman")
+    assert ed.name.text() == "Özel ekipman"
+    assert ed.matches.text() == "1 kategori"
+    assert not ed.list.currentItem().isHidden()
+    assert _categories(page)[0]["products"] == 3
+
+
+@pytest.mark.parametrize(("name", "property_name", "unit"), [
+    ("Analog I/O modülü", "Dönüştürücü çözünürlüğü", "bit"),
+    ("Kontaktör", "Bobin gerilimi", "V"),
+    ("Direnç", "Direnç değeri", "Ω"),
+])
+def test_create_electrical_category_from_template(page, name, property_name, unit):
+    ed = editor(page)
+    ed._new()
+    ed.template.setCurrentText(name)
+    ed._apply_template()
+    ed._apply_template()
+    ed._save()
+    category = next(c for c in _categories(page) if c["name"] == name)
+    assert [f["unit"] for f in category["fields"] if f["label"] == property_name] == [unit]
+    ed.search.setText(property_name)
+    assert ed.matches.text() == "1 kategori"
+    assert not ed.list.currentItem().isHidden()

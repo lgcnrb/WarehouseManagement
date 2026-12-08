@@ -328,6 +328,14 @@ class GuideDialog(QDialog):
         top.clicked.connect(lambda: self.browser.verticalScrollBar().setValue(0))
         row.addWidget(top)
         row.addStretch(1)
+        if self.md_path.name.startswith("USER_GUIDE."):
+            lang = "en" if self.md_path.name.endswith(".en.md") else "tr"
+            release_notes = self.md_path.with_name(f"RELEASE_NOTES.{lang}.md")
+            if release_notes.is_file():
+                title = "Sürüm notları" if lang == "tr" else "Release notes"
+                notes = button(title)
+                notes.clicked.connect(lambda: GuideDialog(self, title, release_notes).exec())
+                row.addWidget(notes)
         if self.html_path is not None and self.html_path.exists():
             web = button("Tarayıcıda aç", "upload", tip="Tek dosyalık HTML kılavuz: yazdırma / PDF için")
             web.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.html_path))))

@@ -10,20 +10,22 @@ Working with QR: a label is scanned into the scan box.
   L|WAREHOUSE:LOCATION   → source / target location is filled in.
 """
 
-from PyQt6.QtCore import QStringListModel, Qt
+from PyQt6.QtCore import QEvent, QObject, QStringListModel, Qt, pyqtSlot
 from PyQt6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QCompleter, QFormLayout, QFrame, QHBoxLayout,
-                             QLineEdit, QVBoxLayout, QWidget)
+                             QLabel, QLineEdit, QSizePolicy, QVBoxLayout, QWidget)
 
 
 from ... import units
 from ...services import catalog, maintenance, stock
 from ...units import fmt
+from .. import icons
 from ..base import Page, make_table
 from ... import log as applog
 from ..label_panel import LabelPanel
+from ..theme import T
 
 _log = applog.get("işlemler")
-from ..widgets import (Card, Segmented, button, flow_host, label, qty_spin, set_qty_unit)
+from ..widgets import (Card, Segmented, button, divider, flow_host, label, qty_spin, set_qty_unit)
 
 from .operations_defs import (AREA_OPS, AREA_SOURCE_WH, AUTO, GROUP_OF, GROUPS, INBOUND, MACHINE_OPS, OP_ALIAS, OPS, PICK_OPS, REASONS,
                               TRANSIT_SOURCE, USE_OPS, WHEN)
@@ -54,9 +56,41 @@ class _Combo(QComboBox):
             self.setCurrentIndex(self.findText(t, Qt.MatchFlag.MatchFixedString))
 
 
+class _AutoLabel(QLabel):
+    """Wrapped label that automatically collapses when empty so it never leaves dead vertical gaps."""
+
+    def __init__(self, *, muted: bool = False, error: bool = False):
+        super().__init__("")
+        self.setWordWrap(True)
+        if muted:
+            self.setProperty("muted", True)
+        if error:
+            self.setProperty("error", True)
+        self.setVisible(False)
+
+    def setText(self, text: str):             # noqa: N802 (Qt name)
+        super().setText(text)
+        self.setVisible(bool(text and text.strip()))
+
+
+class _NoWheelFilter(QObject):
+    """Prevents mouse-wheel scrolling on the operations page from accidentally flipping form dropdowns."""
+
+    def eventFilter(self, obj, event):        # noqa: N802 (Qt name)
+        if event.type() == QEvent.Type.Wheel:
+            event.ignore()
+            return True
+        return super().eventFilter(obj, event)
+
+
+OP_ICONS = {"receive": "inbox", "putaway": "pin", "transfer": "truck", "area_out": "upload",
+            "area_close": "archive", "area_use": "activity", "issue": "activity", "return_use": "undo"}
+
+
 class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
     title = "İşlemler"
     subtitle = "Etiketi okutun, doğru adım kendiliğinden açılır"
+    finder_first = False
 
     def __init__(self, ctx):
         super().__init__(ctx)
@@ -68,13 +102,15 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         self._next_batch = ""                                   # lot code to assign if left empty at goods receipt
         self._returnable: float | None = None                   # the most that can come back on a return from use
 
-        from ...navigation import hosted_for
+        from ...navigation import hosted_for, pages_for
         self.addr_on = "addr_transfer" in hosted_for(ctx.user)    # Address transfer: a tab here, not a menu page
         self.addr_page = None
         self.grp_seg = Segmented([(g, t) for g, t, _ in GROUPS] + ([("addr", "Adres transferi")] if self.addr_on else []),
                                  GROUPS[0][0])
         for b in self.grp_seg.buttons.values():
             b.setProperty("group", True)
+        if type(self) is OperationsPage and "area_ops" in pages_for(ctx.user):
+            self.grp_seg.buttons["area"].hide()          # shown as its own dedicated 'Alana ver' sidebar page
         self.grp_seg.changed.connect(self.set_group)
         host_ = flow_host(18)                        # group + operation buttons on one row (so the form starts at the top); the
         segs = host_.layout()                        # operation buttons go below the groups when the window is too narrow
@@ -103,12 +139,24 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         row.setSpacing(14)
         row.setAlignment(Qt.AlignmentFlag.AlignTop)      # cards only as tall as their content; they do not fill the screen needlessly
 
-        card = Card("", "")
+        self._no_wheel = _NoWheelFilter(self)
+        card = Card()
         self.card = card
+        op_head = QHBoxLayout()
+        op_head.setSpacing(12)
+        self._op_ic = QLabel()
+        self._op_ic.setFixedSize(36, 36)
+        self._op_ic.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        op_head.addWidget(self._op_ic, 0, Qt.AlignmentFlag.AlignTop)
+        op_tx = QVBoxLayout()
+        op_tx.setSpacing(3)
         self.op_title = label("", h2=True)
         self.op_hint = label("", muted=True, wrap=True)
-        card.body.addWidget(self.op_title)
-        card.body.addWidget(self.op_hint)
+        self.op_hint.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+        op_tx.addWidget(self.op_title)
+        op_tx.addWidget(self.op_hint)
+        op_head.addLayout(op_tx, 1)
+        card.body.addLayout(op_head)
         # after saving: what was done + one-click undo
         self.done = QFrame()
         self.done.setObjectName("doneBox")
@@ -125,10 +173,13 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         self.scan = QLineEdit()
         self.scan.setPlaceholderText("Parti barkodunu okutun (veya raf / ürün etiketi), sonra Enter")
         self.scan.setMinimumHeight(40)
+        self.scan.setClearButtonEnabled(True)
+        self._scan_act = self.scan.addAction(icons.icon("scan", T.c["faint"], 16), QLineEdit.ActionPosition.LeadingPosition)
         self.scan.returnPressed.connect(self.on_scan)
         card.body.addWidget(self.scan)
-        self.scan_info = label("", muted=True, wrap=True)
+        self.scan_info = _AutoLabel(muted=True)
         card.body.addWidget(self.scan_info)
+        T.changed.connect(self._restyle_op_chrome)
 
         form = QFormLayout()
         self.form = form
@@ -140,6 +191,12 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         self.f_product.setMaxVisibleItems(20)
         self.f_product.setPlaceholderText("Ürünü listeden seçin veya etiketini okutun")
         self.f_product.currentIndexChanged.connect(self.on_product)
+        self.product_search = QCompleter(self.f_product.model(), self.scan)
+        self.product_search.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self.product_search.setFilterMode(Qt.MatchFlag.MatchContains)
+        self.scan.setCompleter(self.product_search)
+        self.product_search.activated[str].connect(self._pick_product_match)
+        self.scan.textEdited.connect(self._search_edited)
         self.f_wh = QComboBox()
         self.f_wh.addItem("Ana depo", "ANA")
         self.f_wh.addItem("Küçük depo", "KUCUK")
@@ -216,16 +273,12 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         self._mparts: set[int] = set()
         self._alts: list[dict] = []
         self.rows = {}
-        prod_box = QWidget()                     # product + "New product" (for a first receipt without a QR / label)
+        prod_box = QWidget()
         pb = QHBoxLayout(prod_box)
         pb.setContentsMargins(0, 0, 0, 0)
         pb.setSpacing(8)
         self.f_product.setMinimumWidth(180)      # its hint text must not make the form wider than the window
         pb.addWidget(self.f_product, 1)
-        self.new_prod = button("Yeni ürün", "plus", tip="Sistemde olmayan ürünü tanımla; kabulden sonra etiketini bas")
-        self.new_prod.clicked.connect(lambda: self.new_product())
-        pb.addWidget(self.new_prod)
-        self.new_prod.setVisible(ctx.can("catalog"))     # after placement (a parentless widget would flash as a separate window)
         batch_box = QWidget()                    # lot + (for putaway, for unlotted receiving stock) "Assign lot code"
         bb = QHBoxLayout(batch_box)
         bb.setContentsMargins(0, 0, 0, 0)
@@ -250,12 +303,17 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         # can pick another one or type a new code. It becomes the product's assigned shelf on save.
         self.f_shelf = QComboBox()
         self.f_shelf.setMinimumHeight(36)
+        self.f_shelf.setPlaceholderText("Önce ürün seçin")
         self.f_shelf.currentTextChanged.connect(self._update_summary)
-        self.shelf_note = label("", muted=True, wrap=True)
+        for w in (self.f_product, self.f_wh, self.f_from, self.f_to, self.f_batch, self.f_shelf, self.f_expiry,
+                  self.f_ref, self.f_note):
+            w.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            w.installEventFilter(self._no_wheel)
+        self.shelf_note = _AutoLabel(muted=True)
         shelf_box = QWidget()
         sb = QVBoxLayout(shelf_box)
         sb.setContentsMargins(0, 0, 0, 0)
-        sb.setSpacing(2)
+        sb.setSpacing(4)
         sb.addWidget(self.f_shelf)
         sb.addWidget(self.shelf_note)
         for key, text, w in (("product", "Ürün", prod_box), ("wh", "Depo", self.f_wh), ("from", "Kaynak adres", self.f_from),
@@ -268,17 +326,17 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
             form.addRow(lb, w)
             self.rows[key] = (lb, w)
         card.body.addLayout(form)
-        self.info = label("", muted=True, wrap=True)
+        self.info = _AutoLabel(muted=True)
         card.body.addWidget(self.info)
         self.area_info = label("", wrap=True)       # Usage & return calculation (also shown in the summary)
         self.area_info.setVisible(False)
+        card.body.addWidget(divider())
         # Live summary: in plain words what will happen before saving; what is needed if information is missing / wrong
         self.summary = label("", wrap=True)
         self.summary.setTextFormat(Qt.TextFormat.RichText)
-        self.summary.setMinimumHeight(48)
+        self.summary.setMinimumHeight(44)
         card.body.addWidget(self.summary)
-        self.err = label("", wrap=True)
-        self.err.setProperty("error", True)
+        self.err = _AutoLabel(error=True)
         card.body.addWidget(self.err)
         self.go = button("İşlemi kaydet", "check", variant="primary")
         self.go.setMinimumHeight(42)
@@ -289,20 +347,23 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         leftcol.addWidget(card)
         # transfer step: what the yellow "Küçük depo: … düşük" banner means, as a list (only when there is any)
         self.sg_card = Card("Küçük depoya transfer önerileri",
-                            "Küçük depo hedefinin altındakiler · Çek'e basınca form dolar, raf kendiliğinden seçilir")
+                            "Küçük depo hedefinin altındakiler · Çek'e basınca form dolar, raf kendiliğinden seçilir",
+                            icon_name="truck")
         self.sg_list = QVBoxLayout()
         self.sg_list.setSpacing(8)
         self.sg_card.body.addLayout(self.sg_list)
         self.sg_card.hide()
         leftcol.addWidget(self.sg_card)
-        leftcol.addStretch(1)
-        row.addLayout(leftcol, 5)
+        if not self.finder_first:
+            leftcol.addStretch(1)
+            row.addLayout(leftcol, 5)
 
         # right column: info on the scanned / selected product + post-operation labelling (recent operations in Movements)
         side = QVBoxLayout()
         side.setSpacing(14)
         # Putaway / area closing: list of waiting products — a click selects the product and the receiving area
-        self.wcard = Card("Adresleme bekleyenler", "Satıra tıklayın: ürün ve giriş alanı seçilir, sonra rafı seçin")
+        self.wcard = Card("Adresleme bekleyenler", "Satıra tıklayın: ürün ve giriş alanı seçilir, sonra rafı seçin",
+                          icon_name="inbox")
         self.wtable = make_table(["Stok kodu", "Ürün", "Nerede", "Parti", "Miktar", "Tanımlı raf"], stretch=1,
                                  min_height=240, keep=[0, 2, 3, 4])   # code / place / lot / quantity are not cut off
         self.wtable.cellClicked.connect(self._pick_waiting)
@@ -332,20 +393,32 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         self.wcard.body.addWidget(self.rtable)
         self.rtable.setVisible(False)
         self.rtabs.setVisible(False)
-        side.addWidget(self.wcard, 1)
         self.wcard.setVisible(False)
         self._waiting: list[dict] = []
-        self.pcard = Card("Ürün bilgisi")
+        self.pcard = Card("Ürün bilgisi", icon_name="box")
+        self._open_prod_btn = button("Ürün kartını aç", "info", variant="link")
+        self._open_prod_btn.clicked.connect(self._open_selected_product)
+        self._open_prod_btn.hide()
+        self.pcard.actions.addWidget(self._open_prod_btn)
         self.pinfo = label("QR okutun veya ürün seçin; ürünün stok, parti ve kural bilgileri burada görünür.",
                            wrap=True)
         self.pinfo.setTextFormat(Qt.TextFormat.RichText)
         self.pinfo.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.pcard.body.addWidget(self.pinfo)
-        side.addWidget(self.pcard)
         self.label_panel = LabelPanel(ctx)
-        side.addWidget(self.label_panel)
-        side.addStretch(1)
-        row.addLayout(side, 4)
+        if self.finder_first:
+            side.addWidget(self.wcard, 1)
+            leftcol.addWidget(self.pcard)
+            leftcol.addWidget(self.label_panel)
+            leftcol.addStretch(1)
+            row.addLayout(side, 5)
+            row.addLayout(leftcol, 5)
+        else:
+            side.addWidget(self.wcard, 1)
+            side.addWidget(self.pcard)
+            side.addWidget(self.label_panel)
+            side.addStretch(1)
+            row.addLayout(side, 4)
         self.recent_rows: list[dict] = []
         self._current_warnings: list[str] = []
         self._dup_armed = None          # duplicate record: save on the second press
@@ -647,12 +720,26 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
             self.f_from.setCurrentIndex(i)
         self.f_qty.setValue(float(sg["qty"]))
 
+    @pyqtSlot()
+    def _restyle_op_chrome(self):
+        fg, bg = T.tone("primary")
+        self._op_ic.setStyleSheet(f"background:{bg}; border-radius:9px;")
+        self._op_ic.setPixmap(icons.pixmap(OP_ICONS.get(getattr(self, "op", "receive"), "inbox"), fg, 18))
+        self._scan_act.setIcon(icons.icon("scan", T.c["faint"], 16))
+
+    def _open_selected_product(self):
+        pid = self.f_product.currentData()
+        if pid:
+            from ..product_info import ProductInfoDialog
+            ProductInfoDialog(self.ctx, pid, self).exec()
+
     def set_op(self, op):
         self.op = op
         lab, hint, frm, to, wh, qlabel = OPS[op]
         self.op_title.setText(lab)
         self.op_hint.setText(WHEN[op])
         self.op_hint.setToolTip(hint)
+        self._restyle_op_chrome()
         self.allowed = self.ctx.can("operate")
         self.go.setToolTip("" if self.allowed else "Bu işlem için yetkiniz yok")
         rcv = op == "receive"                  # goods receipt: product + qty in the package (+ manufacturer expiry); the lot code is assigned on save
@@ -668,14 +755,13 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         self.label_panel.setVisible(True)         # at receipt the package's lot label, then the sub-lots
         self.label_panel.set_lots([])
         self.scan.setPlaceholderText(
-            "Tedarikçi barkodunu veya ürün etiketini okutun, sonra Enter" if rcv else
+            "Ürün adı veya stok kodu yazın, ya da barkod okutun" if rcv else
             "PARTİ etiketini okutun, sonra Enter" if op == "putaway" else
             "Parti barkodunu okutun (veya raf / ürün etiketi), sonra Enter")
         self.f_qty.setReadOnly(op == "putaway")   # for putaway the quantity = the whole lot (a package is not split)
         self.f_qty.setEnabled(True)
         self.f_qty.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons if op == "putaway"
                                     else QAbstractSpinBox.ButtonSymbols.UpDownArrows)
-        self.new_prod.setVisible(op == "receive" and self.ctx.can("catalog"))
         for k, (lb, w) in self.rows.items():
             lb.setVisible(show[k])
             w.setVisible(show[k])
@@ -821,12 +907,11 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
             self._expiry_product_id = pid
             self.f_expiry.setDate(self.f_expiry.minimumDate())
         self._apply_qty_rules()
+        self._open_prod_btn.setVisible(bool(pid))
         if not pid:
             self.pinfo.setText(
                 "QR okutun veya ürün seçin; ürünün stok, parti ve kural bilgileri burada görünür."
-                + ("<br><br><b>Ürün sistemde yok mu?</b> <b>Yeni ürün</b> ile tanımlayın (ya da tedarikçi barkodunu / "
-                   "üretici kodunu okutun). Kaydedince parti kodu verilir; etiketini basıp ürüne "
-                   "yapıştırın." if self.op == "receive" else ""))
+                )
             self._fill_batches()
             return
         op = self.op
@@ -892,6 +977,8 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         self.f_shelf.blockSignals(True)
         self.f_shelf.clear()
         wh = self.f_wh.currentData() or "ANA"
+        for widget in self.rows["shelf"]:
+            widget.setVisible(self.op == "receive" and wh == "ANA")
         defined = (getattr(self, "_targets", {}) or {}).get(wh)
         if defined:
             self.f_shelf.addItems(defined)
@@ -943,7 +1030,7 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         if not to or any(l["full"] == to for l in self.locs):
             return None
         wh, _, code = to.partition(":")
-        if wh not in ("ANA", "KUCUK") or not code or not all(c.isalnum() or c in "-_" for c in code):
+        if wh != "ANA" or not code or not all(c.isalnum() or c in "-_" for c in code):
             return "invalid"
         if self.op == "putaway" and wh != self._from_addr().split(":")[0]:
             return "invalid"                       # putaway to a shelf in the source's warehouse
@@ -997,6 +1084,11 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
                 self.f_batch.addItem(f"{pending}   (bu adreste yok)", pending)
                 idx = self.f_batch.count() - 1
             self.f_batch.setCurrentIndex(idx)
+        if self.op == "transfer" and self._batch_source() == stock.SMALL_STOCK:
+            loose = units.norm(sum(q for b, q in self._lots.get(stock.SMALL_STOCK, []) if not b))
+            self.b_lot.setVisible(bool(loose) and self.ctx.can("operate"))
+            if loose:
+                self.b_lot.setText(f"Parti kodu ver ({fmt(loose)} {self._unit()} partisiz)")
         self.f_batch.blockSignals(False)
         self._update_area_info()
         self._update_summary()

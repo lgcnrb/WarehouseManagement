@@ -36,22 +36,61 @@ def env(tmp_path, monkeypatch):
     eng.dispose()
 
 
-def test_about_shows_license_and_rejects_stale_update_results(env, monkeypatch):
-    from wms import license as lic
+def test_locations_show_small_store_even_when_empty(env):
+    from wms.ui.pages.locations import LocationsPage
+    eng, ctx, ids, _ = env
+    page = LocationsPage(ctx)
+    page.refresh()
+    assert any(page.table.item(i, 1).text() == "KUCUK" for i in range(page.table.rowCount()))
+    page.wh.set_current("KUCUK")
+    assert page.table.rowCount() == 1
+    assert page.table.item(0, 4).text() == "0"
+    page.table.selectRow(0)
+    assert not page.edit_btn.isEnabled()
+    assert all(form.isHidden() for form in page.shelf_forms)
+    with session_scope(eng) as s:
+        stock.receive(s, ids["a"], 7, warehouse="KUCUK")
+    page.refresh()
+    assert [page.table.item(0, c).text() for c in (3, 4)] == ["1", "7"]
+    page.wh.set_current("ANA")
+    page.one.setText("KUCUK:Z9-1")
+    page.add_one()
+    with session_scope(eng) as s:
+        assert all(row["code"] != "Z9-1" for row in stock.list_locations(s))
+
+
+def test_settings_navigation_preserves_section_and_drafts(env):
+    from PyQt6.QtWidgets import QPushButton
+    from wms.ui.pages.settings import SettingsPage
+    _, ctx, _, _ = env
+    page = SettingsPage(ctx)
+    page.resize(800, 700)
+    page.show()
+    QApplication.instance().processEvents()
+    assert page.section_picker.isVisible() and page.nav.isHidden()
+    page.company.setText("Taslak")
+    page.section_picker.setCurrentIndex(page.section_picker.findData("about"))
+    assert page.version_badge.isVisibleTo(page)
+    section = page.stack.currentIndex()
+    page.resize(1200, 700)
+    QApplication.instance().processEvents()
+    assert page.nav.isVisible() and page.nav.currentRow() == section
+    support = next(b for b in page.about_hero.parentWidget().findChildren(QPushButton) if b.text() == "Destek araçları")
+    support.click()
+    assert page.section_picker.currentData() == "support" and page.company.text() == "Taslak"
+    page.close()
+
+
+def test_about_without_activation_rejects_stale_update_results(env, monkeypatch):
     from wms.ui import worker
     from wms.ui.pages.settings import SettingsPage
 
     _, ctx, _, _ = env
-    monkeypatch.setattr(lic, "status", lambda: {"state": "active", "message": "Bu bilgisayar etkin",
-                                               "customer": "A & B", "device": "ABCDE-FGHIJ"})
     pending = []
     monkeypatch.setattr(worker, "run_async", lambda _fn, done, _owner: pending.append(done))
     page = SettingsPage(ctx)
     page.open_with(section="about")
-    assert page.license_state.text() == "Etkin"
-    assert page.license_owner.text() == "A & B"
-    page._copy_device_code()
-    assert QApplication.clipboard().text() == "ABCDE-FGHIJ"
+    assert not hasattr(page, "license_state")
     page.u_dir.setText("first")
     page._update_info()
     page.u_dir.setText("second")
@@ -61,6 +100,29 @@ def test_about_shows_license_and_rejects_stale_update_results(env, monkeypatch):
     pending[1](None, FileNotFoundError())
     assert page.update_state.text() == "Klasöre ulaşılamıyor"
     assert page.u_check.isEnabled() and not page.u_install.isEnabled()
+
+
+def test_receive_search_clears_previous_product(env):
+    from PyQt6.QtTest import QTest
+    from wms.ui.pages.operations import OperationsPage
+    _, ctx, ids, _ = env
+    page = OperationsPage(ctx)
+    page.show()
+    page.open_with(op="receive", product_id=ids["a"])
+    page.scan.setFocus()
+    QTest.keyClicks(page.scan, "Kay")
+    assert page.product_search.popup().isVisible()
+    assert page.product_search.completionCount() == 2
+    assert page.f_product.currentData() is None
+    page.product_search.popup().hide()
+    page.scan.setText("Kayış B")
+    page.on_scan()
+    assert page.f_product.currentData() == ids["b"]
+    page.scan.setText("unregistered-007")
+    page.on_scan()
+    assert page.f_product.currentData() is None
+    assert page.scan_info.text() == "Ürün bulunamadı"
+    page.close()
 
 
 def test_operations_machine_receiver_order_and_learning(env):
@@ -100,7 +162,7 @@ def test_operations_machine_receiver_order_and_learning(env):
     page.close()
 
 
-def test_machines_page(env):
+def test_machines_page(env, monkeypatch):
     eng, ctx, ids, got = env
     from wms.ui.pages.machines import MachineDialog, MachinesPage
     mp = MachinesPage(ctx)
@@ -120,6 +182,14 @@ def test_machines_page(env):
     mp.parts.selectRow(0)
     mp.issue()
     assert nav[-1] == ("operations", {"op": "issue", "machine": "Pres 3", "product_id": ids["b"]})
+    from PyQt6.QtWidgets import QMessageBox
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Yes)
+    mp.archive()
+    mp.refresh()
+    assert mp.table.rowCount() == 0
+    mp.include_inactive.setChecked(True)
+    assert mp.table.rowCount() == 1 and not mp._machine()["active"]
+    assert {r["product_id"] for r in mp.rows} == {ids["b"]}
     mp.close()
 
 
@@ -140,18 +210,18 @@ def test_terminal_area_out_consume_return_undo(env):
     t.on_scan()
     assert t.item is None and "küçük depo" in t.status.text()
     with session_scope(eng) as s:                                          # flow: main → line-side → area
-        stock.add_location(s, "KUCUK:K1-1")
-        stock.relocate(s, ids["a"], 10, "ANA:A1-1", "KUCUK:K1-1", batch=ids["lot"], user="admin")
+        stock.add_location(s, "KUCUK:STOK")
+        stock.relocate(s, ids["a"], 10, "ANA:A1-1", "KUCUK:STOK", batch=ids["lot"], user="admin")
     t.refresh()
     t.scan.setText(ids["lot"])
     t.on_scan()
-    assert t.item and t.item["src"] == "KUCUK:K1-1" and t.f_qty.value() == 10
+    assert t.item and t.item["src"] == "KUCUK:STOK" and t.f_qty.value() == 10
     assert t.f_to.currentData() == stock.DEFAULT_AREA and not t.use_row.isVisibleTo(t)
     t.f_qty.setValue(6)
     t.submit()
     assert "Kaydedildi" in t.status.text()
     with session_scope(eng) as s:
-        assert stock.balance(s, ids["a"], loc(s, "KUCUK:K1-1")) == 4
+        assert stock.balance(s, ids["a"], loc(s, "KUCUK:STOK")) == 4
         assert stock.balance(s, ids["a"], loc(s, stock.DEFAULT_AREA)) == 6
         m = s.scalar(select(Movement).where(Movement.type == "AREA_OUT"))
         assert m.receiver == "Ad Soyad" and not m.ref                          # receiver = user
@@ -182,7 +252,7 @@ def test_terminal_area_out_consume_return_undo(env):
     assert "Kaydedildi" in t.status.text()
     with session_scope(eng) as s:
         assert stock.balance(s, ids["a"], loc(s, stock.DEFAULT_AREA)) == 0
-        assert stock.balance(s, ids["a"], loc(s, "KUCUK:GIRIS")) == 6
+        assert stock.balance(s, ids["a"], loc(s, "KUCUK:STOK")) == 10
         assert stock.verify_balances(s) == []
     t.scan.setText(labels.item_payload(ids["a_sku"], "", None, maker="A1"))  # nothing left in the area
     t.on_scan()
@@ -191,12 +261,12 @@ def test_terminal_area_out_consume_return_undo(env):
     t.mode.set_current("issue")
     t.scan.setText(ids["lot"])
     t.on_scan()
-    assert t.item["src"] == "KUCUK:K1-1" and t.use_row.isVisibleTo(t)
+    assert t.item["src"] == "KUCUK:STOK" and t.use_row.isVisibleTo(t)
     t.f_qty.setValue(1)
     t.submit()
     assert "Kaydedildi" in t.status.text()
     with session_scope(eng) as s:
-        assert stock.balance(s, ids["a"], loc(s, "KUCUK:K1-1")) == 3
+        assert stock.balance(s, ids["a"], loc(s, "KUCUK:STOK")) == 9
     t.close()
 
 

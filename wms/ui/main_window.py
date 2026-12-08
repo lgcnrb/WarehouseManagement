@@ -41,9 +41,10 @@ class MainWindow(QMainWindow):
             self.company = get_setting(s, "company_name", "")
         from ..i18n import t as _t
         self.setWindowTitle(" — ".join(x for x in (_t(APP_NAME), self.company, ctx.user['full_name']) if x))
-        self.setMinimumSize(1100, 700)
         scr = (app.primaryScreen() or QApplication.primaryScreen()).availableGeometry()
-        self.resize(max(1100, min(1480, scr.width() - 60)), max(700, min(920, scr.height() - 60)))
+        width, height = max(1, scr.width() - 40), max(1, scr.height() - 60)
+        self.setMinimumSize(min(1100, width), min(700, height))
+        self.resize(min(1480, width), min(920, height))
         self.move(scr.center() - self.rect().center())   # open in the middle of the screen
         self.pages: dict[str, QWidget] = {}
         self.nav_buttons: dict[str, QPushButton] = {}
@@ -133,7 +134,7 @@ class MainWindow(QMainWindow):
         body = QWidget()
         body.setObjectName("navBody")
         nl = QVBoxLayout(body)
-        nl.setContentsMargins(0, 0, 0, 0)
+        nl.setContentsMargins(0, 0, 0, 8)
         nl.setSpacing(2)
         self.nav_titles: dict[str, str] = {}
         self.nav_badges: dict[str, QLabel] = {}
@@ -507,9 +508,11 @@ class MainWindow(QMainWindow):
             sugg = {g["product_id"]: g for g in reports.transfer_suggestions(s, factor)}
             from ..services import stock as _stock
             waiting = _stock.receiving_lots(s)
+            _, area_waiting = _stock.pending_stock_counts(s)
             from ..services import catalog as _catalog
             self._ifs_gaps = _catalog.ifs_gaps(s) if self.ctx.can("ifs") else {"missing": 0, "pending": 0}
         self.set_nav_badge("operations", len(waiting), "parti giriş alanında adreslenmeyi bekliyor")
+        self.set_nav_badge("area_ops", area_waiting, "ürün ekipman alanında bekliyor")
         small = [c for c in crit if c["wh"] == "KUCUK" and c["status"] != "YETERLİ"]
         main = [c for c in crit if c["wh"] == "ANA" and c["status"] == "KRİTİK"]
         self._alert_data = {"small": [dict(c, sugg=sugg.get(c["product_id"])) for c in small], "main": main}
@@ -615,6 +618,9 @@ class MainWindow(QMainWindow):
         if key in getattr(self, "hosted", {}):            # e.g. the web server: a section of Settings
             host, extra, _web = self.hosted[key]
             key, params = host, {**extra, **(params or {})}
+        if (key == "operations" and params and params.get("op") in ("area_out", "issue", "area_close", "area_use", "return_use")
+                and "area_ops" in self.nav_buttons):
+            key = "area_ops"
         if key not in self.nav_buttons:
             return
         if key not in self.pages:

@@ -41,9 +41,9 @@ def env(tmp_path):
         auth.create_user(s, "admin", "Yönetici", "ADMIN", "Parola1234")
         auth.create_user(s, "ali", "Ali Operatör", "OPERATOR", "Parola1234")
         pid = catalog.save_product(s, None, {"brand": "SKF", "code": "6204", "name": "Rulman"}).id
-        for a in ("ANA:A1-1", "KUCUK:K1-1"):
+        for a in ("ANA:A1-1", "KUCUK:STOK"):
             stock.add_location(s, a)
-        stock.set_product_addresses(s, pid, ["ANA:A1-1", "KUCUK:K1-1"])
+        stock.set_product_addresses(s, pid, ["ANA:A1-1", "KUCUK:STOK"])
         maintenance.save_machine(s, None, "Pres 3")
         admin = auth.user_dict(s.scalar(select(auth.User).where(auth.User.username == "admin")))
         ali = auth.user_dict(s.scalar(select(auth.User).where(auth.User.username == "ali")))
@@ -87,11 +87,11 @@ def test_operator_full_day(env):
 
     # 3) main → line-side store: both packages go to the line-side shelf (flow: receiving → main → line-side → area)
     page.open_with(op="transfer", product_id=pid, qty=20)
-    page.f_to.setCurrentText("KUCUK:K1-1")
+    page.f_to.setCurrentText("KUCUK:STOK")
     page.submit()
     ok("küçük depoya taşı")
     with session_scope(e) as s:
-        assert stock.balance(s, pid, stock.get_location(s, "KUCUK:K1-1").id) == 20
+        assert stock.balance(s, pid, stock.get_location(s, "KUCUK:STOK").id) == 20
 
     # 3b) issue to area from the line-side store (no machine / receiver asked)
     page.open_with(op="area_out", product_id=pid, qty=6)
@@ -114,14 +114,7 @@ def test_operator_full_day(env):
     ok("alandan iade")
     with session_scope(e) as s:
         back = [b for b, q in stock.batches_at(s, pid, stock.get_location(s, "KUCUK:GIRIS").id) if q > 0]
-    assert len(back) == 1 and back[0]                                  # back to where it came from: the line-side store
-    page.open_with(op="putaway")
-    page.scan.setText(back[0])
-    page.on_scan()
-    page.f_to.setCurrentText("KUCUK:K1-1")
-    page.submit()
-    ok("iade paketini adresleme")
-
+    assert any(b not in lots for b in back)                                  # back to where it came from: the line-side store
     # 6) consume from shelf + undo right away (the operator's own operation)
     page.open_with(op="issue", product_id=pid, qty=1)
     page.f_ref.setText("Pres 3")
@@ -138,7 +131,7 @@ def test_operator_full_day(env):
 
     # 8) the manager opens the shelf for counting → the operator blind-counts → the manager approves (two-person rule)
     with adm.scope() as s:
-        cid = counting.open_counts(s, ["KUCUK:K1-1"], "admin")[0]
+        cid = counting.open_counts(s, ["KUCUK:STOK"], "admin")[0]
     cp = CountPage(op)
     cp.show()
     cp.refresh()
@@ -146,7 +139,7 @@ def test_operator_full_day(env):
     for sp in cp.spins:
         sp.setValue(sp.maximum() if sp.maximum() < 1e6 else 0)
     with session_scope(e) as s:
-        on_shelf = {b: q for b, q in stock.batches_at(s, pid, stock.get_location(s, "KUCUK:K1-1").id)}
+        on_shelf = {b: q for b, q in stock.batches_at(s, pid, stock.get_location(s, "KUCUK:STOK").id)}
     for i, r in enumerate(cp.rows):
         cp.spins[i].setValue(on_shelf.get(r["batch"], 0))               # whatever is on the shelf (no difference)
     from PyQt6.QtWidgets import QMessageBox

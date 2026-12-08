@@ -2,14 +2,16 @@
 # Depo Yönetimi (WarehouseManagement): https://github.com/lgcnrb — see LICENSE.
 # SPDX-License-Identifier: MIT
 """Category, product and supplier management."""
+import math
 import re
 from datetime import datetime
+from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import units
 from ..errors import DomainError
-from ..models import Category, Movement, Product, StockRule, Supplier
+from ..models import Category, PriceChange, Product, Supplier
 from . import labels as lab
 from .. import authz
 
@@ -53,18 +55,23 @@ def list_categories(s: Session) -> list[dict]:
 def save_category(s: Session, cat_id: int | None, name: str, fields: list[dict], prefix: str = "") -> Category:
     """If prefix is empty it is derived from the name. If the prefix changes only new products are affected; existing
     stock codes do not change."""
-    name = name.strip()
+    name = " ".join(name.split())
     if not name:
         raise CatalogError("Kategori adı boş olamaz")
-    other = s.scalar(select(Category).where(Category.name == name))
-    if other and other.id != cat_id:
-        raise CatalogError("Bu kategori zaten var")
     c = s.get(Category, cat_id) if cat_id else Category(name=name)
-    prefix = _ascii(prefix).upper()
+    if not c:
+        raise CatalogError("Kategori artık mevcut değil")
+    if not cat_id or name != c.name:
+        identity = _pl.key(name)
+        other = next((known for known in s.scalars(select(Category.name).where(Category.id != (cat_id or 0)))
+                      if known == name or (identity and _pl.key(known) == identity)), None)
+        if other:
+            raise CatalogError(f"Bu kategori zaten var: {other}")
+    prefix = _clean_prefix(prefix)
     taken = {x for x in s.scalars(select(Category.prefix).where(Category.id != (cat_id or 0))) if x} | {GENERAL_PREFIX}
     if prefix:
         if not PREFIX_RE.match(prefix):
-            raise CatalogError("Kod öneki 2–6 harf/rakam olmalı ve harfle başlamalı (örn. KNV)")
+            raise CatalogError("Kod öneki 2–6 harf/rakam (örn. KNV) veya noktalı kod (örn. 01.1.01) olmalı")
         if prefix in taken:
             raise CatalogError(f"'{prefix}' öneki başka bir kategoride kullanılıyor")
         c.prefix = prefix
@@ -79,8 +86,9 @@ def save_category(s: Session, cat_id: int | None, name: str, fields: list[dict],
 
 # ---------------- unique stock code ----------------
 GENERAL_PREFIX = "GEN"                       # products without a category
-PREFIX_RE = re.compile(r"^[A-Z][A-Z0-9]{1,5}$")
-SKU_RE = re.compile(r"^([A-Z][A-Z0-9]{1,5})-(\d{3,})$")
+PREFIX_RE = re.compile(r"^(?:[A-Z][A-Z0-9]{1,5}|\d{1,3}(?:\.\d{1,3}){1,3})$")
+SKU_RE = re.compile(r"^([A-Z][A-Z0-9]{1,5}|\d{1,3}(?:\.\d{1,3}){1,3})-(\d{3,})$")
+_DOTTED_CODE = re.compile(r"^(\d{1,3}(?:\.\d{1,3}){1,3})(?:\s|$)")
 _VOWELS = set("AEIOU")
 
 
@@ -107,10 +115,20 @@ def _ascii(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9]", "", text.translate(str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")))
 
 
+def _clean_prefix(text: str) -> str:
+    return re.sub(r"[^A-Za-z0-9.]", "", text.translate(str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU"))).upper().strip(".")
+
+
 def make_prefix(name: str, taken: set[str]) -> str:
-    """'Konveyor bandi' → KNV, 'Senkron kayis' → SNK: first letter + following consonants.
-    On a clash tries the second word, then a numeric suffix."""
-    words = [_ascii(w).upper() for w in name.split() if _ascii(w)] or ["KAT"]
+    """'01.1.01 SCR...' → 01.1.01; 'Konveyor bandi' → KNV, 'Senkron kayis' → SNK: dotted code if present, else first
+    letter + following consonants. On a clash tries the second word, then a numeric suffix."""
+    m = _DOTTED_CODE.match(name.strip())
+    if m:
+        code = m.group(1)
+        if code not in taken and len(code) <= 16:
+            return code
+        name = name.strip()[m.end():].strip() or name
+    words = [_ascii(w).upper() for w in name.split() if _ascii(w) and _ascii(w)[0].isalpha()] or ["KAT"]
 
     def cons(w):
         return w[0] + "".join(ch for ch in w[1:] if ch not in _VOWELS and not ch.isdigit())
@@ -252,26 +270,93 @@ def specs_summary(p: dict, cat_fields: dict[int, list[dict]]) -> str:
     return " · ".join(out)
 
 
-def list_products(s: Session, text: str = "", category_id: int | None = None, active_only: bool = True) -> list[dict]:
+_LENGTH_MM = {"mm": 1, "cm": 10, "m": 1000}
+
+
+def _length(text):
+    match = re.fullmatch(r"([+-]?\d+(?:[.,]\d+)?)\s*(mm|cm|m)", text.strip(), re.I)
+    if match:
+        return Decimal(match[1].replace(",", ".")) * _LENGTH_MM[match[2].lower()]
+    return None
+
+
+def _spec_matches(p, query, length, fields):
+    if length is None:
+        summary = specs_summary({"category_id": p.category_id, "specs": p.specs}, {p.category_id: fields})
+        return query in summary.casefold()
+    unit_by_key = {f["key"]: f.get("unit", "") for f in fields if f["type"] == "number"}
+    for key, value in p.specs.items():
+        if isinstance(value, (float, int)) or re.fullmatch(r"[+-]?\d+(?:[.,]\d+)?", str(value)):
+            value = f"{value} {unit_by_key.get(key, '')}"
+        if _length(str(value)) == length:
+            return True
+    return False
+
+
+def list_products(s: Session, text: str = "", category_id: int | None = None, active_only: bool = True,
+                  inactive_only: bool = False) -> list[dict]:
     q = select(Product).order_by(Product.sku, Product.brand, Product.code)
     if category_id:
         q = q.where(Product.category_id == category_id)
-    if active_only:
+    if inactive_only:
+        q = q.where(Product.active.is_(False))
+    elif active_only:
         q = q.where(Product.active.is_(True))
-    t = text.strip().lower()
+    t = text.strip().casefold()
+    length = _length(t) if t else None
     out = []
+    category_fields = {}
     for p in s.scalars(q):
-        d = product_dict(p)
-        if t and t not in f"{d['sku']} {d['brand']} {d['code']} {d['name']} {d['category']} {d['description']} {d['ifs_code']}".lower():
-            continue
-        out.append(d)
+        if t:
+            category = p.category
+            text_fields = " ".join((p.sku or "", p.brand or "", p.code or "", p.title,
+                                    category.name if category else "", p.description or "",
+                                    p.ifs_request or p.ifs or "")).casefold()
+            if t not in text_fields:
+                if p.category_id not in category_fields:
+                    category_fields[p.category_id] = category.fields if category else []
+                if not _spec_matches(p, t, length, category_fields[p.category_id]):
+                    continue
+        out.append(product_dict(p))
     return out
+
+
+def incompatible_spec_fields(old_fields: list[dict], new_fields: list[dict], values: dict) -> list[str]:
+    """Fields with a value whose key would change type or unit in the new category."""
+    source = {f["key"]: (f["type"], f.get("unit") or "") for f in old_fields}
+    return [f["label"] for f in new_fields
+            if f["key"] in source and values.get(f["key"]) not in (None, "")
+            and source[f["key"]] != (f["type"], f.get("unit") or "")]
+
+
+def _validated_specs(s: Session, category_id: int | None, specs: dict, previous: dict) -> dict:
+    category = s.get(Category, category_id) if category_id else None
+    values = dict(specs)
+    for field in category.fields if category else ():
+        key = field["key"]
+        value = values.get(key)
+        if field["type"] != "number" or value is None or value == "":
+            continue
+        old_value = previous.get(key)
+        if type(value) is type(old_value) and value == old_value:
+            continue
+        text = str(value).strip().replace(",", ".")
+        if not isinstance(value, (int, float)) and not re.fullmatch(r"[+-]?\d+(?:\.\d+)?", text):
+            raise CatalogError(f"'{field['label']}' alanı sayı olmalı")
+        number = float(text) if not isinstance(value, bool) else math.nan
+        if not math.isfinite(number):
+            raise CatalogError(f"'{field['label']}' alanı sayı olmalı")
+        values[key] = int(number) if number.is_integer() else number
+    return values
 
 
 @authz.needs("catalog", CatalogError)
 def save_product(s: Session, product_id: int | None, data: dict, actor: str = "") -> Product:
     from . import picklists                 # brand / supplier / text values always in the shared list's spelling
-    brand = picklists.canonical(s, picklists.BRAND, data.get("brand", ""))
+    try:
+        brand = picklists.canonical(s, picklists.BRAND, data.get("brand", ""))
+    except picklists.SimilarExists as error:
+        raise CatalogError(str(error)) from error
     p = s.get(Product, product_id) if product_id else Product()
     if p is None:
         raise CatalogError("Ürün bulunamadı")
@@ -293,9 +378,15 @@ def save_product(s: Session, product_id: int | None, data: dict, actor: str = ""
     if not p.sku:                                           # the system gives the code (category prefix + next number)
         p.sku = next_sku(s, _prefix_for(s, data.get("category_id")))
     code = code or p.sku
-    dup = s.scalar(select(Product).where(Product.brand == brand, Product.code == code))
-    if dup and dup.id != product_id:
-        raise CatalogError("Bu marka ve koda sahip ürün zaten kayıtlı")
+    candidates = select(Product.brand, Product.code, Product.sku, Product.active).where(Product.id != (product_id or 0))
+    if code.isascii():
+        candidates = candidates.where(func.upper(func.replace(Product.code, " ", "")) == norm_code(code))
+    duplicate = next((row for row in s.execute(candidates)
+                      if picklists.key(row.brand) == picklists.key(brand) and norm_code(row.code) == norm_code(code)), None)
+    identity_changed = not product_id or (picklists.key(p.brand), norm_code(p.code)) != (picklists.key(brand), norm_code(code))
+    if duplicate and identity_changed:
+        status = "" if duplicate.active else " (pasif)"
+        raise CatalogError(f"Bu marka ve koda sahip ürün zaten kayıtlı: {duplicate.sku}{status}. Mevcut ürün kartını açın.")
     unit = (data.get("unit") or "adet").strip()
     if product_id and units.is_count_unit(unit) and not units.is_count_unit(p.unit):
         from .stock import totals   # here to avoid a circular import
@@ -303,13 +394,25 @@ def save_product(s: Session, product_id: int | None, data: dict, actor: str = ""
         if frac:
             raise CatalogError(f"Stokta küsuratlı miktar var ({units.fmt(frac[0])} {p.unit}); "
                                f"birim '{unit}' yapılamaz. Önce sayım düzeltmesi yapın")
+    new_category_id = data.get("category_id")
+    specs = data.get("specs", {})
+    if p.category_id != new_category_id and p.category and new_category_id:
+        new_category = s.get(Category, new_category_id)
+        if new_category:
+            retained = {key: value for key, value in specs.items() if value == p.specs.get(key)}
+            conflicts = incompatible_spec_fields(p.category.fields, new_category.fields, retained)
+            if conflicts:
+                raise CatalogError(f"Kategori değişince şu alanların türü veya birimi değişiyor: {', '.join(conflicts)}. "
+                                   "Değerleri yeni kategoriye göre girin.")
     p.brand, p.code = brand, code
     p.name = data.get("name", "").strip()
-    p.category_id = data.get("category_id")
+    p.category_id = new_category_id
     p.unit = unit
     p.description = data.get("description", "").strip()
-    p.specs = picklists.canonical_specs(s, data.get("specs", {}))
-    p.price = data.get("price")
+    p.specs = picklists.canonical_specs(s, _validated_specs(s, p.category_id, specs, p.specs))
+    old_price = p.price
+    if "price" in data:
+        p.price = data["price"]
     sup = get_or_create_supplier(s, data.get("supplier", ""))
     p.supplier_id = sup.id if sup else None
     if "active" in data:
@@ -329,6 +432,12 @@ def save_product(s: Session, product_id: int | None, data: dict, actor: str = ""
         p.shelf_life_months = 0
     s.add(p)
     s.flush()
+    if old_price != p.price:
+        from .. import money
+        from ..db import get_setting
+        s.add(PriceChange(product_id=p.id, old_price=old_price, new_price=p.price,
+                          currency=get_setting(s, money.SETTING, "TRY"),
+                          username=actor or (authz.actor() or ("", ""))[1]))
     if ifs is not None:
         _enter_ifs(s, p, ifs, actor, wait=bool(data.get("ifs_wait")))
     if "barcodes" in data:
@@ -439,25 +548,18 @@ def decide_ifs(s: Session, product_id: int, code: str, approve: bool) -> Product
 
 @authz.needs("catalog", CatalogError)
 def deactivate_product(s: Session, product_id: int, reason: str = "") -> str:
-    """A product with movements is not deleted but deactivated (the reason is kept on the product); without any
-    movement it is deleted with its rules. Returns 'deactivated' or 'deleted'."""
+    """A product is NEVER deleted: it leaves the lists and waits under 'Pasife alınanlar' with its reason, data, photos,
+    shelves and history, and can be activated again. Returns 'deactivated'."""
     p = s.get(Product, product_id)
-    if p is not None:
-        p.inactive_reason = " ".join((reason or "").split())[:240]
     if p is None:
         raise CatalogError("Ürün bulunamadı")
-    if s.scalar(select(Movement.id).where(Movement.product_id == product_id).limit(1)):
-        p.active = False
-        return "deactivated"
-    for r in s.scalars(select(StockRule).where(StockRule.product_id == product_id)):
-        s.delete(r)
-    s.flush()
-    from ..models import ProductBarcode
-    for b in s.scalars(select(ProductBarcode).where(ProductBarcode.product_id == product_id)):
-        s.delete(b)
-    s.flush()
-    s.delete(p)
-    return "deleted"
+    p.inactive_reason = " ".join((reason or "").split())[:240]
+    p.active = False
+    return "deactivated"
+
+
+def inactive_count(s: Session) -> int:
+    return s.scalar(select(func.count(Product.id)).where(Product.active.is_(False))) or 0
 
 
 @authz.needs("catalog", CatalogError)

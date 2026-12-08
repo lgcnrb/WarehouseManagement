@@ -6,7 +6,7 @@ import os
 
 APP_NAME = "Depo Yönetimi"
 APP_ORG = os.environ.get("WMS_SETTINGS_ORG", "WarehouseManagement")   # tests use a separate settings key
-VERSION = "1.9.6"
+VERSION = "2.0.4"
 AUTHOR = "Selim Birincioğlu"                  # copyright holder (LICENSE)
 AUTHOR_URL = "https://github.com/lgcnrb"
 
@@ -36,6 +36,7 @@ PERMISSIONS = {
     "count": _STAFF | {"OPERATOR"},               # count entry (blind count for operators)
     "labels": _STAFF | {"OPERATOR"},
     "adjust": _STAFF,                             # open count / adjustment (system quantity visible)
+    "stock_correct": {"ADMIN"},
     "approve": _STAFF,                            # approve count differences above the threshold (two-person rule)
     "cancel_any": _STAFF,                         # cancel any operation (operator: only their own from today)
     "catalog": _STAFF,                            # product, category, location, machine, barcode
@@ -62,7 +63,8 @@ PERMISSION_LABELS = {
     "operate": "Depo işlemleri (stok ekle, adresleme, çıkış, transfer, iade)",
     "count": "Sayım girişi (kör sayım)",
     "labels": "Etiket basma",
-    "adjust": "Açık sayım ve stok düzeltme",
+    "adjust": "Açık sayım",
+    "stock_correct": "Doğrudan stok düzeltme",
     "approve": "Sayım farkı onayı",
     "cancel_any": "Herkesin işlemini iptal etme",
     "catalog": "Ürün, kategori, adres ve makine yönetimi",

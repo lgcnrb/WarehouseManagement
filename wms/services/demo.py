@@ -78,7 +78,6 @@ def seed_demo(s: Session, seed: int = 7) -> dict:
     for u, name, role, pw in USERS:
         auth.create_user(s, u, name, role, pw, actor="demo")
     stock.generate_locations(s, "ANA", ["A", "B", "C", "D"], 6, 3)
-    stock.generate_locations(s, "KUCUK", ["K"], 4, 3)
     ana = [l["full"] for l in stock.list_locations(s, "ANA", {"NORMAL"})]
     kucuk = [l["full"] for l in stock.list_locations(s, "KUCUK", {"NORMAL"})]
     from . import maintenance

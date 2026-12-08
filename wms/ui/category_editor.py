@@ -11,12 +11,12 @@ from ..services import catalog, picklists, spec_presets
 from .widgets import Card, button, keep_text, label
 
 TYPES = [("text", "Metin"), ("number", "Sayı")]
-COMMON_UNITS = ["mm", "cm", "m", "inç", "kg", "g", "l", "ml", "V", "A", "W", "kW", "Hz", "bar", "°C", "Nm", "rpm",
-                "dk", "saat", "adet"]
+COMMON_UNITS = ["mm", "cm", "m", "µm", "nm", "mm²", "inç", "kg", "g", "L", "mL", "L/dk", "m³/h", "sccm",
+                "V", "A", "W", "kW", "Hz", "bar", "kPa", "°C", "Nm", "rpm", "ms", "dk", "saat", "ay",
+                "GB", "Shore A", "adet"]
 
 
 UNIT_W, REMOVE_W = 84, 36
-
 
 class _FieldRow(QWidget):
     def __init__(self, names: list[str], units: list[str], field: dict | None, on_change, on_remove):
@@ -77,13 +77,21 @@ class CategoryEditor(QWidget):
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(14)
-        left = Card("Kategoriler", "Bir kategori seçin ya da yeni ekleyin")
+        left = Card("Kategoriler", "Düzenlemek için kategori seçin" if self.can_edit else "Bir kategori seçin",
+                    icon_name="list")
+        self.search = QLineEdit()
+        self.search.setClearButtonEnabled(True)
+        self.search.setPlaceholderText("Ad, önek veya özellik ara")
+        left.body.addWidget(self.search)
         self.list = QListWidget()
         self.list.setObjectName("settingsNav")
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.list.currentRowChanged.connect(self._pick)
         left.body.addWidget(self.list, 1)
+        self.matches = label("", muted=True)
+        left.body.addWidget(self.matches)
+        self.search.textChanged.connect(self._filter)
         add = button("Yeni kategori", "plus")
         add.clicked.connect(self._new)
         add.setEnabled(self.can_edit)
@@ -100,10 +108,12 @@ class CategoryEditor(QWidget):
         self.name = QLineEdit()
         self.name.setPlaceholderText("ör. Rulman, Pnömatik, Sensör")
         self.prefix = QLineEdit()
-        self.prefix.setMaxLength(6)
-        self.prefix.setPlaceholderText("ör. RLM (boşsa addan üretilir)")
+        self.prefix.setMaxLength(16)
+        self.prefix.setPlaceholderText("ör. RLM veya 01.1.01 (boşsa addan üretilir)")
         self.prefix.setMaximumWidth(220)
         form.addRow("Kategori adı", self.name)
+        if self.can_edit:
+            self.list.itemDoubleClicked.connect(lambda *_: (self.name.setFocus(), self.name.selectAll()))
         form.addRow("Kod öneki", self.prefix)
         card.body.addLayout(form)
         self.prefix.setToolTip("Kod öneki: yeni ürünlerin stok kodu bu önekle başlar "
@@ -141,6 +151,17 @@ class CategoryEditor(QWidget):
         self.add_row_btn.clicked.connect(lambda: self._add_row(None, focus=True))
         bar = QHBoxLayout()
         bar.addWidget(self.add_row_btn)
+        self.template = QComboBox()
+        self.template.addItem("Özellik şablonu seç…", None)
+        for name in sorted(spec_presets.PRESETS, key=picklists.key):
+            self.template.addItem(name, name)
+        self.template.setEnabled(self.can_edit)
+        bar.addWidget(self.template)
+        apply_template = button("Eksikleri ekle", "plus", tip="Şablondan yalnız eksik alanları ekler")
+        apply_template.setEnabled(False)
+        self.template.currentIndexChanged.connect(lambda index: apply_template.setEnabled(self.can_edit and index > 0))
+        apply_template.clicked.connect(self._apply_template)
+        bar.addWidget(apply_template)
         bar.addStretch(1)
         card.body.addLayout(bar)
         self.preview = label("", muted=True, wrap=True)
@@ -163,6 +184,18 @@ class CategoryEditor(QWidget):
             w.setEnabled(self.can_edit)
 
     # ---- data
+    def _filter(self, *_):
+        terms = [picklists.key(word) for word in self.search.text().split()]
+        count = 0
+        for row, cat in enumerate(self.cats):
+            values = [picklists.key(value) for value in
+                      (cat["name"], cat["prefix"], *(field["label"] for field in cat["fields"]))]
+            visible = all(
+                any(term in value for value in values) for term in terms)
+            self.list.item(row).setHidden(not visible)
+            count += int(visible)
+        self.matches.setText(f"{count} kategori" if count else "Eşleşen kategori yok")
+
     def reload(self, select_id=None):
         with self.ctx.scope() as s:
             self.cats = catalog.list_categories(s)
@@ -179,6 +212,7 @@ class CategoryEditor(QWidget):
             it.setToolTip(f"{c['name']} · {c['products']} ürün")
             it.setData(Qt.ItemDataRole.UserRole, c["id"])
             self.list.addItem(it)
+        self._filter()
         self.list.blockSignals(False)
         row = next((i for i, c in enumerate(self.cats) if c["id"] == keep), 0 if self.cats else -1)
         if row >= 0:
@@ -188,6 +222,15 @@ class CategoryEditor(QWidget):
             self._pick(row)
         else:
             self._new()
+
+    def _apply_template(self):
+        fields = spec_presets.PRESETS.get(self.template.currentData(), {})
+        if fields and self.current_id is None and not self.name.text().strip():
+            self.name.setText(self.template.currentData())
+        existing = {picklists.key(v["label"]) for r in self.rows if (v := r.value())}
+        for name, units in fields.items():
+            if picklists.key(name) not in existing:
+                self._add_row({"label": name, "type": "number" if units else "text", "unit": units[0] if units else ""})
 
     def _drop(self, r):
         """Out of the layout at once: deleteLater alone leaves the old row on the screen for a moment."""
@@ -201,7 +244,8 @@ class CategoryEditor(QWidget):
         self.rows = []
 
     def _form(self) -> tuple:
-        return (self.current_id, self.name.text(), self.prefix.text(), tuple(tuple(v.items()) for r in self.rows if (v := r.value())))
+        return (self.current_id, self.name.text(), self.prefix.text(),
+                tuple(tuple(v.items()) for r in self.rows if (v := r.value())))
 
     def edited(self) -> bool:
         """Is there something in the form that has not been saved."""
@@ -234,6 +278,7 @@ class CategoryEditor(QWidget):
         self.current_id = c["id"]
         self.title.setText(c["name"])
         self.name.setText(c["name"])
+        self.template.setCurrentIndex(max(0, self.template.findData(c["name"])))
         self.prefix.setText(c["prefix"])
         self._clear_rows()
         for f in c["fields"]:
@@ -250,6 +295,7 @@ class CategoryEditor(QWidget):
         self.list.blockSignals(False)
         self.title.setText("Yeni kategori")
         self.name.clear()
+        self.template.setCurrentIndex(0)
         self.prefix.clear()
         self._clear_rows()
         self._add_row(None)

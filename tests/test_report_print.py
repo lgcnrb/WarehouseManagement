@@ -76,7 +76,7 @@ def test_report_list_is_grouped_and_remembers_the_last_report(tmp_path):
     page.refresh()
     heads = [page.list.item(i).text() for i in range(page.list.count())
              if page.list.item(i).data(Qt.ItemDataRole.UserRole) is None]
-    assert heads[:3] == ["Kullanım", "Stok ve sipariş", "Kontrol"]
+    assert heads[:4] == ["Kullanım", "Stok ve sipariş", "Maliyet", "Kontrol"]          # Maliyet: the cost permission
     page.list.setCurrentRow(0)                                               # a section title → the next report
     assert page.list.currentItem().data(Qt.ItemDataRole.UserRole) is not None and page.report is not None
     page.open_with("shortage")
@@ -90,3 +90,23 @@ def test_report_list_is_grouped_and_remembers_the_last_report(tmp_path):
 def test_cost_report_list_has_stock_value_only_with_permission():
     assert "stock_value" in rb.reports_for(True) and "stock_value" not in rb.reports_for(False)
     assert date.today() - timedelta(days=1) < date.today()
+
+
+def test_report_model_keeps_row_identity_while_sorting_filtering_and_copying():
+    from PyQt6.QtCore import Qt
+    from wms.ui.base import key_at, make_model_table
+    from wms.ui.pages.reports import ReportTableModel
+
+    report = Report("test", "Report", columns=[Col("Stok kodu"), Col("Miktar", "qty", True)],
+                    rows=[["Parça A", 2], ["Başka ürün", 100], ["Parça B", 11]])
+    model = ReportTableModel(report)
+    table = make_model_table(model, 0, [])
+    assert key_at(table, 0) == 0
+    model.sort(1, Qt.SortOrder.DescendingOrder)
+    assert [key_at(table, i) for i in range(3)] == [1, 2, 0]
+    model.filter_words(["parca"])
+    assert table.rowCount() == 2
+    assert [key_at(table, i) for i in range(2)] == [2, 0]
+    assert table.as_tsv().splitlines()[1:] == ["Parça B\t11", "Parça A\t2"]
+    model.filter_words([])
+    assert [key_at(table, i) for i in range(3)] == [1, 2, 0]

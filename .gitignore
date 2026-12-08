@@ -41,6 +41,9 @@ setup.ini
 
 # --- local data, databases, logs ---
 docs/now/
+/WMS-Veri-*/
+/docs/WMS_Yeni_Kategorili_Acilis.xlsx
+/docs/*.html.tmp
 *.db
 *.db-wal
 *.db-shm

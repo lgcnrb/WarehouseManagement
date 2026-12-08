@@ -12,7 +12,7 @@ from wms.db import init_db, make_engine, session_scope
 from wms.models import Location, Product
 from wms.services import catalog, counting, label_content as lc, label_templates as lt, stock, web_pages, zpl
 
-A, B, K = "ANA:A1-1", "ANA:A1-2", "KUCUK:K1-1"
+A, B, K = "ANA:A1-1", "ANA:A1-2", "KUCUK:STOK"
 
 
 @pytest.fixture
@@ -75,7 +75,9 @@ def test_shelf_in_use_cannot_be_deleted(eng):
         with pytest.raises(stock.StockError, match="açık sayımı"):
             stock.rename_location(s, B, "Z9")
         counting.cancel(s, cid, "yon")
-        assert stock.delete_location(s, K) == "deleted" and stock.delete_location(s, A) == "inactive"
+        assert stock.delete_location(s, A) == "inactive"
+        with pytest.raises(stock.StockError, match="sistem adresidir"):
+            stock.delete_location(s, K)
         with pytest.raises(stock.StockError, match="sistem adresidir"):
             stock.delete_location(s, "ANA:GIRIS")
     _sound(eng)
@@ -324,7 +326,8 @@ def test_save_and_new_keeps_brand_category_and_unit(eng, monkeypatch):
         cid = catalog.list_categories(s)[0]["id"]
     ctx = Context(eng, {"username": "muh", "role": "ENGINEER", "full_name": "M"})
     dlg = ProductDialog(ctx, None, prefill={"brand": "Örnek Marka", "category_id": cid, "unit": "metre"}, many=True)
-    assert (dlg.brand.value(), dlg.category.currentData(), dlg.unit.currentText(), dlg._more_open) == ("Örnek Marka", cid, "metre", False)
+    assert (dlg.brand.value(), dlg.category.currentData(), dlg.unit.currentText()) == ("Örnek Marka", cid, "metre")
+    assert dlg.tabs.currentWidget() is dlg.basic_page
     assert "uzunluk" in dlg.specs.rows                                                # its properties are there at once
     dlg.name.setText("İkinci kayış")
     dlg.ifs.setText("1-02-03-00000-00008")

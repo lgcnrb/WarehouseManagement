@@ -12,11 +12,12 @@ Calculation principles
   with the number of rows.
 """
 from collections import defaultdict
+from typing import NamedTuple
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import Integer, and_, case, cast, func, or_, select
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session, aliased, lazyload
 
 from .. import units
 from ..config import WARNING_FACTOR
@@ -42,6 +43,8 @@ class Report:
     chart: tuple[str, list[tuple[str, float]]] | None = None
     notes: list[str] = field(default_factory=list)
 
+    machine_groups: list[tuple] = field(default_factory=list)  # machine analysis row → recorded name, id and line
+
     def totals(self) -> list | None:
         if not any(c.total for c in self.columns):
             return None
@@ -65,6 +68,8 @@ class Params:
     machine: str = ""              # usage reports: one machine ("" = all)
     product_id: int | None = None  # usage reports: one part
     cost: bool = False             # add cost / value columns (only for the 'cost' permission; never on the web)
+
+    recorded_machine: tuple | None = None
 
     @property
     def since(self) -> datetime:
@@ -93,16 +98,30 @@ class Params:
             parts.append(pr.sku if pr else "")
         return " · ".join(p for p in parts if p)
 
-    def machine_ok(self, s: Session):
-        """A test for the machine name of a usage record: the machine / line filter (None = no filter)."""
-        if self.machine:
-            want = self.machine.strip().casefold()
-            return lambda m: (m or "").strip().casefold() == want
-        if self.line:
-            from ..models import Machine
-            names = {n.casefold() for n in s.scalars(select(Machine.name).where(Machine.line == self.line))}
-            return lambda m: (m or "").strip().casefold() in names
-        return None
+    def machine_filter(self, s: Session):
+        from .maintenance import get_machine
+        machine = get_machine(s, self.machine) if self.machine else None
+        wanted = self.machine.strip().casefold()
+        if self.recorded_machine is not None:
+            _, ident, line = self.recorded_machine
+            conditions = [Movement.machine_id == ident, Movement.machine_line == line]
+        else:
+            conditions = [Movement.machine_line == self.line] if self.line else []
+            if machine:
+                # Preserve exact Unicode matching of historical references that lack a stored ID.
+                conditions.append(or_(Movement.machine_id == machine.id, Movement.machine_id.is_(None)))
+
+        def matches(name, machine_id, line):
+            if self.recorded_machine is not None:
+                return ((name or "").strip(), machine_id, line) == self.recorded_machine
+            if self.line and self.line != line:
+                return False
+            if not wanted:
+                return True
+            if machine and machine_id is not None:
+                return machine.id == machine_id
+            return (name or "").strip().casefold() == wanted
+        return conditions, matches
 
 
 def money(v: float) -> str:
@@ -286,7 +305,7 @@ def reorder(s: Session, p: Params) -> Report:
     p90 = Params(date.today() - timedelta(days=89), date.today(), p.warehouse, p.category_id)
     use90 = _consumption(s, p90)
     rows, est = [], 0.0
-    q = select(StockRule)
+    q = select(StockRule).where(stock.enabled_rule())
     if p.warehouse:
         q = q.where(StockRule.warehouse_id == _wh_id(s, p))
     for rule in s.scalars(q):
@@ -472,39 +491,100 @@ def abc(s: Session, p: Params) -> Report:
 
 
 # ---------------- maintenance-oriented usage reports ----------------
-def _usage(s: Session, p: Params) -> list[tuple]:
+class Usage(NamedTuple):
+    ts: datetime
+    product: Product
+    qty: float
+    machine: str
+    reason: str
+    user: str
+    location: str
+    batch: str
+    receiver: str
+    work_order: str
+    cost: float | None
+    line: str | None
+    unit_price: float | None
+    currency: str | None
+    machine_id: int | None
+    unit: str
+
+
+def _usage(s: Session, p: Params) -> list[Usage]:
     """Usage in the period (Issue for consumption + the used part of Take back from area), excluding cancelled ones.
     Items returned unused come with a negative quantity: [(ts, product, qty, machine, what for, user, location, lot)]."""
     undone = select(cast(func.substr(Movement.ref, 8), Integer)).where(Movement.type == "REVERSE")
-    q = (select(Movement, Product).join(Product, Product.id == Movement.product_id)
+    conditions, ok = p.machine_filter(s)
+    q = (select(Movement.ts, Movement.type, Movement.qty, Movement.ref, Movement.note, Movement.user,
+                Movement.from_loc_id, Movement.to_loc_id, Movement.batch, Movement.receiver, Movement.work_order,
+                Movement.unit_cost, Movement.cost_currency, Movement.usage_unit, Movement.machine_id,
+                Movement.machine_line, Product)
+         .join(Product, Product.id == Movement.product_id).options(lazyload(Product.supplier))
          .where(Movement.type.in_(("ISSUE", "RETURN_USE")), Movement.ts >= p.since, Movement.ts < p.until,
-                Movement.id.not_in(undone))
+                Movement.id.not_in(undone), *conditions)
          .order_by(Movement.ts.desc()))
     if p.category_id:
         q = q.where(Product.category_id == p.category_id)
     if p.product_id:
         q = q.where(Product.id == p.product_id)
-    ok = p.machine_ok(s)
+    from ..money import code
+    currency = code()
     locs = {l.id: l.full_code for l in s.scalars(select(Location))}
     out = []
-    for m, pr in s.execute(q):
-        if ok is not None and not ok(m.ref):
+    for m in s.execute(q):
+        pr = m.Product
+        if not ok(m.ref, m.machine_id, m.machine_line):
             continue
         qty = units.norm(m.qty if m.type == "ISSUE" else -m.qty)
-        uc = m.unit_cost if m.unit_cost is not None else pr.price    # fixed at usage; older records: today's price
-        out.append((m.ts, pr, qty, (m.ref or "").strip(), (m.note or "").strip(), m.user,
+        uc = m.unit_cost
+        # records written before 1.9.8 do not store the currency or unit: the app had one currency setting then, and the
+        # unit of the product applied (the ledger is sealed and cannot be filled in afterwards)
+        cur = m.cost_currency or (currency if m.machine_line is None and uc is not None else None)
+        out.append(Usage(m.ts, pr, qty, (m.ref or "").strip(), (m.note or "").strip(), m.user,
                     locs.get(m.from_loc_id or m.to_loc_id, "—"), m.batch, m.receiver or "", m.work_order or "",
-                    round(qty * uc, 2) if uc is not None else None))
+                    round(qty * uc, 2) if uc is not None and cur == currency else None,
+                    m.machine_line, uc, cur, m.machine_id, m.usage_unit or pr.unit or "—"))
     return out
 
 
-def _cost_note(r: Report, data: list[tuple]):
-    missing = len({x[1].id for x in data if x[10] is None})
+COST_RULE = ("Maliyet = kullanılan miktar × parçanın kullanıldığı gündeki birim fiyatı. Fiyat sonradan değişse de "
+             "geçmiş maliyet değişmez. Kullanılmadan geri dönen parçalar maliyetten düşülür, iptal edilen işlemler sayılmaz.")
+
+
+def _cost_kpis(r: Report, data: list[Usage], total: float, title: str = "Kullanım maliyeti"):
+    missing = any(u.cost is None for u in data)
+    r.kpis.insert(0, (f"{title} (eksik)" if missing else title, money(total), "warning" if missing else "primary"))
+    used = [u for u in data if u.qty > 0]
+    known = sum(u.unit_price is not None for u in used)
+    if known < len(used):
+        r.kpis.insert(1, ("Fiyatı bilinen kullanım", f"%{round(100 * known / len(used))}", "warning"))
+    _cost_note(r, data)
+
+
+def _cost_note(r: Report, data: list[Usage]):
+    other = defaultdict(float)
+    for u in data:
+        if u.cost is None and u.unit_price is not None:
+            other[u.currency or "Para birimi kaydedilmemiş"] += round(u.qty * u.unit_price, 2)
+    if other:
+        r.notes.append("Ayrı tutarlar: " + " · ".join(f"{key}: {units.fmt(value)}" for key, value in sorted(other.items())))
+    missing = [u for u in data if u.unit_price is None]
     if missing:
-        r.notes.append(f"{missing} parçada birim fiyat yok; bu kullanımların maliyeti 0 sayıldı (Ürünler → ürün kartı → "
-                       "Birim fiyat).")
-    r.notes.append("Maliyet = kullanılan miktar × kullanım anındaki birim fiyat (sonradan fiyat değişse de geçmiş maliyet "
-                   "değişmez).")
+        products = len({u.product.id for u in missing})
+        r.notes.append(f"{products} parçanın birim fiyatı girilmemiş: {len(missing)} hareketin tutarı bilinmiyor.")
+    r.notes.append(COST_RULE)
+
+
+def _add(a: dict, cost: float | None):
+    """Sums a usage's cost; None (no price) is remembered instead of being counted as 0."""
+    if cost is None:
+        a["unpriced"] = True
+    else:
+        a["cost"] += cost
+
+
+def _cost_cell(a: dict) -> float | None:
+    return None if a.get("unpriced") and not a["cost"] else round(a["cost"], 2)
 
 
 NO_MACHINE = "(makine belirtilmemiş)"
@@ -514,22 +594,22 @@ def usage_summary(s: Session, p: Params) -> Report:
     data = _usage(s, p)
     avail = _available(s, Params(p.start, p.end, "", p.category_id))
     agg: dict[int, dict] = {}
-    for ts, pr, q, mach, why, user, loc, b, *_rest in data:
-        a = agg.setdefault(pr.id, {"p": pr, "qty": 0.0, "n": 0, "mach": set(), "last": None, "cost": 0.0})
+    for usage in data:
+        ts, pr, q, mach = usage[:4]
+        a = agg.setdefault((pr.id, usage.unit), {"p": pr, "qty": 0.0, "n": 0, "mach": set(), "last": None, "cost": 0.0})
         a["qty"] += q
-        a["cost"] += _rest[-1] or 0
+        _add(a, usage.cost)
         if q > 0:
             a["n"] += 1
-            a["mach"].add(mach or NO_MACHINE)
+            a["mach"].add(usage.machine_id or mach or NO_MACHINE)
             a["last"] = max(a["last"] or ts, ts)
-    agg = {k: a for k, a in agg.items() if a["n"]}
     rows = []
-    for pid, a in agg.items():
+    for (pid, unit), a in agg.items():
         pr, qty = a["p"], units.norm(a["qty"])
         daily = qty / p.days
-        have = avail.get(pid, 0)
-        rows.append([pr.sku, pr.title, pr.unit, qty, a["n"], len(a["mach"]), round(daily, 3), have,
-                     round(have / daily) if daily > 0 else None, a["last"]] + ([round(a["cost"], 2)] if p.cost else []))
+        have = avail.get(pid, 0) if pr.unit == unit else None
+        rows.append([pr.sku, pr.title, unit, qty, a["n"], len(a["mach"]), round(daily, 3), have,
+                     round(have / daily) if daily > 0 and have is not None else None, a["last"]] + ([_cost_cell(a)] if p.cost else []))
     rows.sort(key=lambda r: -r[4])
     short = sum(1 for r in rows if r[8] is not None and r[8] < 14)
     r = Report("usage_summary", "Kullanım özeti", columns=[
@@ -537,11 +617,10 @@ def usage_summary(s: Session, p: Params) -> Report:
         Col("Makine sayısı", "int"), Col("Günlük ort.", "qty"), Col("Depoda", "qty"), Col("Kaç gün yeter", "days"),
         Col("Son kullanım", "date")] + ([Col("Maliyet", "money", True)] if p.cost else []), rows=rows)
     r.kpis = [("Kullanım işlemi", str(sum(x[4] for x in rows)), "primary"),
-              ("Kullanılan parça çeşidi", str(len(rows)), "muted"),
+              ("Kullanılan parça çeşidi", str(len({u.product.id for u in data if u.qty > 0})), "muted"),
               ("14 günden az yetecek", str(short), "danger" if short else "success")]
     if p.cost:
-        r.kpis.insert(0, ("Kullanım maliyeti", money(sum(x[10] for x in rows)), "primary"))
-        _cost_note(r, data)
+        _cost_kpis(r, data, sum(x[10] or 0 for x in rows))
     top = rows[:10]
     dup = {t for t in (x[1] for x in top) if sum(1 for y in top if y[1] == t) > 1}
     r.chart = ("En sık kullanılan (işlem sayısı)",       # products with the same name are told apart by stock code
@@ -557,12 +636,13 @@ def usage_by_machine(s: Session, p: Params) -> Report:
     agg: dict[tuple, dict] = {}
     per_machine: dict[str, int] = defaultdict(int)
     cost_m: dict[str, float] = defaultdict(float)
-    for ts, pr, q, mach, why, user, loc, b, *_rest in data:
+    for usage in data:
+        ts, pr, q, mach, why = usage[:5]
         m = mach or NO_MACHINE
-        a = agg.setdefault((m, pr.id), {"p": pr, "qty": 0.0, "n": 0, "last": None, "why": set(), "cost": 0.0})
+        a = agg.setdefault((m, usage.machine_id, pr.id, usage.unit), {"p": pr, "qty": 0.0, "n": 0, "last": None, "why": set(), "cost": 0.0})
         a["qty"] += q
-        a["cost"] += _rest[-1] or 0
-        cost_m[m] += _rest[-1] or 0
+        _add(a, usage.cost)
+        cost_m[m] += usage.cost or 0
         if q <= 0:
             continue
         a["n"] += 1
@@ -570,9 +650,9 @@ def usage_by_machine(s: Session, p: Params) -> Report:
         if why:
             a["why"].add(why)
         per_machine[m] += 1
-    rows = [[m, a["p"].sku, a["p"].title, a["p"].unit, units.norm(a["qty"]), a["n"], a["last"],
-             " · ".join(sorted(a["why"]))[:120]] + ([round(a["cost"], 2)] if p.cost else [])
-            for (m, _), a in agg.items() if a["n"]]
+    rows = [[m, a["p"].sku, a["p"].title, unit, units.norm(a["qty"]), a["n"], a["last"],
+             " · ".join(sorted(a["why"]))[:120]] + ([_cost_cell(a)] if p.cost else [])
+            for (m, _mid, _pid, unit), a in agg.items()]
     rows.sort(key=lambda r: (r[0] == NO_MACHINE, r[0], -r[5]))
     missing = per_machine.get(NO_MACHINE, 0)
     r = Report("usage_by_machine", "Makineye göre kullanım", columns=[
@@ -584,10 +664,9 @@ def usage_by_machine(s: Session, p: Params) -> Report:
               ("Makinesi yazılmamış", str(missing), "warning" if missing else "success")]
     r.chart = ("Makineye göre kullanım sayısı", sorted(per_machine.items(), key=lambda x: -x[1])[:10])
     if p.cost:
-        r.kpis.insert(0, ("Kullanım maliyeti", money(sum(cost_m.values())), "primary"))
+        _cost_kpis(r, data, sum(cost_m.values()))
         r.chart = ("Makineye göre maliyet", [(k, round(v, 2)) for k, v in
                                              sorted(cost_m.items(), key=lambda x: -x[1])[:10] if v > 0])
-        _cost_note(r, data)
     if missing:
         r.notes.append(f"{missing} kullanımda makine / hat yazılmamış; bu kayıtlar '{NO_MACHINE}' altında toplandı.")
     return r
@@ -595,17 +674,26 @@ def usage_by_machine(s: Session, p: Params) -> Report:
 
 def usage_history(s: Session, p: Params) -> Report:
     data = _usage(s, p)
-    rows = [[ts, pr.sku, pr.title, q, pr.unit, mach or "—", why or ("Kullanılmadan döndü" if q < 0 else "—"),
-             rcv or "—", wo or "—", user or "—", loc, b or "—"] + ([cost] if p.cost else [])
-            for ts, pr, q, mach, why, user, loc, b, rcv, wo, cost in data]
+    from ..money import code
+    same_currency = all(u.currency == code() for u in data if u.unit_price is not None)
+    amount_kind = "money" if same_currency else "qty"
+    rows = []
+    for u in data:
+        row = [u.ts, u.product.sku, u.product.title, u.qty, u.unit, u.machine or "—",
+               u.reason or ("Kullanılmadan döndü" if u.qty < 0 else "—"), u.receiver or "—", u.work_order or "—",
+               u.user or "—", u.location, u.batch or "—", u.line or "—"]
+        if p.cost:
+            amount = round(u.qty * u.unit_price, 2) if u.unit_price is not None else None
+            row.extend([u.currency or "—", u.unit_price, amount])
+        rows.append(row)
     r = Report("usage_history", "Kullanım geçmişi", columns=[
-        Col("Tarih", "date"), Col("Stok kodu"), Col("Ürün"), Col("Miktar", "qty"), Col("Birim"), Col("Makine / hat"),
-        Col("Ne için"), Col("Teslim alan"), Col("İş emri"), Col("Kaydeden"), Col("Nereden / nereye"), Col("Parti")]
-        + ([Col("Tutar", "money", True)] if p.cost else []), rows=rows)
-    if p.cost:
-        _cost_note(r, data)
+        Col("Tarih", "datetime"), Col("Stok kodu"), Col("Ürün"), Col("Miktar", "qty"), Col("Birim"), Col("Makine / hat"),
+        Col("Ne için"), Col("Teslim alan"), Col("İş emri"), Col("Kaydeden"), Col("Nereden / nereye"), Col("Parti"), Col("Hat")]
+        + ([Col("Para birimi"), Col("Birim fiyat", amount_kind), Col("Tutar", amount_kind, same_currency)] if p.cost else []), rows=rows)
     r.kpis = [("Kullanım işlemi", str(sum(1 for x in rows if x[3] > 0)), "primary"),
-              ("Farklı makine", str(len({x[5] for x in rows if x[5] != "—"})), "muted")]
+              ("Farklı makine", str(len({u.machine_id or u.machine for u in data if u.machine})), "muted")]
+    if p.cost:
+        _cost_kpis(r, data, sum(x[10] or 0 for x in data), "Toplam tutar")
     if any(x[3] < 0 for x in rows):
         r.notes.append("Eksi miktarlar kullanılmadan depoya dönen parçalardır.")
     return r
@@ -613,38 +701,36 @@ def usage_history(s: Session, p: Params) -> Report:
 
 def machine_analysis(s: Session, p: Params) -> Report:
     """Per machine: how many uses, which parts and how many, breakdown vs planned maintenance, the part it uses most.
-    Usage only — this app tracks parts, not costs."""
-    from ..models import Machine
-    info = {m.name.casefold(): m for m in s.scalars(select(Machine))}
-    agg: dict[str, dict] = {}
+    With the 'cost' permission the cost of the parts used is added."""
+    agg: dict[tuple, dict] = {}
     data = _usage(s, p)
-    for ts, pr, q, mach, why, *_rest in data:
+    for usage in data:
+        ts, pr, q, mach, why = usage[:5]
         m = mach or NO_MACHINE
-        a = agg.setdefault(m, {"n": 0, "qty": 0.0, "parts": {}, "units": set(), "fail": 0, "plan": 0, "last": None,
+        a = agg.setdefault((m, usage.line, usage.machine_id), {"n": 0, "qty": 0.0, "parts": {}, "units": set(), "fail": 0, "plan": 0, "last": None,
                                "cost": 0.0})
-        if pr.unit == "adet":
+        if usage.unit == "adet":
             a["qty"] += q
-        a["cost"] += _rest[-1] or 0
+        _add(a, usage.cost)
         if q <= 0:
             continue
         a["n"] += 1
-        a["units"].add(pr.unit)
+        a["units"].add(usage.unit)
         part = a["parts"].setdefault(pr.id, [pr.title, 0, 0.0])
         part[1] += 1
         part[2] += q
         a["fail"] += why == "Arıza"
         a["plan"] += why in ("Periyodik bakım", "Planlı değişim")
         a["last"] = max(a["last"] or ts, ts)
-    rows = []
-    for m, a in agg.items():
-        if not a["n"]:
-            continue
-        mi = info.get(m.casefold())
+    grouped = []
+    for (m, line, _mid), a in agg.items():
         metric = 2 if len(a["units"]) == 1 else 1
-        top = max(a["parts"].values(), key=lambda part: (part[metric], part[0]))[0]
-        rows.append([m, (mi.line if mi else "") or "—", a["n"], len(a["parts"]), units.norm(a["qty"]),
-                     a["fail"], a["plan"], top, a["last"]] + ([round(a["cost"], 2)] if p.cost else []))
-    rows.sort(key=lambda r: (-r[2], r[0]))
+        top = max(a["parts"].values(), key=lambda part: (part[metric], part[0]))[0] if a["parts"] else "—"
+        row = [m, line or "—", a["n"], len(a["parts"]), units.norm(a["qty"]),
+                     a["fail"], a["plan"], top, a["last"]] + ([_cost_cell(a)] if p.cost else [])
+        grouped.append((row, ("" if m == NO_MACHINE else m, _mid, line)))
+    grouped.sort(key=lambda item: (-item[0][2], item[0][0]))
+    rows = [row for row, _ in grouped]
     fails = sum(r[5] for r in rows)
     uses = sum(r[2] for r in rows)
     r = Report("machine_analysis", "Makine kullanım analizi", columns=[
@@ -652,6 +738,7 @@ def machine_analysis(s: Session, p: Params) -> Report:
         Col("Kullanılan adet", "qty", True), Col("Arıza", "int", True), Col("Periyodik bakım", "int", True),
         Col("En çok kullanılan parça"), Col("Son kullanım", "date")]
         + ([Col("Maliyet", "money", True)] if p.cost else []), rows=rows)
+    r.machine_groups = [group for _, group in grouped]
     by_line: dict[str, int] = defaultdict(int)
     for x in rows:
         by_line[x[1]] += x[2]
@@ -661,8 +748,7 @@ def machine_analysis(s: Session, p: Params) -> Report:
               ("Hat sayısı", str(len([k for k in by_line if k != "—"])), "muted")]
     r.chart = ("Makineye göre kullanım sayısı", [(x[0], x[2]) for x in rows[:10]])
     if p.cost:
-        r.kpis.insert(0, ("Kullanım maliyeti", money(sum(x[9] for x in rows)), "primary"))
-        _cost_note(r, data)
+        _cost_kpis(r, data, sum(x[9] or 0 for x in rows))
     r.notes.append("Arıza / periyodik bakım, tüketim kaydındaki 'ne için' seçimine göre sayılır. Hat, makine ve parça "
                    "süzgeçleri uygulanır.")
     if any(a["units"] - {"adet"} for a in agg.values()):
@@ -671,6 +757,71 @@ def machine_analysis(s: Session, p: Params) -> Report:
     if len(by_line) > 1:
         r.notes.append("Hatlara göre kullanım sayısı: " + " · ".join(f"{k}: {v}" for k, v in
                                                                    sorted(by_line.items(), key=lambda x: -x[1])))
+    return r
+
+
+def price_history(s: Session, p: Params) -> Report:
+    from ..models import PriceChange
+    from .. import authz
+    changes = (select(PriceChange, Product).join(Product, Product.id == PriceChange.product_id)
+               .where(PriceChange.ts >= p.since, PriceChange.ts < p.until)
+               .order_by(PriceChange.ts.desc(), PriceChange.id.desc()))
+    if p.category_id:
+        changes = changes.where(Product.category_id == p.category_id)
+    if p.product_id:
+        changes = changes.where(Product.id == p.product_id)
+    rows = [[c.ts, pr.sku, pr.title, c.old_price, c.new_price, c.currency, c.username or "—"]
+            for c, pr in s.execute(changes)] if p.cost and authz.allowed("cost") else []
+    return Report("price_history", "Fiyat geçmişi", columns=[
+        Col("Tarih", "datetime"), Col("Stok kodu"), Col("Ürün"), Col("Önceki fiyat", "qty"),
+        Col("Yeni fiyat", "qty"), Col("Para birimi"), Col("Kaydeden")], rows=rows)
+
+
+def cost_summary(s: Session, p: Params) -> Report:
+    """Where the money went in the period, per category, against the previous period of the same length."""
+    data = _usage(s, p)
+    before = Params(p.start - timedelta(days=p.days), p.start - timedelta(days=1), p.warehouse, p.category_id,
+                    p.idle_days, p.line, p.machine, p.product_id, True)
+    old = _usage(s, before)
+
+    def per_category(rows):
+        out: dict[str, dict] = defaultdict(lambda: {"cost": 0.0, "n": 0, "parts": set()})
+        for x in rows:
+            cat = x[1].category.name if x[1].category else "Kategorisiz"
+            out[cat]["cost"] += x[10] or 0
+            if x[2] > 0:
+                out[cat]["n"] += 1
+                out[cat]["parts"].add(x[1].id)
+        return out
+
+    now_c, old_c = per_category(data), per_category(old)
+    total, total_old = sum(v["cost"] for v in now_c.values()), sum(v["cost"] for v in old_c.values())
+
+    def change(a: float, b: float) -> float | None:
+        return round(100 * (a - b) / b, 1) if b > 0 else None
+
+    rows = []
+    for cat in sorted(set(now_c) | set(old_c), key=lambda c: -now_c[c]["cost"] if c in now_c else 0):
+        a, b = now_c.get(cat, {"cost": 0.0, "n": 0, "parts": set()}), old_c.get(cat, {"cost": 0.0})
+        rows.append([cat, a["n"], len(a["parts"]), round(a["cost"], 2),
+                     round(100 * a["cost"] / total, 1) if total > 0 else None, round(b["cost"], 2),
+                     change(a["cost"], b["cost"])])
+    r = Report("cost_summary", "Maliyet özeti", columns=[
+        Col("Kategori"), Col("Kullanım sayısı", "int", True), Col("Parça çeşidi", "int"), Col("Maliyet", "money", True),
+        Col("Payı", "pct"), Col("Önceki dönem", "money", True), Col("Değişim", "pct")], rows=rows)
+    diff = change(total, total_old)
+    r.kpis = [("Günlük ortalama", money(total / p.days), "muted"),
+              ("Önceki dönem", money(total_old), "muted"),
+              ("Değişim", "—" if diff is None else f"{'+' if diff > 0 else '−' if diff < 0 else ''}%{units.fmt(abs(diff))}",
+               "muted" if diff is None else "danger" if diff > 0 else "success")]
+    _cost_kpis(r, data, total, "Dönem maliyeti")
+    by_machine: dict[str, float] = defaultdict(float)
+    for x in data:
+        by_machine[x[3] or NO_MACHINE] += x[10] or 0
+    r.chart = ("Makineye göre maliyet", [(k, round(v, 2)) for k, v in
+                                         sorted(by_machine.items(), key=lambda x: -x[1])[:10] if v > 0])
+    r.notes.insert(0, f"Önceki dönem: {before.start:%d.%m.%Y} – {before.end:%d.%m.%Y} (aynı uzunlukta, {p.days} gün). "
+                      "Değişim = bu dönem ile önceki dönem arasındaki fark.")
     return r
 
 
@@ -683,15 +834,16 @@ def usage_trend(s: Session, p: Params) -> Report:
     def bucket(ts: datetime) -> date:
         d = ts.date()
         return d - timedelta(days=d.weekday()) if weekly else d.replace(day=1)
-    agg: dict[date, dict] = {}
-    for ts, pr, q, *_ in data:
-        a = agg.setdefault(bucket(ts), {"n": 0, "qty": 0.0, "parts": set()})
+    agg: dict[tuple[date, str], dict] = {}
+    for usage in data:
+        ts, pr, q = usage[:3]
+        a = agg.setdefault((bucket(ts), usage.unit), {"n": 0, "qty": 0.0, "parts": set()})
         a["qty"] += q
         if q > 0:
             a["n"] += 1
             a["parts"].add(pr.id)
-    rows = [[datetime.combine(k, datetime.min.time()), a["n"], units.norm(a["qty"]), len(a["parts"])]
-            for k, a in sorted(agg.items())]
+    rows = [[datetime.combine(k, datetime.min.time()), a["n"], units.norm(a["qty"]), len(a["parts"]), unit]
+            for (k, unit), a in sorted(agg.items())]
     prev = Params(p.start - timedelta(days=p.days), p.start - timedelta(days=1), p.warehouse, p.category_id,
                   p.idle_days, p.line, p.machine, p.product_id)
     before = _usage(s, prev)
@@ -702,13 +854,24 @@ def usage_trend(s: Session, p: Params) -> Report:
         return "—" if not b else f"{(a - b) / b * 100:+.0f}%"
     r = Report("usage_trend", "Kullanım trendi", columns=[
         Col("Hafta başı" if weekly else "Ay", "date"), Col("Kullanım sayısı", "int", True),
-        Col("Kullanılan adet", "qty", True), Col("Parça çeşidi", "int")], rows=rows)
+        Col("Kullanılan", "qty", len({u.unit for u in data}) <= 1), Col("Parça çeşidi", "int"), Col("Birim")], rows=rows)
     r.kpis = [("Kullanım sayısı", f"{now_n} ({change(now_n, prev_n)})", "primary"),
               ("Kullanılan adet", f"{units.fmt(now_q)} ({change(now_q, prev_q)})", "muted"),
               ("Önceki döneme göre", change(now_n, prev_n),
                "warning" if prev_n and now_n > prev_n * 1.15 else "success")]
+    unit_names = {u.unit for u in data} | {u.unit for u in before}
+    if len(unit_names) == 1 and "adet" not in unit_names:
+        r.kpis[1] = ("Kullanılan", f"{units.fmt(now_q)} {next(iter(unit_names))} ({change(now_q, prev_q)})", "muted")
+    if len(unit_names) > 1:
+        amounts = defaultdict(float)
+        for u in data:
+            amounts[u.unit] += u.qty
+        r.kpis[1] = ("Kullanılan", " · ".join(f"{units.fmt(q)} {unit}" for unit, q in sorted(amounts.items())), "muted")
+    counts = defaultdict(int)
+    for period, n, *_ in rows:
+        counts[period] += n
     r.chart = (("Haftalık" if weekly else "Aylık") + " kullanım sayısı",
-               [(f"{x[0]:%d.%m}" if weekly else f"{x[0]:%m.%Y}", x[1]) for x in rows])
+               [(f"{period:%d.%m}" if weekly else f"{period:%m.%Y}", n) for period, n in counts.items()])
     r.notes.append(f"Karşılaştırma: aynı uzunluktaki önceki dönem ({prev.start:%d.%m.%Y} – {prev.end:%d.%m.%Y}). "
                    "Bir parçanın ya da makinenin eğilimini görmek için Parça / Makine süzgecini seçin.")
     return r
@@ -754,21 +917,27 @@ def replacement_interval(s: Session, p: Params) -> Report:
     """Replacement frequency: for machine × part how many times replaced, on average every how many days, days since the
     last replacement, estimated next replacement. The whole history is used (for the interval); cancelled ones excluded."""
     undone = select(cast(func.substr(Movement.ref, 8), Integer)).where(Movement.type == "REVERSE")
-    q = (select(Movement.ref, Movement.product_id, Movement.ts)
+    q = (select(Movement.ref, Movement.product_id, Movement.ts, Movement.machine_id, Movement.machine_line)
          .where(Movement.type == "ISSUE", Movement.ref != "", Movement.id.not_in(undone), Movement.ts < p.until)
          .order_by(Movement.ts))
     prods = _products(s, p, active_only=False)
-    ok = p.machine_ok(s)
-    seen: dict[tuple, list] = defaultdict(list)
-    for ref, pid, ts in s.execute(q):
-        if pid in prods and (not p.product_id or pid == p.product_id) and (ok is None or ok(ref)):
-            seen[(ref.strip(), pid)].append(ts)
-    now = datetime.now()
+    conditions, ok = p.machine_filter(s)
+    q = q.where(*conditions)
+    if p.product_id:
+        q = q.where(Movement.product_id == p.product_id)
+    if p.category_id:
+        q = q.where(Movement.product_id.in_(select(Product.id).where(Product.category_id == p.category_id)))
     from ..models import Machine, MachinePart
+    names = dict(s.execute(select(Machine.id, Machine.name)).all())
+    seen: dict[tuple, list] = defaultdict(list)
+    for ref, pid, ts, machine_id, line in s.execute(q):
+        if pid in prods and (not p.product_id or pid == p.product_id) and ok(ref, machine_id, line):
+            seen[(names.get(machine_id, ref.strip()), pid)].append(ts)
+    now = datetime.now()
     from . import maintenance
     plans = {}                                                  # (machine, part) → planned interval / link date
     for mp, m in s.execute(select(MachinePart, Machine).join(Machine, Machine.id == MachinePart.machine_id)):
-        if mp.product_id in prods and (not p.product_id or mp.product_id == p.product_id) and (ok is None or ok(m.name)):
+        if mp.product_id in prods and (not p.product_id or mp.product_id == p.product_id) and ok(m.name, m.id, m.line):
             plans[(m.name.strip().casefold(), mp.product_id)] = (m.name, mp.interval_days, mp.created_at)
     rows = []
     for (mach, pid), ts in seen.items():
@@ -962,7 +1131,10 @@ _LEGACY = {
 
 ALL = {**{k: v + (True,) for k, v in _LEGACY.items()}, **REPORTS}
 # Shown only to users with the 'cost' permission (desktop); the web list never contains them.
-COST_REPORTS = {"stock_value": ALL["stock_value"]}
+ALL["cost_summary"] = ("Maliyet özeti", "Dönemde nereye ne kadar harcandı; önceki dönemle karşılaştırma", cost_summary,
+                       True, False, False)
+ALL["price_history"] = ("Fiyat geçmişi", "Ürün kartındaki birim fiyat değişiklikleri", price_history, True, False, False)
+COST_REPORTS = {"price_history": ALL["price_history"], "cost_summary": ALL["cost_summary"], "stock_value": ALL["stock_value"]}
 
 
 def reports_for(cost: bool) -> dict:

@@ -114,7 +114,7 @@ class ReportPrinter:
             for row in texts[:3000]:
                 full = fb.horizontalAdvance(row[i])
                 w = max(w, full)
-                m = max(m, full if c.kind in NUM or c.kind in ("date", "status") else
+                m = max(m, full if c.kind in NUM or c.kind in ("date", "datetime", "status") else
                         max((fb.horizontalAdvance(x) for x in row[i].split()), default=0))
             if tot and c.total:
                 tw = fh.horizontalAdvance(cell_text(tot[i], c.kind))
@@ -131,7 +131,7 @@ class ReportPrinter:
         """Fits when every column gets at least its minimum and text columns about 18 mm (longer text wraps)."""
         cap = 18 / 25.4 * device.resolution()      # text columns: wrap rather than shrink the font
         nat, mins = self._measure(device)
-        need = sum(max(m, min(w, cap)) if c.kind not in NUM and c.kind not in ("date", "status") else m
+        need = sum(max(m, min(w, cap)) if c.kind not in NUM and c.kind not in ("date", "datetime", "status") else m
                    for w, m, c in zip(nat, mins, self.r.columns))         # number / date titles may wrap
         return need <= (210 - 2 * MARGIN_MM) / 25.4 * device.resolution()
 
@@ -146,7 +146,7 @@ class ReportPrinter:
             target = max(text_cols, key=lambda i: nat[i]) if text_cols else len(nat) - 1
             nat[target] += avail - total
             return nat
-        flex = [i for i, c in enumerate(cols) if c.kind not in NUM and c.kind not in ("date", "status")]
+        flex = [i for i, c in enumerate(cols) if c.kind not in NUM and c.kind not in ("date", "datetime", "status")]
         w = list(nat)
         for group in (flex, list(range(len(w)))):  # text columns first (wrap), then number titles (wrap)
             for _ in range(60):                    # shave the widest column step by step, never below its minimum

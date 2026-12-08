@@ -55,7 +55,8 @@ class LabelsPage(Page):
         row.setSpacing(14)
         self.body.addLayout(row, 1)
 
-        left = Card("1 · Ne basılacak?", "Birden fazla öğe seçebilirsin (Ctrl / Shift veya Tümünü seç)")
+        left = Card("1 · Ne basılacak?", "Birden fazla öğe seçebilirsin (Ctrl / Shift veya Tümünü seç)",
+                    icon_name="tag")
         self.search = search_edit("Stok kodu, ürün, parti, adres veya ekipman ara…")
         self.search.changed.connect(self.refresh)
         left.body.addWidget(self.search)
@@ -76,7 +77,7 @@ class LabelsPage(Page):
         left.body.addLayout(sel)
         row.addWidget(left, 3)
 
-        right = Card("2 · Etiket ve şablon")
+        right = Card("2 · Etiket ve şablon", icon_name="printer")
         tl = QHBoxLayout()
         self.tpl = QComboBox()
         self.tpl.setMinimumHeight(36)
@@ -278,6 +279,8 @@ class LabelsPage(Page):
                 self.items = [{**e, "text": f"{e['title']}  ·  {e['name']}"} for e in equipment_items(s, t)]
             else:
                 for l in stock.list_locations(s, kinds={"NORMAL", "GIRIS", "KARANTINA", "ALAN"}):
+                    if l["wh"] == "KUCUK":
+                        continue
                     if t and t not in l["full"].lower():
                         continue
                     self.items.append({"kind": "location", "full": l["full"], "text": l["full"]})
@@ -412,26 +415,31 @@ class LabelHistoryDialog(QDialog):
         super().__init__(parent)
         self.ctx = ctx
         self.setWindowTitle("Etiket baskı geçmişi")
-        self.resize(900, 520)
+        self.resize(920, 560)
+        from ..widgets import dialog_header, divider
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(20, 20, 20, 16)
-        lay.setSpacing(10)
-        lay.addWidget(label("Son baskılar", h2=True))
-        lay.addWidget(label("Yırtılan, kaybolan veya okunmayan etiketleri aynı içerikle (aynı QR) tekrar basın. "
-                            "Tek satır seçip yalnız belirli etiketleri de basabilirsiniz.", muted=True, wrap=True))
+        lay.setContentsMargins(20, 16, 20, 16)
+        lay.setSpacing(12)
+        lay.addWidget(dialog_header("Son baskılar",
+                                    "Yırtılan, kaybolan veya okunmayan etiketleri aynı içerikle (aynı QR) tekrar basın. "
+                                    "Tek satır seçip yalnız belirli etiketleri de basabilirsiniz.", "printer"))
+        card = Card()
         self.search = search_edit("Stok kodu, parti veya adres ara…")
         self.search.changed.connect(self.refresh)
-        lay.addWidget(self.search)
+        card.body.addWidget(self.search)
         self.table = make_table(["Tarih", "Kullanıcı", "Şablon", "Çıktı", "Adet", "İçerik"], stretch=5, keep=[0])
         self.table.itemSelectionChanged.connect(self._sel)
         self.table.doubleClicked.connect(lambda *_: self.reprint())
-        lay.addWidget(self.table, 1)
+        card.body.addWidget(self.table, 1)
         self.info = label("", muted=True, wrap=True)
-        lay.addWidget(self.info)
+        card.body.addWidget(self.info)
+        lay.addWidget(card, 1)
+        lay.addWidget(divider())
         row = QHBoxLayout()
         row.addWidget(label("Kopya", muted=True))
         self.copies = QSpinBox()
         self.copies.setRange(1, 50)
+        self.copies.setMinimumHeight(34)
         self.copies.setToolTip("Her etiket kaç kez basılsın (1 = geçmişteki gibi)")
         row.addWidget(self.copies)
         row.addStretch(1)

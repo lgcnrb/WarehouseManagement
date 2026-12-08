@@ -208,7 +208,8 @@ Bir rafta duran birden çok kalemi birlikte başka rafa taşır.
 | **Rafta ne görüyorsanız yazın** | Operatör sistem miktarını görmez (kör sayım). Rafta olmayana 0 yazın. **Bulunan ürünü ekle**: rafta beklenmeyen ürün. | Y M O |
 | **Sayımı gönder** | Bütün satırlar sayılınca gönderilir; stok henüz değişmez. | Y M O |
 | **Onay bekleyen sayımlar · Farklar** | Fark yoksa sayım kendiliğinden kapanır. Fark varsa **Onayla ve stoğa işle** ya da **Yeniden saydır**. Sayan kişi kendi sayımını onaylayamaz. | Y M |
-| **Seçili sayımı iptal et** | Açık sayımı kaldırır. | Y M |
+| **Sayımı kapat · Seçili sayımı kapat** | Gerek kalmayan sayımı kapatır; stok değişmez. Sayım açıkken rafa stok girmez, raftan stok çıkmaz. | Y M |
+| **Farkları işlemeden kapat** | Sayılmış sayımı farkları stoğa işlemeden kapatır. | Y M |
 | **Sayılmayı bekleyenler · Sayım geçmişi** | Açık raflar ve geçmiş sayımlar, doğruluk oranıyla. | Herkes |
 
 ---
@@ -249,10 +250,11 @@ Dokunmatik / el terminali için büyük düğmeli ekran.
 
 | Öğe | Ne yapar |
 |---|---|
-| **Rapor seç** (sol) | 11 rapor (aşağıda). |
+| **Rapor seç** (sol) | 11 rapor; maliyet yetkisi olanlarda ayrıca 3 maliyet raporu (aşağıda). |
 | **Dönem** | Bu ay · Geçen ay · Son 30 gün · Son 90 gün · Bu yıl ya da başlangıç–bitiş tarihi. |
 | **Depo · Kategori** | Raporu süzer. |
 | **Hat · Makine · Parça** | Yalnız kullanım raporlarında görünür. *Hat* seçilince *Makine* listesinde o hattın makineleri kalır; *Parça* yazarak aranır. **✕** süzgeçleri temizler. |
+| **Tabloda ara · Yalnız görünen satırları aktar** | Tabloyu yazdıkça süzer. İşaretliyse Excel, CSV, PDF ve yazdırma yalnız görünen satırları alır. |
 | **Dışa aktar** | Excel · **Excel paketi** (bütün raporlar aynı dönem, tek dosya) · CSV · PDF. |
 | **Yazdır** | Raporu yazıcıya gönderir. |
 
@@ -260,7 +262,7 @@ Dokunmatik / el terminali için büyük düğmeli ekran.
 |---|---|
 | Kullanım özeti | Hangi parçadan ne kadar kullanıldı, stok kaç gün yeter? |
 | Makineye göre kullanım | Hangi makine hangi parçayı ne kadar, ne için kullandı? |
-| Kullanım geçmişi | Her kullanım tek tek: tarih, parça, miktar, makine, kim. |
+| Kullanım geçmişi | Her kullanım tek tek: tarih, parça, miktar ve birimi, işlem anındaki makine ve hat, kim. Maliyet yetkisiyle birim fiyat, para birimi ve tutar. |
 | **Makine kullanım analizi** | Makine başına kullanım sayısı, parça çeşidi ve adedi, arıza / periyodik bakım dağılımı, en çok kullanılan parça; hatlara göre kullanım. |
 | **Kullanım trendi** | Haftalık (120 güne kadar) ya da aylık kullanım sayısı ve adedi; önceki aynı uzunluktaki dönemle karşılaştırma. Parça / makine seçilirse onun eğilimi. |
 | Eksik / sipariş listesi | Kritik ve uyarıdakiler, önerilen sipariş miktarı, siparişte olan. |
@@ -269,6 +271,11 @@ Dokunmatik / el terminali için büyük düğmeli ekran.
 | Yaşlanan stok | Eşikten uzun süredir depoda duran partiler. |
 | Son kullanma | Süresi geçen / yaklaşan partiler. |
 | Geri alma nedenleri | Hangi işlemler hangi nedenle, kim tarafından geri alındı. |
+| **Maliyet özeti** · *maliyet yetkisi* | Dönemde hangi kategoriye ne kadar harcandı, payı, önceki aynı uzunluktaki dönemle farkı; makineye göre maliyet. |
+| **Fiyat geçmişi** · *maliyet yetkisi* | Ürün kartındaki birim fiyatın ilk girildiği ve değiştiği her an: eski / yeni fiyat, para birimi, kim. Silinemez. |
+| **Stok değeri** · *maliyet yetkisi* | Depodaki kullanılabilir stok × bugünkü birim fiyat. |
+
+Maliyet: kullanılan miktar × parçanın kullanıldığı gündeki birim fiyatı. Fiyatı girilmemiş parçanın tutarı **0 sayılmaz**, tabloda **—** görünür ve toplamın başlığında *(eksik)* yazar. Maliyet raporları yalnız masaüstündedir, web'de yoktur.
 
 Kullanım raporlarında (ilk beşi ve Değişim sıklığı) **Hat**, **Makine** ve **Parça** süzgeçleri vardır: ör. *Hat 2* + *Makine kullanım analizi* = o hattın makinelerinin kullanımı; *Parça: Vakum vantuzu* + *Kullanım trendi* = vantuz tüketiminin haftalık seyri.
 
@@ -307,13 +314,14 @@ sistem adresleridir.
 
 | Öğe | Ne yapar | Kim |
 |---|---|---|
-| **Arama · Pasifleri göster** | Listeyi süzer; pasif ürünleri de gösterir. | Herkes |
+| **Arama** · ölçüyle | Kod ve adın yanında teknik özelliklerde de arar; *12,5 mm*, *1,25 cm* gibi ölçüler birim çevrilerek bulunur. | Herkes |
+| **Ürünler · Pasife alınanlar** | Aktif ürünler ve pasife alınanlar ayrı listelerdir; pasif listede neden görünür. | Herkes |
 | **Ürün bilgisi · satıra çift tıklama** | Ayrı bilgi sayfası açar: stok kodu, ad, marka, kategori, teknik bilgiler, barkod ve **fotoğraf**; **Ana depo / Küçük depo / Ekipman alanında / Toplam** miktarları (min kuralına göre renkli); sekmelerde **Depodaki stok** (depo, adres, parti, miktar, SKT; ana → küçük → alan sırasıyla), **Kurallar ve makineler** (tanımlı raflar, min / hedef, kullanıldığı makineler, muadiller) ve **Son hareketler**. **Düzenle** ürün kartını açar (yetki gerekir). Fiyat gösterilmez. | Herkes |
 | **Yeni ürün** | Ürün kartı: ürün adı ve kategori (zorunlu), marka, model, teknik özellikler, isteğe bağlı IFS kodu (yönetici onaylar), birim, fiyat, tedarikçi, **Tanımlı adresler**, **Barkodlar**, **Raf ömrü**, **Muadil**, **Fotoğraf seç… / Kaldır**, açıklama. Stok kodu kendiliğinden verilir. | Y M |
 | **Kategoriler** | **Yeni kategori**: ad, stok kodu öneki (ör. `VKM` → `VKM-0001`), teknik alanlar (`Etiket \| tip \| birim`, her satıra bir alan). **Kaydet · Sil**. | Y M |
 | **Excel'den aktar** | Ürün bilgilerini Excel'den alır; dosya önce kontrol edilir, stok değişmez. | Y M |
 | **Dışa aktar** | Ürün listesini Excel'e kaydeder. | Herkes |
-| **Pasife al** | Hareketi olan ürün silinmez; pasife alınır, listelerden kalkar, geçmişi korunur. | Y M |
+| **Pasife al · Aktifleştir** | Ürün hiçbir zaman silinmez; listeden kalkar, *Pasife alınanlar*'da bilgileri ve geçmişiyle durur. | Y M |
 
 ---
 
@@ -395,7 +403,8 @@ Ayarları yalnız **Yönetici** değiştirir (Genel'deki kişisel ayarlar herkes
 | **Excel'den makine aktar** | Makine adı, hat, istasyon ve plaka bilgileri. Önce kontrol edilir. |
 | **Boş şablon oluştur** | Ürün veya makine için, uygulamadaki güncel listelerle boş Excel dosyası. |
 | **Şimdi yedek al…** | Veritabanının anlık yedeği. |
-| **Yedekten geri yükle…** | Yedeği doğrulayıp yerine koyar (önce güvenlik yedeği alınır). Yönetici parolası gerekir. |
+| **Yedeği sına…** | Seçilen yedeği geçici bir kopyada açar: şema, stok bakiyeleri ve kayıt mühürleri kontrol edilir; gerçek veri değişmez. Son başarılı prova tarihi altta yazar. |
+| **Yedekten geri yükle…** | Yedeği önce aynı provadan geçirir, sonra yerine koyar (önce güvenlik yedeği alınır). Başka açık oturum varsa yapılmaz. Yönetici parolası gerekir. |
 | **Veri klasörünü aç** | `%USERPROFILE%\.wms` klasörünü açar. |
 | **Yedek kopyası → Klasör seç… / Şimdi kopyala** | Günlük yedeğin ve resimlerin ağ klasörüne / USB'ye ikinci kopyası (mutlaka ayarlayın). Son 30 yedek ve son 12 ayın birer yedeği tutulur. |
 

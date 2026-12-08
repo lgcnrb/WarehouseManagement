@@ -24,9 +24,9 @@ def web(tmp_path):
         auth.create_user(s, "ali", "Ali Operatör", "OPERATOR", "parola1234", web_access=True)
         auth.create_user(s, "veli", "Veli", "OPERATOR", "parola1234")              # no web access
         pid = catalog.save_product(s, None, {"brand": "SKF", "code": "6204", "name": "Rulman"}).id
-        for a in ("ANA:A1-1", "KUCUK:K1-1"):
+        for a in ("ANA:A1-1", "KUCUK:STOK"):
             stock.add_location(s, a)
-        stock.set_product_addresses(s, pid, ["ANA:A1-1", "KUCUK:K1-1"])
+        stock.set_product_addresses(s, pid, ["ANA:A1-1", "KUCUK:STOK"])
         lot = stock.receive(s, pid, 10, user="admin").batch
         stock.putaway(s, pid, 10, "ANA:GIRIS", "ANA:A1-1", batch=lot, user="admin")
         maintenance.save_machine(s, None, "Pres 3")
@@ -146,7 +146,9 @@ def test_about_and_guide_web_access(web):
     admin = Client(srv)
     assert admin.req("/api/login", {"username": "admin", "password": "admin12345"})[0] == 200
     about = admin.req("/api/about")[1]
-    assert about["schema"] >= 20 and about["version"] and len(about["license"]["device"]) == 11
+    assert about["schema"] >= 20 and about["version"] and "license" not in about
+    assert about["release_history"][0][0] == about["version"]
+    assert "1.1.x" in dict(about["release_history"])
     from wms.about import COMPONENTS                         # the same list, tagline and copyright as the desktop
     assert [c[0] for c in about["components"]] == [c[0] for c in COMPONENTS]
     assert [x["key"] for x in about["legal"]] == ["terms", "privacy"] and all(x["tr"] and x["en"] for x in about["legal"])
@@ -246,14 +248,14 @@ def test_flow_rule_operations_and_undo(web):
     st, src, _ = c.req("/api/scan", {"code": lot, "op": "transfer"})
     assert st == 200 and src["sources"][0]["location"] == "ANA:A1-1"
     tg = c.req(f"/api/targets?id={pid}&op=transfer&src=ANA:A1-1")[1]
-    assert tg == ["KUCUK:K1-1"]
+    assert tg == ["KUCUK:STOK"]
     st, r, _ = c.req("/api/op", {"op": "transfer", "product_id": pid, "qty": 4, "src": "ANA:A1-1", "batch": lot,
-                                 "dst": "KUCUK:K1-1"})
-    assert st == 200 and "KUCUK:K1-1" in r["text"] and changes
+                                 "dst": "KUCUK:STOK"})
+    assert st == 200 and "KUCUK:STOK" in r["text"] and changes
     # now issue to area from the line-side store works
     srcs = c.req(f"/api/sources?id={pid}&op=area_out")[1]
-    assert [x["location"] for x in srcs] == ["KUCUK:K1-1"]
-    st, r, _ = c.req("/api/op", {"op": "area_out", "product_id": pid, "qty": 2, "src": "KUCUK:K1-1",
+    assert [x["location"] for x in srcs] == ["KUCUK:STOK"]
+    st, r, _ = c.req("/api/op", {"op": "area_out", "product_id": pid, "qty": 2, "src": "KUCUK:STOK",
                                  "batch": srcs[0]["batch"], "dst": stock.DEFAULT_AREA})
     assert st == 200
     # consume needs a machine from the list
@@ -286,7 +288,7 @@ def test_same_operation_retried_concurrently_is_recorded_once(web):
     for client in clients:                       # the second tab takes the session over (one place at a time)
         assert client.req("/api/login", {"username": "ali", "password": "parola1234", "takeover": True})[0] == 200
     data = {"request_id": uuid4().hex, "op": "transfer", "product_id": pid, "qty": 2,
-            "src": "ANA:A1-1", "dst": "KUCUK:K1-1", "batch": lot}
+            "src": "ANA:A1-1", "dst": "KUCUK:STOK", "batch": lot}
     with ThreadPoolExecutor(max_workers=2) as pool:
         responses = list(pool.map(lambda c: c.req("/api/op", data), clients))
     assert [r[0] for r in responses] == [200, 200]
@@ -301,7 +303,7 @@ def test_transfer_shelves_pick_exact_row_and_keep_fifo(web):
     srv, eng, pid, oldest, _ = web
     with session_scope(eng) as s:
         stock.add_location(s, "ANA:A0-1")
-        stock.set_product_addresses(s, pid, ["ANA:A0-1", "ANA:A1-1", "KUCUK:K1-1"])
+        stock.set_product_addresses(s, pid, ["ANA:A0-1", "ANA:A1-1", "KUCUK:STOK"])
         newer = stock.receive(s, pid, 3, user="admin").batch
         stock.putaway(s, pid, 3, "ANA:GIRIS", "ANA:A0-1", batch=newer, user="admin")
         stock.receive(s, pid, 2, user="admin")
@@ -320,9 +322,9 @@ def test_transfer_shelves_pick_exact_row_and_keep_fifo(web):
     assert (selected["product"]["id"], selected["location"], selected["lot"]) == (pid, "ANA:A0-1", newer)
     assert c.req(pick + oldest)[0] == 400
     assert c.req("/api/op", {"op": "transfer", "product_id": pid, "qty": 1, "src": "ANA:A0-1",
-                            "batch": newer, "dst": "KUCUK:K1-1"})[0] == 400
+                            "batch": newer, "dst": "KUCUK:STOK"})[0] == 400
     assert c.req("/api/op", {"op": "transfer", "product_id": pid, "qty": 1, "src": "ANA:A1-1",
-                            "batch": oldest, "dst": "KUCUK:K1-1"})[0] == 200
+                            "batch": oldest, "dst": "KUCUK:STOK"})[0] == 200
     assert c.req("/api/r/transfer_shelves?wh=KUCUK")[1][0]["qty"] == 1
 
 
@@ -333,7 +335,7 @@ def test_terminals_choose_the_oldest_lot_across_shelves(web):
     srv, eng, pid, old_lot, _ = web
     with session_scope(eng) as s:
         stock.add_location(s, "ANA:A0-1")
-        stock.set_product_addresses(s, pid, ["ANA:A0-1", "ANA:A1-1", "KUCUK:K1-1"])
+        stock.set_product_addresses(s, pid, ["ANA:A0-1", "ANA:A1-1", "KUCUK:STOK"])
         newer = stock.receive(s, pid, 3, user="admin").batch
         stock.putaway(s, pid, 3, "ANA:GIRIS", "ANA:A0-1", batch=newer, user="admin")
         p = s.get(Product, pid)
@@ -456,7 +458,7 @@ def test_access_log_and_session_management(web):
     phone.req("/api/login", {"username": "ali", "password": "parola1234"})                 # ok
     phone.req("/app.js", raw=True)                                                          # page file: not logged
     phone.req("/api/op", {"op": "transfer", "product_id": pid, "qty": 2, "src": "ANA:A1-1", "batch": lot,
-                          "dst": "KUCUK:K1-1"})
+                          "dst": "KUCUK:STOK"})
     phone.req("/api/op", {"op": "area_out", "product_id": pid, "qty": 1, "src": "ANA:A1-1", "batch": lot})  # refused
     sess = srv.list_sessions()
     assert len(sess) == 1 and sess[0]["username"] == "ali" and sess[0]["device"] == "Android · Chrome"
@@ -470,7 +472,7 @@ def test_access_log_and_session_management(web):
         assert acts[:3] == ["LOGIN_FAILED", "LOGIN_DENIED", "LOGIN"]
         assert "OP_TRANSFER" in acts and "SESSION_ENDED" in acts and not any("app.js" in r["path"] for r in rows)
         op = next(r for r in rows if r["action"] == "OP_TRANSFER")
-        assert op["status"] == 200 and "KUCUK:K1-1" in op["detail"] and op["username"] == "ali"
+        assert op["status"] == 200 and "KUCUK:STOK" in op["detail"] and op["username"] == "ali"
         bad = next(r for r in rows if r["action"] == "OP_AREA_OUT")
         assert bad["status"] == 400 and "küçük depo" in bad["detail"]
         assert {r["device"] for r in rows if r["username"] == "ali"} == {"Android · Chrome"}
@@ -553,7 +555,8 @@ def test_full_ui_pages_follow_roles_and_never_send_money(web):
     c = Client(srv)
     me = c.req("/api/login", {"username": "ali", "password": "parola1234"})[1]
     keys = [n["key"] for n in me["nav"]]
-    assert keys == ["dashboard", "stock", "operations", "stock_adjust", "terminal"]     # operator: the short menu
+    assert keys == ["dashboard", "stock", "operations", "area_ops", "terminal", "stock_adjust"]
+    assert [n["group"] for n in me["nav"][2:]] == ["Depo işlemleri", "Saha işlemleri", "Saha işlemleri", "Stok kontrolü"]
     blobs = {}
     for path in ("/api/dashboard", "/api/stock?q=rulman", "/api/movements?days=30", "/api/catalog",
                  f"/api/product?id={pid}", "/api/reports"):
@@ -578,7 +581,7 @@ def test_full_ui_pages_follow_roles_and_never_send_money(web):
     assert [n["key"] for n in me["nav"]] == ["dashboard", "stock", "reservations", "movements", "reports", "equipment", "products",
                                              "locations", "machines"]
     st, body, _ = v.req("/api/op", {"op": "transfer", "product_id": pid, "qty": 1, "src": "ANA:A1-1", "batch": lot,
-                                    "dst": "KUCUK:K1-1"})
+                                    "dst": "KUCUK:STOK"})
     assert st == 400 and "Yetkiniz yok" in body["error"]                       # the service refuses, not only the menu
 
 
@@ -670,13 +673,13 @@ def test_full_web_ui_write_actions_follow_the_same_rules(web):
     look = r(op, "putaway_lookup", f"lot={new_lot}")[1]
     assert look["qty"] == 3 and look["targets"] == ["ANA:A1-1"]
     assert w(op, "putaway", {"lot": new_lot, "to": "ANA:A1-1"})[0] == 200
-    st, mv, _ = w(op, "addr_move", {"from": "ANA:A1-1", "to": "KUCUK:K1-1",
+    st, mv, _ = w(op, "addr_move", {"from": "ANA:A1-1", "to": "KUCUK:STOK",
                                     "items": [{"product_id": pid, "batch": lot, "qty": 2}]})
     assert st == 200, mv
     assert w(op, "cancel", {"movement_id": mv["movement_id"], "reason": "uydurma"})[0] == 400
     assert w(op, "cancel", {"movement_id": mv["movement_id"], "reason": "Yanlış adres / raf", "note": "test"})[0] == 200
     with session_scope(eng) as s:
-        assert stock.balance(s, pid, stock.get_location(s, "KUCUK:K1-1").id) == 0
+        assert stock.balance(s, pid, stock.get_location(s, "KUCUK:STOK").id) == 0
         assert stock.verify_balances(s) == []
     # counts: engineer opens, operator counts blind, admin approves
     assert w(op, "count_open", {"addrs": ["ANA:A1-1"]})[0] == 400                    # operator may not open
@@ -693,13 +696,22 @@ def test_full_web_ui_write_actions_follow_the_same_rules(web):
     st, rv, _ = w(muh, "reservation_create", {"product_id": pid, "qty": 1, "work_order": "ie-1", "machine": "Pres 3"})
     assert st == 200 and w(muh, "reservation_status", {"id": rv["id"], "status": "IPTAL"})[0] == 200
     # locations, products (price untouched), categories, rules, machines
+    status, small_rows, _ = adm.req("/api/r/locations?wh=KUCUK")
+    assert status == 200 and len(small_rows) == 1
+    assert small_rows[0]["full"] == "KUCUK:STOK" and not small_rows[0]["editable"]
+    assert small_rows[0]["kind_name"] == "Rafsız stok alanı"
     assert w(op, "location_add", {"full": "ANA:B1-1"})[0] == 400
     assert w(adm, "location_add", {"full": "ANA:B1-1"})[0] == 200
-    assert w(adm, "location_generate", {"wh": "KUCUK", "rows": "Z", "bays": 2, "levels": 1})[0] == 200
+    assert w(adm, "location_generate", {"wh": "KUCUK", "rows": "Z", "bays": 2, "levels": 1})[0] == 400
+    assert w(adm, "location_generate", {"wh": "ANA", "rows": "Z", "bays": 2, "levels": 1})[0] == 200
     form = r(adm, "product_form", f"id={pid}")[1]
     assert "price" not in form["product"] and form["can_edit"]
+    st, duplicates, _ = r(adm, "product_matches", "id=0&category_id=0&code=" + form["product"]["code"]
+                          + "&brand=" + form["product"]["brand"])
+    assert st == 200 and duplicates and duplicates[0]["duplicate"]
+    assert r(op, "product_matches", "id=0&category_id=0&code=6204")[0] != 200
     body = {**{k: form["product"][k] for k in ("brand", "code", "unit", "description", "supplier")}, "id": pid,
-            "name": "Rulman 6204", "addresses": ["ANA:A1-1", "KUCUK:K1-1"], "rules": {"ANA": {"min": 2, "max": 9}},
+            "name": "Rulman 6204", "addresses": ["ANA:A1-1", "KUCUK:STOK"], "rules": {"ANA": {"min": 2, "max": 9}},
             "barcodes": ["8690000000099"], "alternatives": []}
     assert w(op, "product_save", body)[0] == 400
     assert w(adm, "product_save", body)[0] == 200

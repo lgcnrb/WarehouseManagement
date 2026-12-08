@@ -89,3 +89,51 @@ def test_filters_only_for_usage_reports():
     assert {"usage_summary", "usage_by_machine", "usage_history", "machine_analysis", "usage_trend",
             "replacement_interval"} == rb.USAGE_FILTERED
     assert rb.USAGE_FILTERED <= set(rb.REPORTS)
+
+
+def test_rename_and_line_transfer_keep_usage_history(eng):
+    with session_scope(eng) as s:
+        m = maintenance.get_machine(s, "H1 Baskı")
+        maintenance.save_machine(s, m.id, "Pres 01", "Hat 3", user="admin")
+        stock.issue(s, eng.ids["van"], 1, "ANA:A1-1", ref="Pres 01", note="Arıza")
+        old = rb.build(s, "usage_history", _p(machine="Pres 01", line="Hat 1", cost=True))
+        assert {(r[5], r[12]) for r in old.rows} == {("H1 Baskı", "Hat 1")}
+        assert sorted(r[-1] for r in old.rows) == [400, 3000]
+        new = rb.build(s, "usage_history", _p(machine="Pres 01", line="Hat 3"))
+        assert [(r[5], r[6], r[12]) for r in new.rows] == [("Pres 01", "Arıza", "Hat 3")]
+        assert {"name": "Pres 01", "line": "Hat 1"} in maintenance.report_machines(s)
+
+
+def test_product_search_finds_equivalent_lengths_without_changing_specs(eng):
+    with session_scope(eng) as s:
+        for code, value in [("A", "12,5 mm"), ("B", "1,25 cm"), ("C", "112,5 mm")]:
+            catalog.save_product(s, None, {"brand": "X", "code": code, "name": code, "specs": {"Çap": value}})
+        assert {p["code"] for p in catalog.list_products(s, "12.5 mm")} == {"A", "B"}
+
+
+def test_return_only_period_reconciles_with_history(eng):
+    with session_scope(eng) as s:
+        stock.return_from_use(s, eng.ids["van"], 1, "ANA:GIRIS", ref="H1 Baskı")
+        params = rb.Params(date.today(), date.today(), machine="H1 Baskı", cost=True)
+        for key in ("usage_summary", "usage_by_machine", "usage_history", "machine_analysis"):
+            report = rb.build(s, key, params)
+            assert len(report.rows) == 1 and report.rows[0][-1] == -100, key
+
+
+def test_machine_analysis_row_opens_its_movements_and_exports_visible_rows(eng):
+    from wms.ui.base import Context
+    from wms.ui.pages.reports import ReportsPage
+    ctx = Context(eng, {"username": "admin", "role": "ADMIN", "full_name": "Admin"})
+    page = ReportsPage(ctx)
+    page.refresh()
+    page.open_with("machine_analysis")
+    page._preset("30")
+    page._open_row(page.table.model().index(0, 0))
+    assert page.report.key == "usage_history" and len(page.report.rows) == 2
+    assert len({(row[5], row[12]) for row in page.report.rows}) == 1
+    page.tsearch.setText("Filtre")
+    assert len(page._output_report().rows) == 1
+    assert page._output_report().rows[0][2] == "Filtre"
+    page.visible_output.setChecked(False)
+    assert len(page._output_report().rows) == 2
+    page.deleteLater()

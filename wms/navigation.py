@@ -10,9 +10,10 @@ NAV = [
     ("operations", "İşlemler", "repeat", "operate", "operations", "OperationsPage"),
     ("labels", "Etiketler", "tag", "labels", "labels", "LabelsPage"),
     ("addr_transfer", "Adres transferi", "truck", "operate", "address_ops", "AddressTransferPage"),
-    ("reservations", "Rezervasyonlar", "archive", None, "reservations", "ReservationsPage"),
-    ("stock_adjust", "Sayım", "edit", "count", "counting", "CountPage"),
+    ("area_ops", "Alana ver", "upload", "operate", "area_ops", "AreaOpsPage"),
     ("terminal", "Saha terminali", "scan", "operate", "terminal", "TerminalPage"),
+    ("stock_adjust", "Sayım", "edit", "count", "counting", "CountPage"),
+    ("reservations", "Rezervasyonlar", "archive", None, "reservations", "ReservationsPage"),
     ("movements", "Hareketler", "clock", None, "movements", "MovementsPage"),
     ("reports", "Raporlar", "trend", None, "reports", "ReportsPage"),
     # equipment register: information only (who has what, what is where), never stock
@@ -31,7 +32,9 @@ NAV = [
 # Sidebar sections (same order as NAV); the title also appears in the top bar as "Section › Page"
 SECTIONS = [
     ("Genel", ["dashboard", "stock"]),
-    ("Depo işlemleri", ["operations", "labels", "addr_transfer", "reservations", "stock_adjust", "terminal"]),
+    ("Depo işlemleri", ["operations", "labels", "addr_transfer"]),
+    ("Saha işlemleri", ["area_ops", "terminal"]),
+    ("Stok kontrolü", ["stock_adjust", "reservations"]),
     ("Kayıtlar", ["movements", "reports", "equipment", "audit_log"]),
     ("Tanımlar", ["products", "rules", "locations", "machines", "picklists"]),
     ("Sistem", ["users", "settings"]),
@@ -46,7 +49,7 @@ SECTION_OF = {k: title for title, keys in SECTIONS for k in keys} | {"web_admin"
 
 # Pages a role sees when the administrator has not chosen a user's pages (None = every page the role may open).
 # Operators work on the floor: only their daily pages, the rest stays out of the way.
-DEFAULT_PAGES = {"OPERATOR": ("dashboard", "stock", "operations", "stock_adjust", "terminal")}
+DEFAULT_PAGES = {"OPERATOR": ("dashboard", "stock", "operations", "area_ops", "stock_adjust", "terminal")}
 ALWAYS = ("dashboard",)                                   # the home page: always open (the app starts there)
 
 

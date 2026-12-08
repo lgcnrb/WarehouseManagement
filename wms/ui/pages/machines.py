@@ -4,27 +4,32 @@
 """Machines: machine / line list, parts that fit each machine, replacement frequency; issue for consumption from here."""
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPixmap
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
-                             QVBoxLayout)
+from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+                             QMessageBox, QScrollArea, QTabWidget, QVBoxLayout, QWidget)
 
 from ...services import catalog, maintenance, nameplate
 from ...units import fmt
 from ..base import Cell, Page, key_at, make_table, selected_key, set_rows
-from ..widgets import Card, button, flow_host, label, search_edit
+from .. import icons
+from ..theme import T
+from ..widgets import Card, button, dialog_header, divider, flow_host, label, search_edit
 
 
 class MachineDialog(QDialog):
-    """Wide: machine identity | nameplate data | nameplate photo, side by side."""
+    """Machine details, nameplate and photo share the same tabbed form."""
 
     def __init__(self, ctx, data: dict | None = None, parent=None):
         super().__init__(parent)
         self.ctx, self.data = ctx, data
         self.setWindowTitle("Makineyi düzenle" if data else "Yeni makine / hat")
-        self.setMinimumWidth(1180)
+        area = (parent.screen() if parent else self.screen()).availableGeometry()
+        self.resize(min(860, area.width() - 40), min(680, area.height() - 60))
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(22, 20, 22, 18)
+        lay.setContentsMargins(20, 16, 20, 16)
         lay.setSpacing(12)
-        lay.addWidget(label(self.windowTitle(), h2=True))
+        lay.addWidget(dialog_header(self.windowTitle(),
+                                    "Kullanım geçmişinde işlem anındaki makine adı ve hat gösterilir.",
+                                    "activity"))
         self.name, self.note = QLineEdit(), QLineEdit()
         self.line = QComboBox()                          # production line: pick an existing one or type a new one
         self.line.setEditable(True)
@@ -37,6 +42,9 @@ class MachineDialog(QDialog):
         for k, ph in (("station", "Hattaki yeri, örn. 2. istasyon, baskı 1"), ("maker", "örn. Örnek Makine, SMC"),
                       ("model", "Makine modeli"), ("serial", "Seri no")):
             self.info[k].setPlaceholderText(ph)
+            self.info[k].setMinimumHeight(36)
+        for w in (self.name, self.note, self.line):
+            w.setMinimumHeight(36)
         self.name.setPlaceholderText("örn. Pres 3, Hat 1 konveyör")
         self.note.setPlaceholderText("Not (isteğe bağlı)")
         self.active = QCheckBox("Kullanımda")
@@ -49,39 +57,61 @@ class MachineDialog(QDialog):
                 w.setText(data.get(k, ""))
             self.note.setText(data["note"])
             self.active.setChecked(data["active"])
-        cols = QHBoxLayout()
-        cols.setSpacing(16)
-        lay.addLayout(cols, 1)
-        g1 = QGroupBox("Makine")
-        f1 = QFormLayout(g1)
-        for lb, w in (("Makine adı *", self.name), ("Hat / bölüm", self.line), ("İstasyon", self.info["station"]),
+        tabs = QTabWidget()
+        lay.addWidget(tabs, 1)
+        g1 = QWidget()
+        g1.setObjectName("scrollBody")
+        v1 = QVBoxLayout(g1)
+        v1.setContentsMargins(2, 12, 8, 6)
+        c1 = Card("Makine bilgileri", icon_name="activity")
+        f1 = QFormLayout()
+        f1.setVerticalSpacing(10)
+        f1.setHorizontalSpacing(18)
+        f1.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        for lb, w in (("Hat / bölüm", self.line), ("İstasyon", self.info["station"]), ("Makine adı *", self.name),
                       ("Üretici", self.info["maker"]), ("Model", self.info["model"]), ("Seri no", self.info["serial"]),
                       ("Not", self.note)):
             f1.addRow(lb, w)
         f1.addRow("", self.active)
-        cols.addWidget(g1, 5)
-        g2 = QGroupBox("Etiket bilgileri (makinenin üzerindeki plakadan)")
+        c1.body.addLayout(f1)
+        v1.addWidget(c1)
+        v1.addStretch(1)
+
+        g2 = QWidget()
+        g2.setObjectName("scrollBody")
         v2 = QVBoxLayout(g2)
+        v2.setContentsMargins(2, 12, 8, 6)
+        c2 = Card("Etiket bilgileri", icon_name="sliders")
         from ..plate_editor import PlateEditor
         self.plate = PlateEditor(ctx, data["plate"] if data else {p: "" for p in nameplate.DEFAULT})
         self.plate.setEnabled(ctx.can("catalog"))
-        v2.addWidget(self.plate)
-        cols.addWidget(g2, 6)
-        g3 = QGroupBox("Etiket fotoğrafı")
+        c2.body.addWidget(self.plate)
+        v2.addWidget(c2)
+        v2.addStretch(1)
+
+        g3 = QWidget()
+        g3.setObjectName("scrollBody")
         v3 = QVBoxLayout(g3)
+        v3.setContentsMargins(2, 12, 8, 6)
+        c3 = Card("Etiket fotoğrafı", "Etiketteki bilgiler fotoğraftan kontrol edilebilir; tıklayınca büyür.", icon_name="box")
         from ..product_parts import PhotoSlot
         path = maintenance.machine_photo_path(data) if data else None
         self.photo = PhotoSlot("Plaka okunur şekilde çekilmiş fotoğraf", path, size=(260, 196), what="Etiket fotoğrafı")
         self.photo.setEnabled(ctx.can("catalog"))
-        v3.addWidget(self.photo)
-        v3.addWidget(label("Etiketteki bilgiler fotoğraftan kontrol edilebilir; tıklayınca büyür.", muted=True, wrap=True))
+        c3.body.addWidget(self.photo)
+        v3.addWidget(c3)
         v3.addStretch(1)
-        cols.addWidget(g3, 3)
-        lay.addWidget(label("Ad değiştirilirse eski kayıtlardaki ad değişmez; raporlarda iki ayrı ad görünür.",
-                            muted=True, wrap=True))
+        for title, ic_name, page in (("Makine", "activity", g1), ("Etiket bilgileri", "sliders", g2),
+                                     ("Etiket fotoğrafı", "box", g3)):
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setWidget(page)
+            idx = tabs.addTab(scroll, title)
+            tabs.setTabIcon(idx, icons.icon(ic_name, T.c["muted"], 15))
         self.err = label("", wrap=True)
         self.err.setProperty("error", True)
         lay.addWidget(self.err)
+        lay.addWidget(divider())
         row = QHBoxLayout()
         row.addStretch(1)
         c = button("Vazgeç")
@@ -120,7 +150,7 @@ class MachinesPage(Page):
         row.setSpacing(14)
         self.body.addLayout(row, 1)
 
-        left = Card("Makine / hat listesi", "Kullanım kayıtlarında makine yalnız bu listeden seçilir")
+        left = Card("Makine / hat listesi", "Kullanım kayıtlarında makine yalnız bu listeden seçilir", icon_name="activity")
         top = QHBoxLayout()
         self.search = search_edit("Makine, hat, üretici, model ara…")
         self.search.changed.connect(self.refresh)
@@ -135,17 +165,21 @@ class MachinesPage(Page):
         self.table.itemSelectionChanged.connect(self._show)
         self.table.doubleClicked.connect(lambda *_: self.edit() if edit else None)
         left.body.addWidget(self.table, 1)
-        bl = QHBoxLayout()
-        for text, ic, fn in (("Yeni makine", "plus", self.new), ("Düzenle", "edit", self.edit)):
+        actions = flow_host(8)
+        bl = actions.layout()
+        for text, ic, fn in (("Yeni makine", "plus", self.new), ("Makineyi düzenle", "edit", self.edit),
+                             ("Makineyi kaldır", "trash", self.archive)):
             b = button(text, ic, variant="primary" if text == "Yeni makine" else "")
             b.clicked.connect(fn)
             b.setEnabled(edit)
             bl.addWidget(b)
-        bl.addStretch(1)
-        left.body.addLayout(bl)
+        self.include_inactive = QCheckBox("Pasifleri göster")
+        self.include_inactive.toggled.connect(self.refresh)
+        bl.addWidget(self.include_inactive)
+        left.body.insertWidget(0, actions)
         row.addWidget(left, 2)
 
-        right = Card("Makineye uyan parçalar", "Elle eklenir; bir parça makineye verildikçe de öğrenilir")
+        right = Card("Makineye uyan parçalar", "Elle eklenir; bir parça makineye verildikçe de öğrenilir", icon_name="box")
         self.head = label("Soldan bir makine seçin", h2=True)
         right.body.addWidget(self.head)
         self.head_sub = label("", muted=True, wrap=True)          # line · station · maker model · serial
@@ -193,7 +227,7 @@ class MachinesPage(Page):
         line = self.f_line.currentData()
         with self.ctx.scope() as s:
             lines = maintenance.line_names(s)
-            self.machines = [m for m in maintenance.list_machines(s)
+            self.machines = [m for m in maintenance.list_machines(s, active_only=not self.include_inactive.isChecked())
                              if (not t or any(t in (m[k] or "").casefold() for k in ("name", "line", "maker", "model",
                                                                                     "station", "serial")))
                              and (not line or m["line"] == line)]
@@ -306,6 +340,23 @@ class MachinesPage(Page):
         if MachineDialog(self.ctx, m, self).exec():
             self.ctx.ok("Makine güncellendi")
             self.ctx.data_changed.emit()
+
+    def archive(self):
+        m = self._machine()
+        if not m or not m["active"]:
+            return self.ctx.fail("Önce aktif bir makine seçin")
+        if QMessageBox.question(self, "Makineyi kaldır",
+                                f"{m['name']} aktif listeden kaldırılsın mı? Geçmiş kayıtları korunur.",
+                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            with self.ctx.scope() as s:
+                maintenance.archive_machine(s, m["id"], self.ctx.username)
+        except maintenance.MaintenanceError as e:
+            return self.ctx.fail(str(e))
+        self.ctx.ok("Makine pasife alındı")
+        self.ctx.data_changed.emit()
 
     def add_part(self):
         m = self._machine()

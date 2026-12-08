@@ -14,14 +14,14 @@ def prod(s, code="P1", brand="ABC", **kw):
 def test_full_flow(s):
     p = prod(s)
     stock.add_location(s, "ANA:A1-1")
-    stock.add_location(s, "KUCUK:K1-1")
+    stock.add_location(s, "KUCUK:STOK")
     stock.receive(s, p.id, 10, user="t")
     stock.putaway(s, p.id, 10, "ANA:GIRIS", "ANA:A1-1")
     stock.transfer_ship(s, p.id, 4, "ANA:A1-1")
     assert stock.in_transit(s, p.id) == 4
-    stock.transfer_receive(s, p.id, 4, "KUCUK:K1-1")
-    stock.issue(s, p.id, 1, "KUCUK:K1-1")
-    stock.return_ship(s, p.id, 3, "KUCUK:K1-1")
+    stock.transfer_receive(s, p.id, 4, "KUCUK:STOK")
+    stock.issue(s, p.id, 1, "KUCUK:STOK")
+    stock.return_ship(s, p.id, 3, "KUCUK:STOK")
     stock.return_receive(s, p.id, 3, "ANA", damaged=True)
     pt = stock.product_totals(s)[p.id]
     assert pt == {"available": 6, "transit": 0, "quarantine": 3, "area": 0}
@@ -145,15 +145,14 @@ def test_generate_locations_idempotent(s):
 
 def _area_setup(s, qty=10):
     p = prod(s)
-    stock.add_location(s, "KUCUK:K1-1")
+    stock.add_location(s, "KUCUK:STOK")
     stock.receive(s, p.id, qty, warehouse="KUCUK")
-    stock.putaway(s, p.id, qty, "KUCUK:GIRIS", "KUCUK:K1-1")
     return p
 
 
 def test_to_area_moves_out_of_available(s):
     p = _area_setup(s)
-    stock.to_area(s, p.id, 10, "KUCUK:K1-1")
+    stock.to_area(s, p.id, 10, "KUCUK:STOK")
     area = stock.get_location(s, "EKIPMAN:ALAN")
     assert stock.balance(s, p.id, area.id) == 10
     assert stock.product_totals(s)[p.id] == {"available": 0, "transit": 0, "quarantine": 0, "area": 10}
@@ -163,11 +162,11 @@ def test_to_area_moves_out_of_available(s):
 
 def test_to_area_rejects_bad_source_and_target(s):
     p = _area_setup(s)
-    stock.to_area(s, p.id, 4, "KUCUK:K1-1")
+    stock.to_area(s, p.id, 4, "KUCUK:STOK")
     with pytest.raises(stock.StockError):
         stock.to_area(s, p.id, 1, "EKIPMAN:ALAN")               # not from area to area
     with pytest.raises(stock.StockError):
-        stock.to_area(s, p.id, 1, "KUCUK:K1-1", "KUCUK:GIRIS")  # target is not an area
+        stock.to_area(s, p.id, 1, "KUCUK:STOK", "KUCUK:GIRIS")  # target is not an area
 
 
 def test_to_area_only_from_line_side_store(s):
@@ -175,7 +174,7 @@ def test_to_area_only_from_line_side_store(s):
     area directly (shelf or receiving); after a move to the line-side store it can. Nothing is written on refusal."""
     p = prod(s)
     stock.add_location(s, "ANA:A1-1")
-    stock.add_location(s, "KUCUK:K1-1")
+    stock.add_location(s, "KUCUK:STOK")
     stock.receive(s, p.id, 10)
     with pytest.raises(stock.StockError, match="küçük depodan"):
         stock.to_area(s, p.id, 1, "ANA:GIRIS")                          # not from main receiving either
@@ -184,9 +183,9 @@ def test_to_area_only_from_line_side_store(s):
     with pytest.raises(stock.StockError, match="küçük depodan"):
         stock.to_area(s, p.id, 2, "ANA:A1-1")
     assert s.scalar(select(func.count(Movement.id))) == n                # refused: no movement written
-    stock.relocate(s, p.id, 4, "ANA:A1-1", "KUCUK:K1-1")                 # main → line-side (back is still allowed)
-    stock.to_area(s, p.id, 3, "KUCUK:K1-1")
-    stock.relocate(s, p.id, 1, "KUCUK:K1-1", "ANA:A1-1")
+    stock.relocate(s, p.id, 4, "ANA:A1-1", "KUCUK:STOK")                 # main → line-side (back is still allowed)
+    stock.to_area(s, p.id, 3, "KUCUK:STOK")
+    stock.relocate(s, p.id, 1, "KUCUK:STOK", "ANA:A1-1")
     assert stock.balance(s, p.id, stock.get_location(s, "EKIPMAN:ALAN").id) == 3
     assert stock.balance(s, p.id, stock.get_location(s, "ANA:A1-1").id) == 7
     assert stock.verify_balances(s) == []
@@ -194,7 +193,7 @@ def test_to_area_only_from_line_side_store(s):
 
 def test_close_area_issue_and_return(s):
     p = _area_setup(s)
-    stock.to_area(s, p.id, 10, "KUCUK:K1-1")
+    stock.to_area(s, p.id, 10, "KUCUK:STOK")
     assert stock.close_area(s, p.id, "EKIPMAN:ALAN", 7, "KUCUK", user="t") == (7, 3)
     assert stock.balance(s, p.id, stock.get_location(s, "EKIPMAN:ALAN").id) == 0
     assert stock.balance(s, p.id, stock.get_location(s, "KUCUK:GIRIS").id) == 3
@@ -205,7 +204,7 @@ def test_close_area_issue_and_return(s):
 
 def test_close_area_all_used_or_all_returned(s):
     p = _area_setup(s)
-    stock.to_area(s, p.id, 6, "KUCUK:K1-1")
+    stock.to_area(s, p.id, 6, "KUCUK:STOK")
     assert stock.close_area(s, p.id, "EKIPMAN:ALAN", 0, "ANA") == (0, 6)
     assert stock.balance(s, p.id, stock.get_location(s, "ANA:GIRIS").id) == 6
     with pytest.raises(stock.StockError):                      # the area is empty now
@@ -214,7 +213,7 @@ def test_close_area_all_used_or_all_returned(s):
 
 def test_close_area_overuse_writes_nothing(s):
     p = _area_setup(s)
-    stock.to_area(s, p.id, 5, "KUCUK:K1-1")
+    stock.to_area(s, p.id, 5, "KUCUK:STOK")
     before = s.scalar(select(func.count()).select_from(Movement))
     with pytest.raises(stock.InsufficientStock):
         stock.close_area(s, p.id, "EKIPMAN:ALAN", 6)
@@ -234,20 +233,20 @@ def test_area_locations_get_area_kind(s):
 def _two_way(s):
     p = prod(s)
     stock.add_location(s, "ANA:A1-1")
-    stock.add_location(s, "KUCUK:K1-1")
+    stock.add_location(s, "KUCUK:STOK")
     stock.receive(s, p.id, 10)
     stock.putaway(s, p.id, 10, "ANA:GIRIS", "ANA:A1-1")
     stock.transfer_ship(s, p.id, 6, "ANA:A1-1")
-    stock.transfer_receive(s, p.id, 6, "KUCUK:K1-1")
+    stock.transfer_receive(s, p.id, 6, "KUCUK:STOK")
     return p
 
 
 def test_return_cannot_be_received_as_transfer(s):
     p = _two_way(s)
-    stock.return_ship(s, p.id, 3, "KUCUK:K1-1")
+    stock.return_ship(s, p.id, 3, "KUCUK:STOK")
     assert stock.in_transit(s, p.id, "return") == 3 and stock.in_transit(s, p.id, "transfer") == 0
     with pytest.raises(stock.InsufficientStock):          # a return cannot be taken back into the line-side store via a transfer delivery
-        stock.transfer_receive(s, p.id, 3, "KUCUK:K1-1")
+        stock.transfer_receive(s, p.id, 3, "KUCUK:STOK")
     stock.return_receive(s, p.id, 3, "ANA")
     assert stock.in_transit(s, p.id) == 0
     assert stock.product_totals(s)[p.id]["transit"] == 0
@@ -257,7 +256,7 @@ def test_transit_split_migration_moves_pending_returns(s):
     """In the old version returns were written to YOLDA:TRANSIT; the migration only moves pending returns."""
     p = _two_way(s)
     old = stock.get_location(s, "YOLDA:TRANSIT")
-    k = stock.get_location(s, "KUCUK:K1-1")
+    k = stock.get_location(s, "KUCUK:STOK")
     stock.transfer_ship(s, p.id, 2, "ANA:A1-1")                       # 2 transfers in transit
     legacy = Movement(type="RETURN_OUT", product_id=p.id, qty=4, from_loc_id=k.id, to_loc_id=old.id)
     s.add(legacy)                                                    # old-format return, 4 pcs
@@ -273,7 +272,7 @@ def test_transit_split_migration_moves_pending_returns(s):
 
 def test_reverse_legacy_return_uses_return_transit(s):
     p = _two_way(s)
-    old, k = stock.get_location(s, "YOLDA:TRANSIT"), stock.get_location(s, "KUCUK:K1-1")
+    old, k = stock.get_location(s, "YOLDA:TRANSIT"), stock.get_location(s, "KUCUK:STOK")
     stock.transfer_ship(s, p.id, 2, "ANA:A1-1")
     legacy = Movement(type="RETURN_OUT", product_id=p.id, qty=3, from_loc_id=k.id, to_loc_id=old.id)
     s.add(legacy)
@@ -299,7 +298,7 @@ def test_init_db_runs_migration_once(engine):
 
 def test_transfer_and_return_need_depot_source(s):
     p = _two_way(s)
-    stock.to_area(s, p.id, 1, "KUCUK:K1-1")
+    stock.to_area(s, p.id, 1, "KUCUK:STOK")
     with pytest.raises(stock.StockError):
         stock.return_ship(s, p.id, 1, "EKIPMAN:ALAN")
     with pytest.raises(stock.StockError):
@@ -348,7 +347,7 @@ def test_fmt_turkish():
 def _shelf(s, qty=10, user="ali"):
     p = prod(s)
     stock.add_location(s, "ANA:A1-1")
-    stock.add_location(s, "KUCUK:K1-1")
+    stock.add_location(s, "KUCUK:STOK")
     stock.receive(s, p.id, qty, user=user)
     stock.putaway(s, p.id, qty, "ANA:GIRIS", "ANA:A1-1", user=user)
     return p
@@ -357,19 +356,19 @@ def _shelf(s, qty=10, user="ali"):
 def test_cancel_return_shipment(s):
     p = _shelf(s)
     stock.transfer_ship(s, p.id, 4, "ANA:A1-1", user="ali")
-    stock.transfer_receive(s, p.id, 4, "KUCUK:K1-1", user="ali")
-    m = stock.return_ship(s, p.id, 3, "KUCUK:K1-1", user="ali")
+    stock.transfer_receive(s, p.id, 4, "KUCUK:STOK", user="ali")
+    m = stock.return_ship(s, p.id, 3, "KUCUK:STOK", user="ali")
     stock.cancel_operation(s, m.id, "ali")
     assert stock.in_transit(s, p.id, "return") == 0
-    assert stock.balance(s, p.id, stock.get_location(s, "KUCUK:K1-1").id) == 4
+    assert stock.balance(s, p.id, stock.get_location(s, "KUCUK:STOK").id) == 4
     with pytest.raises(stock.StockError, match="zaten"):
         stock.cancel_operation(s, m.id, "ali")
 
 
 def test_cancel_area_close_reverts_both(s):
     p = _shelf(s)
-    stock.relocate(s, p.id, 10, "ANA:A1-1", "KUCUK:K1-1", user="ali")   # main → line-side
-    stock.to_area(s, p.id, 10, "KUCUK:K1-1", user="ali")
+    stock.relocate(s, p.id, 10, "ANA:A1-1", "KUCUK:STOK", user="ali")   # main → line-side
+    stock.to_area(s, p.id, 10, "KUCUK:STOK", user="ali")
     stock.close_area(s, p.id, "EKIPMAN:ALAN", 7, "ANA", user="ali")
     issue_id = s.scalar(select(Movement.id).where(Movement.type == "ISSUE"))
     revs = stock.cancel_operation(s, issue_id, "ali")
@@ -397,8 +396,8 @@ def test_cancel_permissions(s):
 
 def test_cancel_blocked_when_stock_moved_on_is_atomic(s):
     p = _shelf(s)
-    stock.relocate(s, p.id, 10, "ANA:A1-1", "KUCUK:K1-1", user="ali")   # main → line-side
-    stock.to_area(s, p.id, 10, "KUCUK:K1-1", user="ali")
+    stock.relocate(s, p.id, 10, "ANA:A1-1", "KUCUK:STOK", user="ali")   # main → line-side
+    stock.to_area(s, p.id, 10, "KUCUK:STOK", user="ali")
     stock.close_area(s, p.id, "EKIPMAN:ALAN", 7, "ANA", user="ali")  # 3 returned to ANA:GIRIS
     stock.issue(s, p.id, 3, "ANA:GIRIS", user="ali")                 # ...and went out
     issue_id = s.scalar(select(Movement.id).where(Movement.type == "ISSUE").order_by(Movement.id))
@@ -410,12 +409,18 @@ def test_cancel_blocked_when_stock_moved_on_is_atomic(s):
 
 
 # ---------------- deactivating a product ----------------
-def test_deactivate_without_movements_deletes_with_rules(s):
+def test_a_product_is_never_deleted(s):
+    """Even without any movement: deactivating keeps the product, its rules and its data; it waits in its own list."""
     p = prod(s)
     stock.set_rule(s, p.id, "ANA", 2, 5)
-    assert catalog.deactivate_product(s, p.id) == "deleted"
-    s.flush()                                                        # there must be no FK error
-    assert s.get(Product, p.id) is None and stock.get_rules(s) == {}
+    assert catalog.deactivate_product(s, p.id, "Kullanılmıyor") == "deactivated"
+    s.flush()
+    assert s.get(Product, p.id) is not None and p.active is False and p.inactive_reason == "Kullanılmıyor"
+    assert stock.get_rules(s) != {} and catalog.inactive_count(s) == 1
+    assert [x["id"] for x in catalog.list_products(s, inactive_only=True)] == [p.id]
+    assert p.id not in [x["id"] for x in catalog.list_products(s)]
+    catalog.reactivate_product(s, p.id)
+    assert catalog.inactive_count(s) == 0 and p.id in [x["id"] for x in catalog.list_products(s)]
 
 
 def test_deactivate_and_reactivate(s):
@@ -574,7 +579,7 @@ def test_item_qr_roundtrip():
 def _two_batches(s):
     p = prod(s)
     stock.add_location(s, "ANA:A1-1")
-    stock.add_location(s, "KUCUK:K1-1")
+    stock.add_location(s, "KUCUK:STOK")
     stock.receive(s, p.id, 5, batch="B1", user="ali")
     stock.receive(s, p.id, 8, batch="b2", user="ali")                 # lower case → B2
     with pytest.raises(stock.StockError, match="parti"):              # two packages: which one is unclear
@@ -607,8 +612,8 @@ def test_explicit_batch_and_shortage(s):
 def test_batch_survives_transfer_and_cancel_restores_split(s):
     p, a1 = _two_batches(s)
     m = stock.transfer_ship(s, p.id, 10, "ANA:A1-1", user="ali")
-    stock.transfer_receive(s, p.id, 10, "KUCUK:K1-1", user="ali")
-    k1 = stock.get_location(s, "KUCUK:K1-1")
+    stock.transfer_receive(s, p.id, 10, "KUCUK:STOK", user="ali")
+    k1 = stock.get_location(s, "KUCUK:STOK")
     # 5 of B2's 8 left: the part that left became a sub-lot (B2-1), the B2 code only remained in A1-1
     assert stock.batches_at(s, p.id, k1.id) == [("B1", 5), ("B2-1", 5)]
     assert stock.batches_at(s, p.id, a1.id) == [("B2", 3)]
@@ -663,8 +668,8 @@ def test_recent_duplicate(s):
 
 def test_close_area_with_batches_and_adjust_per_batch(s):
     p, a1 = _two_batches(s)
-    stock.relocate(s, p.id, 9, "ANA:A1-1", "KUCUK:K1-1", user="ali")   # main → line-side
-    stock.to_area(s, p.id, 9, "KUCUK:K1-1", user="ali")                 # 5 B1 + 4 B2
+    stock.relocate(s, p.id, 9, "ANA:A1-1", "KUCUK:STOK", user="ali")   # main → line-side
+    stock.to_area(s, p.id, 9, "KUCUK:STOK", user="ali")                 # 5 B1 + 4 B2
     used, rest = stock.close_area(s, p.id, "EKIPMAN:ALAN", 6, "ANA", user="ali")
     assert (used, rest) == (6, 3)
     recv = stock.get_location(s, "ANA:GIRIS")
@@ -708,8 +713,8 @@ def test_balance_table_matches_ledger(s):
     """The balance table equals the ledger after every operation; if corrupted it can be rebuilt."""
     p, a1 = _two_batches(s)
     stock.transfer_ship(s, p.id, 4, "ANA:A1-1", user="ali")
-    stock.relocate(s, p.id, 3, "ANA:A1-1", "KUCUK:K1-1", user="ali")   # main → line-side
-    stock.to_area(s, p.id, 3, "KUCUK:K1-1", user="ali")
+    stock.relocate(s, p.id, 3, "ANA:A1-1", "KUCUK:STOK", user="ali")   # main → line-side
+    stock.to_area(s, p.id, 3, "KUCUK:STOK", user="ali")
     stock.close_area(s, p.id, "EKIPMAN:ALAN", 1, "ANA", user="ali")
     m = stock.issue(s, p.id, 2, "ANA:A1-1", user="ali")
     stock.cancel_operation(s, m.id, "ali")
@@ -734,7 +739,7 @@ def test_filtered_stock_export_and_catalog_price_visibility(s, tmp_path):
         book = load_workbook(handle, read_only=True)
         exported = list(book.active.values)[1:]
         book.close()
-    assert len(exported) == 1 and exported[0][0] == "KUCUK:GIRIS" and exported[0][7] == 2
+    assert len(exported) == 1 and exported[0][0] == "KUCUK:STOK" and exported[0][7] == 2
 
     product_file = tmp_path / "products.xlsx"
     importer.export_products(catalog.list_products(s), stock.product_totals(s), str(product_file), include_price=False)
@@ -852,7 +857,7 @@ def test_product_defined_addresses_rule(tmp_path):
     init_db(eng)
     with session_scope(eng) as s:
         p = catalog.save_product(s, None, {"brand": "X", "code": "D1"})
-        for a in ("ANA:A1-1", "ANA:A1-2", "KUCUK:K1-1"):
+        for a in ("ANA:A1-1", "ANA:A1-2", "KUCUK:STOK"):
             stock.add_location(s, a)
         pa = stock.receive(s, p.id, 6, user="ali").batch                       # two packages
         pb = stock.receive(s, p.id, 4, user="ali").batch
@@ -863,11 +868,11 @@ def test_product_defined_addresses_rule(tmp_path):
             stock.putaway(s, p.id, 4, "ANA:GIRIS", "ANA:A1-2", batch=pb, user="ali")
         with pytest.raises(stock.StockError, match="tanımlı adresine"):
             stock.adjust_to(s, p.id, "ANA:A1-2", 3, user="ali")               # not put on another shelf in a count either
-        m2 = stock.relocate(s, p.id, 2, "ANA:A1-1", "KUCUK:K1-1", user="ali")  # first in the line-side store: assigns
-        assert set(stock.product_addresses(s, p.id)) == {"ANA:A1-1", "KUCUK:K1-1"}
+        m2 = stock.relocate(s, p.id, 2, "ANA:A1-1", "KUCUK:STOK", user="ali")  # first in the line-side store: assigns
+        assert set(stock.product_addresses(s, p.id)) == {"ANA:A1-1"}
         with pytest.raises(stock.StockError, match="stoğu var"):
             stock.set_product_addresses(s, p.id, ["ANA:A1-2"])                 # stock is held in A1-1
-        stock.set_product_addresses(s, p.id, ["ANA:A1-1", "ANA:A1-2", "KUCUK:K1-1"])
+        stock.set_product_addresses(s, p.id, ["ANA:A1-1", "ANA:A1-2", "KUCUK:STOK"])
         stock.putaway(s, p.id, 4, "ANA:GIRIS", "ANA:A1-2", batch=pb, user="ali")   # now assigned
         with pytest.raises(stock.StockError, match="raf"):
             stock.set_product_addresses(s, p.id, ["ANA:GIRIS"])
@@ -896,17 +901,17 @@ def test_receiving_to_other_warehouse_shelf_follows_lot_rule(tmp_path):
     init_db(eng)
     with session_scope(eng) as s:
         p = catalog.save_product(s, None, {"brand": "X", "code": "XW"})
-        stock.add_location(s, "KUCUK:K1-1")
+        stock.add_location(s, "KUCUK:STOK")
         stock.receive(s, p.id, 6, batch="", user="ali")                         # unlotted
         lot = stock.receive(s, p.id, 4, user="ali").batch
-        gir, k11 = stock.get_location(s, "ANA:GIRIS").id, stock.get_location(s, "KUCUK:K1-1").id
-        for call in (lambda: stock.relocate(s, p.id, 6, "ANA:GIRIS", "KUCUK:K1-1", batch="", user="ali"),
-                     lambda: stock.relocate(s, p.id, 2, "ANA:GIRIS", "KUCUK:K1-1", batch=lot, user="ali"),
-                     lambda: stock.move_address(s, "ANA:GIRIS", "KUCUK:K1-1", [(p.id, "", 6)], user="ali")):
+        gir, k11 = stock.get_location(s, "ANA:GIRIS").id, stock.get_location(s, "KUCUK:STOK").id
+        for call in (lambda: stock.relocate(s, p.id, 6, "ANA:GIRIS", "KUCUK:STOK", batch="", user="ali"),
+                     lambda: stock.relocate(s, p.id, 2, "ANA:GIRIS", "KUCUK:STOK", batch=lot, user="ali"),
+                     lambda: stock.move_address(s, "ANA:GIRIS", "KUCUK:STOK", [(p.id, "", 6)], user="ali")):
             with pytest.raises(stock.StockError, match="[Pp]arti"):
                 call()
         assert stock.balance(s, p.id, k11) == 0
-        m = stock.relocate(s, p.id, 4, "ANA:GIRIS", "KUCUK:K1-1", batch=lot, user="ali")   # the whole package: allowed
+        m = stock.relocate(s, p.id, 4, "ANA:GIRIS", "KUCUK:STOK", batch=lot, user="ali")   # the whole package: allowed
         assert m.type == "TRANSFER_OUT" and m.batch == lot and stock.balance(s, p.id, k11, lot) == 4
         assert stock.balance(s, p.id, gir, "") == 6 and stock.verify_balances(s) == []
     eng.dispose()

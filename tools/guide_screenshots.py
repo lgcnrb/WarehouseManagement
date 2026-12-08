@@ -19,6 +19,7 @@ wms_loader.prefer_pure_sqlalchemy()
 TMP = Path(tempfile.mkdtemp(prefix="wms_kilavuz_"))
 os.environ["WMS_HOME"] = str(TMP / "home")            # backup / log go to a temp folder
 os.environ["WMS_NO_ANIM"] = "1"
+os.environ["WMS_SETTINGS_ORG"] = "WarehouseManagement_GuideExample"
 LANG = sys.argv[sys.argv.index("--lang") + 1] if "--lang" in sys.argv else "tr"
 OUT = ROOT / "docs" / "guide" / LANG                 # same English file names in every language
 # file names used in the English guide
@@ -47,6 +48,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     if (src.parent / "foto").is_dir():                   # photos next to the sample database
         shutil.copytree(src.parent / "foto", TMP / "home" / "foto", dirs_exist_ok=True)
+    from PyQt6.QtGui import QFont, QFontDatabase
     from PyQt6.QtWidgets import QApplication
     app = QApplication(sys.argv)
     from wms import i18n
@@ -60,6 +62,10 @@ def main():
     from wms.ui.notify import ToastCard
     from wms.ui.theme import apply_theme
     apply_theme(app, "light")
+    if os.environ.get("QT_QPA_PLATFORM") == "offscreen" and sys.platform == "win32":
+        font_id = QFontDatabase.addApplicationFont(str(Path(os.environ["WINDIR"]) / "Fonts" / "segoeui.ttf"))
+        if font_id >= 0:
+            app.setFont(QFont(QFontDatabase.applicationFontFamilies(font_id)[0], 10))
     e = make_engine(f"sqlite:///{db.as_posix()}")
     init_db(e)
     with session_scope(e) as s:
@@ -69,7 +75,7 @@ def main():
         if not counting.open_list(s):
             counting.open_counts(s, [r["location"] for r in counting.shelf_overview(s)][:5], "kemal.arslan", "Ay sonu")
     w = MainWindow(Context(e, u), app)
-    w.resize(1280, 800)                                  # close to the guide window width: less down-scaling, sharper text
+    w.resize(1440, 960)                                  # keep the operation forms and their action buttons in view
     w.show()
 
     def wait(sec=0.8):
@@ -100,15 +106,24 @@ def main():
         if p.wtable.rowCount():
             p._pick_waiting(0)
 
-    def plan(p):
-        p.open_with(tab="plan")
+    def pick_area_stock(p):
+        if p.stable.rowCount():
+            p._pick_stock(0)
+            p.f_qty.setValue(2)
+
+    def pick_area_part(p):
+        pick_waiting(p)
+        p.f_qty.setValue(1)
+        if p.op == "issue" and p._machines.stringList():
+            p.f_ref.setText(p._machines.stringList()[0])
 
     shot("01_gosterge", "dashboard")
     shot("02_stok", "stock")
     shot("04_mal_kabul", "operations", first_product, op="receive")
     shot("05_adresleme", "operations", pick_waiting, op="putaway")
-    shot("06_tuketim", "operations", first_product, op="issue")
-    shot("07_alana_ver", "operations", first_product, op="area_out")
+    shot("06_tuketim", "area_ops", pick_area_part, op="issue")
+    shot("07_alana_ver", "area_ops", pick_area_stock, op="area_out")
+    shot("29_area_return", "area_ops", pick_area_part, op="area_close")
     shot("08_etiketler", "labels")
     shot("09_adres_transferi", "addr_transfer")
     shot("10_rezervasyon", "reservations")
@@ -124,8 +139,9 @@ def main():
     shot("20_stok_kurallari", "rules")
     shot("21_makineler", "machines")
     shot("22_kullanicilar", "users")
-    shot("23_ayarlar", "settings", section="data")       # never About: it shows this computer's device code
+    shot("23_ayarlar", "settings", section="data")
     shot("24_ekipman", "equipment")
+    shot("28_about", "settings", section="about")
     w.close()
     e.dispose()
     shutil.rmtree(TMP, ignore_errors=True)

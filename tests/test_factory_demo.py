@@ -16,7 +16,7 @@ def test_factory_seed_consistent(engine, s):
     defs = stock.all_definitions(s)
     for (lid, pid), q in stock.totals(s).items():
         loc = s.get(stock.Location, lid)
-        if loc.kind == "NORMAL":
+        if loc.kind == "NORMAL" and loc.warehouse.code == "ANA":
             assert loc.full_code in defs[pid][loc.warehouse.code]
     assert s.scalar(select(func.count()).select_from(ProductLocation)) >= res["products"]
     assert len(counting.pending(s)) >= 1

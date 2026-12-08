@@ -1,21 +1,147 @@
 # Release notes
 
+Newest first. "Schema N" means the database is upgraded to version N automatically on the first start, after a backup.
+
+## 2.0.4
+
+- The sidebar groups receiving, transfers and labels under Warehouse operations, area work and the field terminal under Field operations, and counting and reservations under Stock control.
+- The area finder matches manufacturer codes. Category and brand filters stay associated with the right products after sorting.
+- The illustrated guide shows the three area steps. About lists the available versions and opens the full release history.
+
+## 2.0.3
+
+- Stock rules show explicit zero values separately from missing values. A zero minimum and zero target exclude that warehouse policy from alerts and replenishment suggestions.
+
+## 2.0.2
+
+- **About:** Shows the installed version and provides direct access to the separate release notes.
+- **User guide:** Updated screenshots in both languages and documented initial stock thresholds for databases without usage history.
+
+## 2.0.1
+
+- **Product info:** research existing products online with the exact model and brand. The product name is used when no model is recorded.
+- **Direct stock correction:** only administrators can correct a lot and reverse the correction. Each change creates a movement with the reason and operator. A stale quantity or active count blocks the correction.
+- **Category editor:** one searchable category list with editable names, prefixes and technical fields. Templates add missing fields. Existing stock codes keep their identity when a category is edited.
+- **User guide:** updated Turkish and English instructions with release notes in a separate view.
+
+## 2.0.0
+- **Numbered hierarchical categories and dotted stock codes:** categories can use dotted numeric prefixes
+  (e.g. `01.1.01`) and matching stock codes (`01.1.01-0001`) alongside letter prefixes (`KNV-0001`). Automatic prefix
+  derivation, QR label scanning (including Turkish-Q scanner translation), category editor grouping, industrial
+  category spec templates (groups `01`–`08`), and initial bulk load (`Kategoriler` sheet) all support the new taxonomy.
+- **Dedicated Issue to Area page (`Alana ver`):** separated equipment-area issue, consumption, and return into their
+  own page with a searchable, multi-filter product finder and live sidebar badge.
+- **Multi-select filters:** searchable checkbox dropdowns for Category, Brand, Status, and Type on the Products and
+  Stock pages, with filtered Excel export.
+- **Desktop interface refresh & password recovery:** upgraded login screen with administrator-verified *Forgot
+  password?* recovery, refreshed dashboard cards and clickable alerts, plain-language actionable report guidance,
+  click-to-edit / Enter-to-lock counting inputs protected against accidental scroll, and unified dialog headers.
+
+## 1.9.8
+- **Machine and line kept at usage** (schema 35): usage history shows the machine, line, unit, unit price and
+  currency of the moment of use. A renamed machine keeps its history. These fields are part of the record seal;
+  older records keep their seal, their cost and their unit.
+- **Price history** (schema 36): every change of a product's unit price is kept and cannot be edited or deleted.
+  New *Price history* report (cost permission only).
+- **Safer backups:** a backup is checked before it gets its name. *Test backup…* opens a backup on a temporary copy
+  and checks the schema, balances and seals. A restore passes the same test first and is refused while others are
+  signed in.
+- **Search by measure:** "12,5 mm" or "1,25 cm" finds products by their technical properties.
+- Reports: the table search can limit Excel, CSV, PDF and print to the rows shown.
+- Guide texts and pictures updated.
+
+## 1.9.7
+- **A shelf being counted is locked** (schema 34): while its count is open or waiting for approval, no stock goes in
+  or out (service check and database guard). Only that count's approval changes it. Pick suggestions and the
+  warehouse FIFO rule skip such shelves, so a transfer is not blocked.
+- **A count can be closed** where it was opened, and a counted one without applying its differences. The stock never
+  changes (desktop and web).
+- **A product is never deleted:** deactivating keeps all its data. Deactivated products have their own list with
+  the reason.
+- **Clearer costs:** a missing price is shown as "—", never as 0. A total with missing prices is marked incomplete
+  and shows how much is priced. New *Cost summary* report (per category, against the previous period, per machine;
+  cost permission only). Negative percentages read "−%8,7".
+
+## 1.9.6
+- **Desktop interface check:** every page in Turkish and English at 1482, 1280 and 1100 px wide.
+- Amounts are never cut: in a narrow card the number gets smaller instead of losing digits.
+- Rows of buttons and filters go on in the next line instead of lying on top of each other; the top search box no
+  longer covers the date.
+- Everything can be reached in a small window: Labels, Reports and the web server section scroll.
+- Long alerts wrap; the empty expiry date is translated. Tests open every page in the smallest window.
+
+## 1.9.5
+- **Ready for years of use:** tried with 209,130 movements (five years of invented work).
+- A lot can be divided more than 99 times: later parts get "00" and six digits. Old labels stay valid.
+- Saving no longer slows down as the history grows (lot codes found through an index; expiry index, schema 33).
+- Second backup place: pictures are copied too, one backup of each of the last 12 months is kept, and the fullest
+  backup is kept after data loss, so empty backups cannot push out every good one.
+
+## 1.9.4
+- **Lists page repaired:** tables keep their width, a new section starts clean, the selection stays after a refresh,
+  buttons are active only with a selected row.
+- Categories: old property rows disappear at once, long lists scroll, unsaved changes are not lost, and a category
+  changed elsewhere is not overwritten.
+
+## 1.9.3
+- **IFS banner for the administrator** at the top of the dashboard (desktop and web): products without an IFS code
+  and codes waiting for approval. IFS warnings on operations and IFS tasks are shown only to the administrator.
+
+## 1.9.2
+- **IFS code visible to everyone, approved by the administrator:** shown in lists, product pages and operation
+  screens, and searchable. A product without an approved code gets a warning on operations but can still be used.
+- Codes from Excel always wait for approval. Several codes can be approved or rejected at once.
+
+## 1.9.1
+- **Bulk load: only real stock uses up the one load** (schema 32). A workbook without quantities saves the shelves
+  and data only and says so; the load stays open. Each load can be taken back.
+
+## 1.9.0
+- **Bulk load (once, after installation):** one Excel workbook with shelves, products and pictures, the products'
+  shelves, opening stock, min / target, expiry dates and machines (schema 31).
+- Every problem is listed with sheet and row; with one error nothing is loaded. Password, rehearsal on a copy and a
+  verified full backup come first; afterwards file = balance = ledger is checked row by row.
+- An empty quantity means "not known", never 0. The same workbook can be downloaded at any time with the current
+  data.
+- Goods receipt: the package count was removed (one record = total quantity = one lot).
+- Safer restore: administrator password; no freezing when another program holds the database.
+
+## 1.8.6
+- Product label: the card layout is back (stock code, QR code, name, brand and model, quantity, barcode).
+- Self-test no longer stops when its output goes to a program that cannot show Turkish letters.
+
+## 1.8.5
+- Easier product form: only name and category are required; the stock code is given by the system.
+- Optional IFS code, separate from the stock code, approved by the administrator.
+- Excel: download stored products, correct and import them again; pictures in the cells or in a *Resimler* folder.
+- Third product photo; locations can be renamed, assigned and taken out of use; QR labels with chosen content
+  (schema 30).
+
+## 1.8.4
+- Own code under the **MIT License**; third-party components keep their licences (PyQt6: GPL v3). Licence and
+  personal-data texts on the About page.
+
+## 1.8.3
+- **Products and machines from Excel** (desktop and web), checked before saving, all rows saved together or none.
+- *Give to area* replaces *Give to machine*. Turkish buttons in standard dialogs.
+- Web: no lost work on live updates, phone layout fixes, statistics page, correct network address for phones.
+
+## 1.8.2
+- User guide (TR / EN) updated with current screens.
+
+## 1.8.1
+- Web sturdier on phones: no needless redraws, camera scanning on every phone, phone layout fixes.
+
+## 1.8.0
+- **Equipment** menu (information only): who has what, where; calibration dates with warnings; photos; history.
+  Small equipment label.
+- Currency of costs setting (₺ / $ / €; amounts are not converted).
+- Simpler sidebar; faster Stock status and Stock rules pages (schema 27).
+
+## Earlier versions
+
 | Version | Highlights |
 |---|---|
-| 1.9.6 | **Desktop interface check** (every desktop page, Turkish and English, window widths 1482, 1280 and 1100; invented data). **Amounts are never cut:** in a narrow card the last digits of an amount were missing; the number now gets smaller instead. **Nothing lies on top of something else:** rows of buttons and filters go on in the next line (Operations, Stock, Movements, Reports, Machines, Settings, page header buttons), and the top search box no longer covers the date. **Everything can be reached:** some buttons in Settings were outside a small window; Labels, Reports and the web server section scroll instead of squeezing their boxes. Long alerts go on in a second line, and the empty expiry date is translated. Tests open every page in the smallest window in both languages. |
-| 1.9.5 | **Ready for years of use** (tried with 209,130 movements, five years of invented work through the real services). **A lot can be divided more than 99 times:** the 100th part got a code that could not be scanned, and from the 101st on the lot could not be divided any more. Parts 1–99 keep their codes; later parts get "00" and six digits (up to 999,999). Old labels stay valid and parts of the same age leave in the order of their numbers. **Saving no longer slows down with the history:** lot codes are found through the index instead of reading the whole ledger (a test checks every query of a save); an index for expiry dates (schema 33). **Second backup place:** the pictures are copied too (never replaced or deleted there), and one backup for each of the last 12 months is kept besides the last 30. If an older backup has more records than the newest one (data was lost), the fullest one is kept too, so empty backups cannot push out every good one. |
-| 1.9.4 | **Lists page (desktop) repaired:** the two tables keep their width whatever the text is (no jumping or cut columns while moving between rows). Another section starts clean: products, titles and notes of the previous one no longer stay on the right, and a search is not carried over. The selected value stays selected after a refresh. The buttons no longer overlap the search box in a small window and are active only with a selected row. Similar names show the products that use the selected name. **Categories:** old property rows disappear at once, long lists scroll, and unsaved changes are no longer lost when something is saved elsewhere; a category that was changed elsewhere meanwhile is not overwritten. |
-| 1.9.3 | **IFS banner for the administrator:** a red banner at the top of the dashboard (desktop and web) shows how many products have no IFS code and how many codes wait for approval. It cannot be hidden; its button opens the list of products without a code, or the approval window. IFS warnings on operations, in the field terminal and in the address transfer, and the IFS tasks, are now shown only to the administrator; everyone still sees the code. |
-| 1.9.2 | **IFS code visible to everyone, still approved by the administrator:** it is shown in the product list, on the product page and form and on the operation screens (desktop and web), and can be searched. A product without an approved code gets a critical warning on every operation, in the field terminal and in the address transfer; the operation can still be saved. Codes from an Excel file (product import and bulk load) always wait for approval, whoever imports them, and a file never removes a waiting code. Several codes can be approved or rejected at once; a code that clashes stays waiting and is reported. |
-| 1.9.1 | **Bulk load: only real stock uses up the one load.** In 1.9.0 a workbook without quantities saved the shelves and closed the load although no stock was entered. Now such a file saves the shelves and the data only, says so before the password and afterwards, and the load stays open; the database refuses a load record without stock (schema 32). A database where this already happened can load its stock without a reset. If some quantities are empty, the check says how many products would be left out. Each load, with or without stock, can be taken back. |
-| 1.9.0 | **Bulk load (once, after installation):** one Excel workbook carries the shelves, products with pictures, the products' shelves, opening stock, min / target values, expiry dates and machines. Every problem is listed with its sheet and row, and with even one error nothing is loaded. The administrator's password, a rehearsal on a copy and a verified full backup (database + pictures, two places) come first; then everything is loaded in one transaction and every row is compared: file = balance = ledger. It can run only once and only before any stock movement (service and database triggers; schema 31). An empty quantity is "not known", never 0. Shelves in the file are created; the same shelf written in two ways is an error. **Two-way:** the same workbook can be downloaded at any time with the current data and, if chosen, the pictures; loaded into an empty application it gives the same stock, and the stock codes are kept, so printed labels stay valid. **Goods receipt:** the number of packages was removed (it caused wrong entries): one record = the total quantity = one lot. **Safer restore:** "Restore from backup" asks for the administrator's password, and a restore no longer freezes when another program holds the database. The old "products + opening stock" import was removed. |
-| 1.8.6 | **Product label:** the card layout is back, the same as on the lot label: stock code, QR code, product name, brand and model, quantity and barcode (depends on the template), on the screen, in PDF and on Zebra printers. Location and equipment labels keep the QR code and text layout. The content of each kind of label can still be chosen. **Fix:** the self-test (and `--help`) no longer stops with an error when its output goes to another program that cannot show Turkish letters; a failed check is still reported. |
-| 1.8.5 | **Easier product form:** only the name and category are required; the system gives the stock code; one property list, fill in from a similar product, save and new, add a property to the category. **IFS code (optional):** separate from the stock code, saved after the administrator's approval, shown only to the administrator and on the order list. Codes waiting for approval, and products to order without an approved code, are critical on the dashboard (desktop and web) and for the administrator in the bell; the request list marks them. **Excel:** download the stored products in the import template, correct them and import them again (found by their stock code); the product code is optional; the check shows all problems of a row and the old and new value of every change, and the list can be saved to Excel on the desktop; pictures in the cells, or in the *Resimler* folder beside the file (desktop), become the product's photos. **Third product photo.** **Locations:** change the code, assign products, delete (a used shelf is taken out of use and keeps its history). **Labels:** QR code plus the chosen content for product, lot, location and equipment labels. **Simpler:** one small and one large sample set, both with invented data. Database schema 30 (upgraded automatically on first start). |
-| 1.8.4 | **MIT License:** the project's own code is now released under the MIT License (LICENSE, source notices, setup, About page, README); third-party components keep their own licences (PyQt6: GPL v3). **Licence and agreements on the About page (desktop and web):** Settings → About opens the *Licence and Usage Information* and the *Personal Data (KVKK)* text, the same as in setup, in the language of the interface (Turkish / English). **Package:** both texts are now also included in the zip package. |
-| 1.8.3 | **Products and machines from Excel (desktop and web):** Settings → Data and backup imports product definitions (categories and technical properties, stock never changes) or machines (line, station, nameplate) from any chosen file, and creates the empty Excel template for each. The file is checked first (new / updated / unchanged records, rows with errors and the reason); after confirmation a backup is made and all correct rows are saved together or not at all. Empty cells erase nothing, an IFS code never moves a row to another product, the unit of a product with movements cannot change. *Import from Excel* on the Products page uses it too, and the import with opening stock (Settings only) refuses definition and template files. **Give to area:** the new name of the *Give to machine* step (the machine is chosen in the *Used* step); guides, screenshots and flowcharts updated. **Turkish buttons** (Tamam / İptal, Evet / Hayır) in the standard dialogs. **Product info (desktop and web):** click a photo to enlarge it; the machines that use the product are shown with their line and station. **Web, no lost work:** a live update keeps the selected row, unsaved edits and the category editor; values that a search hides in the stock rules are kept. On a phone the details open after a row is chosen, with *Back to the list*; long brands and codes no longer spread the table; the word "null" is never printed; a phone that drops its connection is no longer logged as a server error. **New statistics page** (Settings → Statistics, administrators): web requests, problems and response times from the server log. **Phone address:** the QR code and the certificate link use the network card that is really connected; virtual cards (WSL, VMware) and VPN addresses are listed separately. **About page on the web** now matches the desktop: tagline, copy system information, update help, technical information, open-source components and copyright; the web uses the application's own icon. |
-| 1.8.2 | **User guide up to date (TR / EN):** every screenshot renewed with the current screens (sidebar, Operations with the Address transfer tab, Users with the Audit log tab, Settings with Web server and Currency); roles table with equipment and cost, the alert bar only on the dashboard, equipment codes in the global search, the calibration task on the dashboard, the web menu table, section 18 in menu order (Products, Stock rules, Locations, Machines, Lists), the Web server row in the Settings table; camera scanning described for every phone. |
-| 1.8.1 | **Web, sturdier on phones:** pages no longer redraw themselves every few seconds (only business changes count, not heartbeats or the access log; no redraw while typing or with a dialog open, the scroll position is kept) and pull-to-refresh no longer reloads the app. **Camera scanning on every phone:** the browser's own reader when it can read QR, otherwise the bundled jsQR decoder (iPhone Safari and every Android phone); the read code appears in the scan box and is handled like Enter; clear messages (permission, no camera, camera busy, certificate). **Phone layout:** help icon beside the title, banners stacked, step / filter buttons wrap instead of being cut, cards no longer cover each other (product info over the form, the count footer over the list), labels on the stock rule boxes, every Settings section visible. Fixes: "null" next to the bell when there is no pending work; start with Windows creates the Run key when it is missing. |
-| 1.8.0 | **Equipment (new menu, information only):** who has what, what is where — measuring instruments, hand tools, sets, handling equipment; label code (found by scanning), type / brand / model / serial no / quantity / status, purchase date, calibration (date done and next date, certificate no; the bell and Today's work warn 30 days before and when it has passed), up to 4 photos, change history. People and places are picked from lists (users + added names; stores, workshop, line / machine); *Equipment type, person and place* on the Lists page. On the web (phone): list, details and photos. It never touches stock or movements. Small **equipment label** (QR + barcode: the code; name, next calibration) on the label printer or on A4 3 × 8. **Currency of costs** setting (Settings → Stock and audit: ₺ / $ / €; amounts are not converted; reports, Excel, dashboard and the product price field use the same currency). Simpler sidebar: Address transfer is a tab of Operations, Audit log of Users, Web server of Settings; Equipment is under Records, Definitions start with Products. Lists page: sections grouped by where they are used, with clear names. Performance: first open of Stock status ~350 → ~70 ms (the Excel library loads only when needed), Stock rules ~270 → ~20 ms (plain cells instead of 4 boxes per product; only changed rows are saved). Guide: section 4 is a step-by-step training (flow diagram; for each step when / what to do / on screen / in stock; self-check). Fix: correcting / merging a technical value on the Lists page now updates the products. Database schema 27 (upgraded automatically on first start). |
 | 1.7.0 | Plain operation names, scan first, *Today's work* for operators, pages per user, one session per user, lists and definitions on one page, flexible machine nameplates, planned replacements, expiry notifications. |
 | 1.6.0 | Built-in HTTPS web UI (phone, tablet, PC) with the same services and rules as the desktop, shared lists instead of typing, cost for administrators and engineers (desktop only), new PDF / print reports, products with / without expiry. |
 | 1.5.x | Roles, blind counts, reservations, shelf life, guides, English file layout, signed updates and activation, four-step warehouse flow, product info page, usage reports. |

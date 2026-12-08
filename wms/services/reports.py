@@ -6,10 +6,10 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 import re
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, lazyload
 
 from .. import units
-from ..config import MOVEMENT_LABELS, WARNING_FACTOR
+from ..config import WARNING_FACTOR
 from ..models import Location, Movement, Product, StockRule, Warehouse
 from . import stock
 
@@ -17,22 +17,23 @@ _ADDR = re.compile(r"^([A-Z]+)(\d+)-(\d+)$")
 
 
 def _products(s: Session) -> dict[int, Product]:
-    return {p.id: p for p in s.scalars(select(Product).where(Product.active.is_(True)))}
+    return {p.id: p for p in s.scalars(select(Product).options(lazyload(Product.supplier))
+                                      .where(Product.active.is_(True)))}
 
 
 def critical_items(s: Session, factor: float = WARNING_FACTOR) -> list[dict]:
     """Status for every rule (product + warehouse). CRITICAL first, then WARNING; sorted by fill ratio."""
-    avail, prods = stock.available_map(s), _products(s)
-    whs = {w.id: w for w in s.scalars(select(Warehouse))}
+    avail = stock.available_map(s)
+    q = (select(StockRule, Product.code, Product.name, Product.brand, Product.unit,
+                Warehouse.code.label("wh"), Warehouse.name.label("wh_name"))
+         .join(Product, Product.id == StockRule.product_id).join(Warehouse, Warehouse.id == StockRule.warehouse_id)
+         .where(Product.active.is_(True), stock.enabled_rule()).order_by(StockRule.id))
     out = []
-    for r in s.scalars(select(StockRule)):
-        p = prods.get(r.product_id)
-        if not p:
-            continue
+    for r, code, name, brand, unit, wh, wh_name in s.execute(q):
         qty = avail.get((r.product_id, r.warehouse_id), 0)
         st = stock.status_for(qty, r.min_qty, factor)
-        out.append({"product_id": p.id, "code": p.code, "name": p.title, "brand": p.brand, "unit": p.unit,
-                    "wh": whs[r.warehouse_id].code, "wh_name": whs[r.warehouse_id].name,
+        out.append({"product_id": r.product_id, "code": code, "name": name or code, "brand": brand, "unit": unit,
+                    "wh": wh, "wh_name": wh_name,
                     "qty": qty, "min": units.norm(r.min_qty),
                     "max": None if r.max_qty is None else units.norm(r.max_qty), "status": st,
                     "ratio": qty / r.min_qty if r.min_qty else 9.9})
@@ -40,10 +41,10 @@ def critical_items(s: Session, factor: float = WARNING_FACTOR) -> list[dict]:
     return sorted(out, key=lambda d: (order[d["status"]], d["ratio"]))
 
 
-def kpis(s: Session, factor: float = WARNING_FACTOR) -> dict:
+def kpis(s: Session, factor: float = WARNING_FACTOR, *, critical: list[dict] | None = None) -> dict:
     prods = _products(s)
     pt = stock.product_totals(s)
-    crit = critical_items(s, factor)
+    crit = critical_items(s, factor) if critical is None else critical
     today = datetime.combine(date.today(), datetime.min.time())
     return {
         "products": len(prods),
@@ -162,7 +163,7 @@ def movement_rows(s: Session, limit: int | None = 500, types: list[str] | None =
     out = []
     for m in moves:
         p = prods[m.product_id]
-        row = {"id": m.id, "ts": m.ts, "type": m.type, "type_label": MOVEMENT_LABELS.get(m.type, m.type),
+        row = {"id": m.id, "ts": m.ts, "type": m.type, "type_label": stock.movement_label(m),
                "reversed": m.id in undone,
                "product_id": p.id, "sku": p.sku or "", "code": p.code, "name": p.title, "unit": p.unit,
                "qty": units.norm(m.qty), "batch": m.batch or "", "op_id": m.op_id or "",
@@ -179,13 +180,14 @@ def tr_lower(text: str) -> str:
 
 def transfer_suggestions(s: Session, factor: float = WARNING_FACTOR) -> list[dict]:
     """Quantity to pull from the main warehouse for products below the line-side store target (limited by main stock)."""
-    avail, prods = stock.available_map(s), _products(s)
-    whs = {w.code: w.id for w in s.scalars(select(Warehouse))}
+    avail = stock.available_map(s)
+    whs = dict(s.execute(select(Warehouse.code, Warehouse.id)).all())
+    q = (select(StockRule, Product.sku, Product.code, Product.name, Product.unit)
+         .join(Product, Product.id == StockRule.product_id)
+         .where(StockRule.warehouse_id == whs["KUCUK"], StockRule.max_qty > 0, Product.active.is_(True))
+         .order_by(StockRule.id))
     out = []
-    for r in s.scalars(select(StockRule).where(StockRule.warehouse_id == whs["KUCUK"])):
-        p = prods.get(r.product_id)
-        if not p or r.max_qty is None:
-            continue
+    for r, sku, code, name, unit in s.execute(q):
         cur = avail.get((r.product_id, whs["KUCUK"]), 0)
         # suggest if below target (or in the warning band)
         if cur >= r.max_qty or cur > r.min_qty * factor:
@@ -193,7 +195,7 @@ def transfer_suggestions(s: Session, factor: float = WARNING_FACTOR) -> list[dic
         need = units.norm(r.max_qty - cur)
         have_main = avail.get((r.product_id, whs["ANA"]), 0)
         qty = units.norm(min(need, have_main))
-        out.append({"product_id": p.id, "sku": p.sku or "", "code": p.code, "name": p.title, "unit": p.unit, "need": need,
+        out.append({"product_id": r.product_id, "sku": sku or "", "code": code, "name": name or code, "unit": unit, "need": need,
                     "qty": qty, "main_qty": have_main, "current": cur, "max": units.norm(r.max_qty),
                     "status": stock.status_for(cur, r.min_qty, factor)})
     return sorted(out, key=lambda d: (d["status"] != "KRİTİK", -d["need"]))

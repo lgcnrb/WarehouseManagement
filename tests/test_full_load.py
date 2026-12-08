@@ -26,7 +26,7 @@ def e(tmp_path, monkeypatch):
 def test_load_creates_everything_and_stock_matches(e, tmp_path):
     soon = date.today() + timedelta(days=90)
     data = form(e, tmp_path,
-                [{"main": "a-1-1", "main_qty": 10, "small": "B-1", "small_qty": "4", "low": 2, "high": 20},
+                [{"main": "a-1-1", "main_qty": 10, "small_qty": "4", "low": 2, "high": 20},
                  {"main": "A-1-1", "main_qty": 0}, {"main": "A-1-2"}, {"main_qty": "2,5", "unit": "kg"}],
                 extra=[["K-1", "Ana depo", "A-1-3", 3], ["K-1", "Ana depo", "A-1-1", 6, soon]],
                 shelves=[["Küçük depo", "B-9"]], machines=[["Örnek pres", "Hat 1"]])
@@ -34,13 +34,13 @@ def test_load_creates_everything_and_stock_matches(e, tmp_path):
     assert (res["errors"], res["new"], res["records"], res["machines"]) == (0, 4, 5, 1)
     assert res["total"] == {"adet": 23, "kg": 2.5}
     assert [u["title"].split(" · ")[-1] for u in res["unknown"]] == ["Örnek kayış 3"]       # 0 is a quantity, empty is not
-    assert res["shelves"] == ["ANA:A-1-1", "ANA:A-1-2", "ANA:A-1-3", "KUCUK:B-1", "KUCUK:B-9"]
+    assert res["shelves"] == ["ANA:A-1-1", "ANA:A-1-2", "ANA:A-1-3"]
     assert any("giriş alanına" in i["note"] for i in res["issues"])
     assert counts(e)[0] == 0                                                                 # the check writes nothing
     out = run(e, data)
     assert out["backup"]["path"].is_file() and out["backup"]["second"].is_file()
     got = {(name, place, exp): q for (_sku, name, place, exp), q in content(e).items()}
-    assert got == {("Örnek kayış 1", "ANA:A-1-1", None): 10, ("Örnek kayış 1", "KUCUK:B-1", None): 4,
+    assert got == {("Örnek kayış 1", "ANA:A-1-1", None): 10, ("Örnek kayış 1", "KUCUK:STOK", None): 4,
                    ("Örnek kayış 1", "ANA:A-1-3", None): 3, ("Örnek kayış 1", "ANA:A-1-1", soon): 6,
                    ("Örnek kayış 4", "ANA:GIRIS", None): 2.5}
     with session_scope(e) as s:
@@ -56,7 +56,7 @@ def test_load_creates_everything_and_stock_matches(e, tmp_path):
 
 def test_lot_codes(e, tmp_path):
     """Same product = same code (sub-lots on its other shelves), another product or expiry date = another code."""
-    data = form(e, tmp_path, [{"main": "A-1", "main_qty": 5, "small": "B-1", "small_qty": 2}, {"main": "A-1", "main_qty": 7}],
+    data = form(e, tmp_path, [{"main": "A-1", "main_qty": 5, "small_qty": 2}, {"main": "A-1", "main_qty": 7}],
                 extra=[["K-1", "Ana depo", "A-2", 1], ["K-1", "Ana depo", "A-2", 1, "31.12.2090"]])
     run(e, data)
     with session_scope(e) as s:
@@ -358,7 +358,7 @@ def test_load_record_cannot_be_undone_and_is_not_a_delivery(e, tmp_path):
 def test_download_and_load_again_gives_the_same_stock(e, tmp_path):
     """Two-way: what is stored → workbook → an empty application. Stock codes stay (printed labels), gaps included."""
     soon = date.today() + timedelta(days=60)
-    run(e, form(e, tmp_path, [{"main": "A-1", "main_qty": 10, "small": "B-1", "small_qty": 4, "low": 1, "high": 9},
+    run(e, form(e, tmp_path, [{"main": "A-1", "main_qty": 10, "small_qty": 4, "low": 1, "high": 9},
                               {"main": "A-2", "main_qty": 7}, {"main": "A-3"}, {"main_qty": 3}, {"code": None, "main_qty": 0}],
                 extra=[["K-1", "Ana depo", "A-9", 2], ["K-2", "Ana depo", "A-2", 5, soon], ["K-2", "Küçük depo", "B-2", 1, soon]]))
     with session_scope(e) as s:                                        # a code in the middle is no longer used
@@ -416,9 +416,9 @@ def test_ifs_codes_of_the_load_wait_for_the_administrator(e, tmp_path):
 
 
 def test_stock_outside_the_shelves_is_listed_not_lost(e, tmp_path):
-    run(e, form(e, tmp_path, [{"main": "A-1", "main_qty": 10, "small": "B-1", "small_qty": 4}]))
+    run(e, form(e, tmp_path, [{"main": "A-1", "main_qty": 10, "small_qty": 4}]))
     with session_scope(e) as s:
-        stock.to_area(s, s.scalar(select(Product.id)), 4, "KUCUK:B-1")
+        stock.to_area(s, s.scalar(select(Product.id)), 4, "KUCUK:STOK")
         full_load.workbook(s, str(tmp_path / "out.xlsx"))
     ws = load_workbook(tmp_path / "out.xlsx")[full_load.OUTSIDE]
     assert [c.value for c in ws[4]][4] in (4, "4")
@@ -472,3 +472,57 @@ def test_the_second_backup_is_outside_the_data_folder():
     from wms.config import DATA_DIR
     first, second = snapshot.folders()
     assert DATA_DIR in first.parents and DATA_DIR not in second.parents
+
+
+def test_legacy_small_shelves_import_into_shared_stock(e, tmp_path):
+    def legacy(wb):
+        sheet = wb["Veri Girişi"]
+        col = sheet.max_column + 1
+        sheet.cell(3, col, "Küçük depo rafı")
+        sheet.cell(4, col, "K1-1")
+
+    data = form(e, tmp_path, [{"small_qty": 4}],
+                extra=[["K-1", "Küçük depo", "K2-1", 2]], change=legacy)
+    assert not errors(e, data)
+    run(e, data)
+    assert {(place, qty) for (_, _, place, _), qty in content(e).items()} == {("KUCUK:STOK", 6)}
+    sound(e)
+
+
+def test_numbered_dotted_categories_skus_and_qr_labels(e, tmp_path):
+    """Numbered category prefixes (01.1.02) and dotted SKUs (01.1.02-0001) load, generate, and scan cleanly."""
+    from wms.services import labels as lab
+
+    def add_numbered_cats(wb):
+        ws = wb["Kategoriler"]
+        ws.append(["01.1.01 SCR ve Tristör Güç Kontrolörleri", "Nominal akım", "Sayı", "A"])
+        ws.append(["01.1.02 Katı Hal Röleleri (SSR)", "Nominal akım", "Sayı", "A"])
+
+    data = form(
+        e, tmp_path,
+        [{"sku": "01.1.02-0001", "cat": "01.1.02 Katı Hal Röleleri (SSR)",
+          "code": "ORNEK-SSR-40", "name": "Örnek SSR 40 A", "main": "A-1", "main_qty": 3}],
+        change=add_numbered_cats,
+    )
+    assert errors(e, data) == []
+    run(e, data)
+    with session_scope(e) as s:
+        cats = {c["name"]: c for c in catalog.list_categories(s)}
+        assert "01.1.01 SCR ve Tristör Güç Kontrolörleri" in cats
+        assert cats["01.1.01 SCR ve Tristör Güç Kontrolörleri"]["prefix"] == "01.1.01"
+        assert cats["01.1.02 Katı Hal Röleleri (SSR)"]["prefix"] == "01.1.02"
+        p = catalog.by_code(s, "01.1.02-0001")
+        assert p is not None and p.sku == "01.1.02-0001"
+        p2 = catalog.save_product(s, None, {
+            "name": "Örnek SSR 60 A", "code": "ORNEK-SSR-60",
+            "category_id": cats["01.1.02 Katı Hal Röleleri (SSR)"]["id"],
+        })
+        assert p2.sku == "01.1.02-0002"
+
+    payload = lab.item_payload("01.1.02-0001", "26120714000001", 3, "ORNEK-SSR-40")
+    kind, parsed = lab.parse_scan(payload)
+    assert kind == "item" and parsed["sku"] == "01.1.02-0001" and parsed["qty"] == 3
+    # US-layout scanner on Turkish-Q keyboard turns '.' → 'ç', '-' → '*', '&' → '/'
+    trq = "01ç1ç02*0001/ORNEK*SSR*40/26120714000001/3"
+    assert lab.parse_scan(trq)[1]["sku"] == "01.1.02-0001"
+    sound(e)

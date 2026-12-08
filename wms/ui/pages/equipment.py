@@ -4,13 +4,15 @@
 """Equipment register (information only): who has what, what is where, label codes, dates, calibration, photos."""
 from PyQt6.QtCore import QDate, Qt
 from PyQt6.QtGui import QPixmap
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QDialog, QFormLayout, QGridLayout, QGroupBox,
-                             QHBoxLayout, QLabel, QLineEdit, QSpinBox, QVBoxLayout)
+from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QDialog, QFormLayout, QGridLayout,
+                             QHBoxLayout, QLabel, QLineEdit, QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from ...services import equipment as eq, picklists
+from .. import icons
 from ..base import Cell, Page, key_at, make_table, selected_key, set_rows
 from ...i18n import t as tr
-from ..widgets import Card, Segmented, button, label, search_edit
+from ..theme import T
+from ..widgets import Card, Segmented, button, dialog_header, divider, label, search_edit
 
 NO_DATE = QDate(1752, 9, 14)
 
@@ -65,13 +67,18 @@ class EquipmentDialog(QDialog):
         from ..product_parts import PhotoSlot
         self.ctx, self.data = ctx, data
         self.setWindowTitle("Ekipmanı düzenle" if data else "Yeni ekipman")
-        self.setMinimumWidth(1180)
+        area = (parent.screen() if parent else self.screen()).availableGeometry()
+        self.resize(min(860, area.width() - 40), min(680, area.height() - 60))
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(22, 20, 22, 18)
+        lay.setContentsMargins(20, 16, 20, 16)
         lay.setSpacing(12)
-        lay.addWidget(label(self.windowTitle(), h2=True))
+        lay.addWidget(dialog_header(self.windowTitle(),
+                                    "Kimde, nerede, kalibrasyon tarihleri ve fotoğraflar (yalnız bilgi, stoğu etkilemez)",
+                                    "tool"))
         self.code, self.name, self.model, self.serial = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
         self.cert, self.note = QLineEdit(), QLineEdit()
+        for w in (self.code, self.name, self.model, self.serial, self.cert, self.note):
+            w.setMinimumHeight(36)
         self.code.setPlaceholderText("Boş bırakılırsa verilir, örn. EKP-0012")
         self.code.setToolTip("Ekipmanın üzerindeki etiketin kodu; okutunca bu kayıt bulunur")
         self.name.setPlaceholderText("örn. Dijital kumpas 150 mm, Alyan seti, Falçata")
@@ -88,6 +95,7 @@ class EquipmentDialog(QDialog):
         self.qty.setRange(1, 100000)
         self.qty.setMinimumHeight(36)
         self.status = QComboBox()
+        self.status.setMinimumHeight(36)
         for k, v in eq.STATUS.items():
             self.status.addItem(v, k)
         self.acquired = date_box("Alındığı / teslim edildiği tarih")
@@ -113,25 +121,45 @@ class EquipmentDialog(QDialog):
         self.cal_on.setChecked(bool(data and (data["cal_next"] or data["cal_last"] or data["cal_cert"])))
         self._cal_toggle(self.cal_on.isChecked())
 
-        cols = QHBoxLayout()
-        cols.setSpacing(16)
-        lay.addLayout(cols, 1)
-        g1 = QGroupBox("Ekipman")
-        f1 = QFormLayout(g1)
+        tabs = QTabWidget()
+        lay.addWidget(tabs, 1)
+        g1 = QWidget()
+        g1.setObjectName("scrollBody")
+        v1 = QVBoxLayout(g1)
+        v1.setContentsMargins(2, 12, 8, 6)
+        c1 = Card("Ekipman bilgileri", icon_name="tool")
+        f1 = QFormLayout()
+        f1.setVerticalSpacing(9)
+        f1.setHorizontalSpacing(18)
+        f1.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         for lb, w in (("Etiket kodu", self.code), ("Ad *", self.name), ("Tür", self.type), ("Marka", self.brand),
                       ("Model", self.model), ("Seri no", self.serial), ("Adet", self.qty), ("Durum", self.status),
                       ("Not", self.note)):
             f1.addRow(lb, w)
-        cols.addWidget(g1, 5)
-        mid = QVBoxLayout()
-        g2 = QGroupBox("Kimde / nerede")
-        f2 = QFormLayout(g2)
+        c1.body.addLayout(f1)
+        v1.addWidget(c1)
+        v1.addStretch(1)
+
+        assignment = QWidget()
+        assignment.setObjectName("scrollBody")
+        mid = QVBoxLayout(assignment)
+        mid.setContentsMargins(2, 12, 8, 6)
+        mid.setSpacing(12)
+        g2 = Card("Kimde / nerede", icon_name="pin")
+        f2 = QFormLayout()
+        f2.setVerticalSpacing(10)
+        f2.setHorizontalSpacing(18)
+        f2.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         f2.addRow("Kimde", self.person)
         f2.addRow("Nerede", self.place)
         f2.addRow("Alış / teslim", self.acquired)
+        g2.body.addLayout(f2)
         mid.addWidget(g2)
-        g3 = QGroupBox("Kalibrasyon")
-        f3 = QFormLayout(g3)
+        g3 = Card("Kalibrasyon", icon_name="clock")
+        f3 = QFormLayout()
+        f3.setVerticalSpacing(10)
+        f3.setHorizontalSpacing(18)
+        f3.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         f3.addRow("", self.cal_on)
         f3.addRow("Yapıldığı tarih", self.cal_last)
         nrow = QHBoxLayout()
@@ -144,11 +172,16 @@ class EquipmentDialog(QDialog):
         f3.addRow("Sonraki tarih", nrow)
         f3.addRow("Sertifika no", self.cert)
         self._cal_toggle(self.cal_on.isChecked())
+        g3.body.addLayout(f3)
         mid.addWidget(g3)
         mid.addStretch(1)
-        cols.addLayout(mid, 5)
-        g4 = QGroupBox("Fotoğraflar")
-        grid = QGridLayout(g4)
+
+        g4 = QWidget()
+        g4.setObjectName("scrollBody")
+        v4 = QVBoxLayout(g4)
+        v4.setContentsMargins(2, 12, 8, 6)
+        c4 = Card("Fotoğraflar", icon_name="box")
+        grid = QGridLayout()
         grid.setSpacing(10)
         names = (data or {}).get("photos", [])
         self.slots = []
@@ -158,10 +191,19 @@ class EquipmentDialog(QDialog):
             slot.name = name
             self.slots.append(slot)
             grid.addWidget(slot, i // 2, i % 2)
-        cols.addWidget(g4, 4)
+        c4.body.addLayout(grid)
+        v4.addWidget(c4)
+        v4.addStretch(1)
+        for title, ic_name, page in (("Ekipman", "tool", g1), ("Takip", "pin", assignment), ("Fotoğraflar", "box", g4)):
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setWidget(page)
+            idx = tabs.addTab(scroll, title)
+            tabs.setTabIcon(idx, icons.icon(ic_name, T.c["muted"], 15))
         self.err = label("", wrap=True)
         self.err.setProperty("error", True)
         lay.addWidget(self.err)
+        lay.addWidget(divider())
         row = QHBoxLayout()
         row.addStretch(1)
         c = button("Vazgeç")
@@ -228,7 +270,7 @@ class EquipmentPage(Page):
         self.body.addLayout(row, 1)
 
         left = Card("Ekipman listesi", "Etiketi okutun ya da arayın; çift tıklayınca düzenlenir" if edit
-                    else "Etiketi okutun ya da arayın")
+                    else "Etiketi okutun ya da arayın", icon_name="tool")
         top = QHBoxLayout()
         self.search = search_edit("Kod, ad, seri no, model ara…")
         self.search.changed.connect(self.refresh)
@@ -267,7 +309,7 @@ class EquipmentPage(Page):
             bl.addWidget(lb)
         row.addWidget(left, 2)
 
-        right = Card("Ayrıntı", "Bilgiler, fotoğraflar ve geçmiş")
+        right = Card("Ayrıntı", "Bilgiler, fotoğraflar ve geçmiş", icon_name="info")
         self.head = label("Soldan bir ekipman seçin", h2=True)
         right.body.addWidget(self.head)
         self.head_sub = label("", muted=True, wrap=True)

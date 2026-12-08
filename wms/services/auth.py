@@ -173,6 +173,22 @@ def reset_password(s: Session, user_id: int, new: str, actor: str):
     audit(s, actor, "PASSWORD_RESET", u.username)
 
 
+def admin_reset_by_username(s: Session, target_username: str, admin_username: str, admin_password: str,
+                            new_password: str) -> str:
+    """Forgot-password recovery: verifies administrator credentials first (no user enumeration before auth),
+    then resets the target user's password with must_change=True and unlocks any lockout."""
+    admin = confirm_admin(s, admin_username, admin_password)
+    uname = (target_username or "").strip().lower()
+    if not uname:
+        raise AuthError("Sıfırlanacak kullanıcı adını girin")
+    target = s.scalar(select(User).where(User.username == uname))
+    if target is None:
+        raise AuthError("Sıfırlanacak kullanıcı bulunamadı")
+    with authz.acting("ADMIN", admin["username"]):
+        reset_password(s, target.id, new_password, actor=admin["username"])
+    return target.username
+
+
 def _get(s: Session, user_id: int) -> User:
     u = s.get(User, user_id)
     if u is None:

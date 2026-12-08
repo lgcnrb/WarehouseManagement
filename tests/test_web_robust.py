@@ -123,3 +123,74 @@ def test_phone_address_comes_first(tmp_path, monkeypatch, main, urls, other):
 def test_web_uses_the_application_icon():
     from wms.ui.app_icon import SVG
     assert (server.static_dir() / "icon.svg").read_text(encoding="utf-8").strip() == SVG.strip()
+
+
+def test_kicked_sessions_are_pruned_and_bounded(tmp_path, monkeypatch):
+    from wms.db import init_db, make_engine
+    engine = make_engine(f"sqlite:///{tmp_path / 'k.db'}")
+    init_db(engine)
+    srv = server.WebServer(engine, tmp_path, port=0, host="127.0.0.1")
+    monkeypatch.setattr(server, "MAX_KICKED", 3)
+    srv.kicked["old"] = ("expired", 1.0)
+    for i in range(5):
+        srv.record_kicked(f"tok-{i}", f"reason-{i}")
+    assert "old" not in srv.kicked
+    assert len(srv.kicked) <= 3
+    assert srv.pop_kicked("tok-4") == "reason-4"
+    assert srv.pop_kicked("tok-4") is None
+    engine.dispose()
+
+
+def test_login_rate_limit_blocks_excessive_failures_and_resets(tmp_path):
+    import json as _json
+    import ssl as _ssl
+    import urllib.error
+    import urllib.request
+    from wms.db import init_db, make_engine, session_scope
+    from wms.services import auth
+    engine = make_engine(f"sqlite:///{tmp_path / 'rl.db'}")
+    init_db(engine)
+    with session_scope(engine) as s:
+        auth.create_user(s, "webuser", "Web User", "OPERATOR", "Pass1234", web_access=True)
+    srv = server.WebServer(engine, tmp_path, port=0, host="127.0.0.1")
+    srv.login_max_fails = 3
+    srv.start()
+    ctx = _ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = _ssl.CERT_NONE
+
+    def post_login(username, password):
+        body = _json.dumps({"username": username, "password": password}).encode("utf-8")
+        req = urllib.request.Request(f"https://127.0.0.1:{srv.port}/api/login", data=body,
+                                     headers={"Content-Type": "application/json", "X-WMS": "1"})
+        try:
+            with urllib.request.urlopen(req, context=ctx, timeout=10) as r:
+                return r.status, _json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            return e.code, _json.loads(e.read().decode("utf-8"))
+
+    try:
+        for _ in range(3):
+            code, _ = post_login("nobody", "wrongpass1")
+            assert code == 400
+        code, payload = post_login("webuser", "Pass1234")
+        assert code == 429 and "denemesi" in payload["error"]
+        srv.clear_login_failures("127.0.0.1")
+        code, payload = post_login("webuser", "Pass1234")
+        assert code == 200 and payload["username"] == "webuser"
+    finally:
+        srv.stop()
+        engine.dispose()
+
+
+def test_tls_server_rejects_when_connection_limit_is_reached():
+    import threading
+    closed = []
+    sem = threading.BoundedSemaphore(1)
+    assert sem.acquire(blocking=False)
+    srv = SimpleNamespace(_conn_sem=sem, ssl_ctx=SimpleNamespace(wrap_socket=lambda *a, **k: pytest.fail("should not wrap")),
+                          RequestHandlerClass=lambda *a: pytest.fail("should not handle"))
+    req = SimpleNamespace(close=lambda: closed.append(True), settimeout=lambda _s: None)
+    server._TLSServer.finish_request(srv, req, ("10.0.0.9", 5000))
+    assert closed == [True]
+    sem.release()

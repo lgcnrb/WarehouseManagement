@@ -197,3 +197,30 @@ def test_seal_keys_are_not_in_source_and_go_into_the_build(tmp_path, monkeypatch
     import pytest
     with pytest.raises(SystemExit):
         protect_build.seal_keys_module(required=True)
+
+
+def test_v34_ledger_keeps_original_seals_and_unknown_history(tmp_path):
+    """A pre-snapshot database keeps its original signed rows during the upgrade."""
+    from wms import db
+    from wms.models import Movement
+    path = tmp_path / "legacy.db"
+    engine = make_engine(f"sqlite:///{path}")
+    init_db(engine)
+    with session_scope(engine) as s:
+        p = catalog.save_product(s, None, {"brand": "A", "name": "Part"})
+        s.add(Movement(type="RECEIVE", product_id=p.id, qty=1, to_loc_id=stock.get_location(s, "ANA:GIRIS").id,
+                       ref="", user="u", note="", batch="", op_id="", receiver="", order_no="", work_order=""))
+        s.flush()
+        original = s.query(Movement).one().seal
+    engine.dispose()
+    with sqlite3.connect(path) as c:
+        for field in ("machine_id", "machine_line", "cost_currency", "usage_unit"):
+            c.execute(f"ALTER TABLE movement DROP COLUMN {field}")
+        c.execute("PRAGMA user_version = 34")
+    c.close()
+    init_db(engine)
+    with session_scope(engine) as s:
+        m = s.query(Movement).one()
+        assert m.seal == original and m.machine_line is None and m.cost_currency is None
+        assert seal.verify(s)["ok"]
+    assert db.schema_version(engine) == db.SCHEMA_VERSION

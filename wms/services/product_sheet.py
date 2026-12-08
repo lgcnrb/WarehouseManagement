@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import units
-from ..config import LOCATION_KINDS, MOVEMENT_LABELS
+from ..config import LOCATION_KINDS
 from ..models import Location, Movement, Product
 from . import catalog, maintenance, stock
 
@@ -61,7 +61,7 @@ def sheet(s: Session, product_id: int, recent: int = 12, with_price: bool = Fals
     loc_ids = {i for m in moves for i in (m.from_loc_id, m.to_loc_id) if i}
     locs = {l.id: l.full_code for l in s.scalars(select(Location).where(Location.id.in_(loc_ids)))} if loc_ids else {}
     undone = stock.reversed_ids(s, [m.id for m in moves]) if moves else set()
-    recent_rows = [{"id": m.id, "ts": m.ts, "type": m.type, "type_label": MOVEMENT_LABELS.get(m.type, m.type),
+    recent_rows = [{"id": m.id, "ts": m.ts, "type": m.type, "type_label": stock.movement_label(m),
                     "qty": units.norm(m.qty), "from": locs.get(m.from_loc_id, "—"), "to": locs.get(m.to_loc_id, "—"),
                     "batch": m.batch or "", "user": m.user or "", "ref": m.ref or "", "reversed": m.id in undone}
                    for m in moves]
