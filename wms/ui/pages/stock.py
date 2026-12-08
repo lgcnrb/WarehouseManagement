@@ -153,15 +153,14 @@ class StockPage(Page):
 
 class PartQuantitiesPage(Page):
     title = "Parça stokları"
-    subtitle = "Ana ve küçük depodaki kullanılabilir miktar, her parça için tek satır"
 
     def __init__(self, ctx):
         super().__init__(ctx)
-        self.search = search_edit("Stok kodu, parça adı, marka veya üretici kodu ara…")
+        self.search = search_edit("Parça adına göre ara…")
         self.search.changed.connect(self.refresh)
         self.body.addWidget(self.search)
         card = Card()
-        self.table = make_table(["Stok kodu", "Ürün", "Miktar", "Birim"], stretch=[1], keep=[0, 2, 3])
+        self.table = make_table(["Parça adı", "Ana depo", "Küçük depo"], stretch=[0], keep=[1, 2])
         self.table.empty_text = "Aramaya uyan parça yok."
         card.body.addWidget(self.table)
         self.body.addWidget(card, 1)
@@ -170,5 +169,5 @@ class PartQuantitiesPage(Page):
         super().refresh()
         with self.ctx.scope() as s:
             parts = stock.part_quantities(s, self.search.text())
-        set_rows(self.table, [[Cell(p["sku"], bold=True), p["name"], p["qty"], p["unit"]] for p in parts],
+        set_rows(self.table, [[p["name"] or "—", p["main_qty"], p["small_qty"]] for p in parts],
                  [p["id"] for p in parts])

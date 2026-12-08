@@ -59,7 +59,7 @@ class Client:
             return e.code, json.loads(e.read() or b"{}"), e.headers
 
 
-def test_part_quantities_list_active_parts_once_and_exclude_area_stock(web):
+def test_part_quantities_show_separate_store_amounts_and_search_names(web):
     srv, eng, pid, _, _ = web
     with session_scope(eng) as s:
         stock.receive(s, pid, 3, "KUCUK", user="admin")
@@ -72,9 +72,13 @@ def test_part_quantities_list_active_parts_once_and_exclude_area_stock(web):
     assert client.req("/api/r/part_quantities")[0] == 401
     assert client.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 200
     rows = client.req("/api/r/part_quantities")[1]
-    assert {row["id"]: row["qty"] for row in rows} == {pid: 11, empty_id: 0}
-    assert set(rows[0]) == {"id", "sku", "name", "qty", "unit"}
-    assert [row["id"] for row in client.req("/api/r/part_quantities?q=6204")[1]] == [pid]
+    assert rows == [
+        {"id": pid, "name": "Rulman", "main_qty": 10, "small_qty": 1},
+        {"id": empty_id, "name": "Stoksuz conta", "main_qty": 0, "small_qty": 0},
+    ]
+    assert [row["id"] for row in client.req("/api/r/part_quantities?q=RULMAN")[1]] == [pid]
+    assert client.req("/api/r/part_quantities?q=6204")[1] == []
+    assert client.req("/api/r/part_quantities?q=SKF")[1] == []
 
 
 def test_dashboard_category_chart_renders_nonempty_data():

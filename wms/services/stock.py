@@ -642,17 +642,18 @@ def product_totals(s: Session) -> dict[int, dict]:
 
 
 def part_quantities(s: Session, text: str = "") -> list[dict]:
-    """One row per active product, with the combined available quantity in the warehouses."""
+    """One row per active part, with a separate available quantity for each store."""
     from .reports import tr_lower
 
     query = tr_lower(text.strip())
-    totals_by_part = product_totals(s)
-    products = (select(Product.id, Product.sku, Product.code, Product.name, Product.brand, Product.unit)
-                .where(Product.active.is_(True)).order_by(Product.sku, Product.id))
-    return [{"id": pid, "sku": sku or code, "name": name or code, "qty": totals_by_part.get(pid, {}).get("available", 0),
-             "unit": unit}
-            for pid, sku, code, name, brand, unit in s.execute(products)
-            if not query or query in tr_lower(f"{sku or ''} {name} {brand} {code}")]
+    warehouses = dict(s.execute(select(Warehouse.code, Warehouse.id)).all())
+    main, small = warehouses["ANA"], warehouses["KUCUK"]
+    quantities = available_map(s)
+    products = select(Product.id, Product.name).where(Product.active.is_(True)).order_by(Product.id)
+    rows = [{"id": pid, "name": name, "main_qty": quantities.get((pid, main), 0),
+             "small_qty": quantities.get((pid, small), 0)}
+            for pid, name in s.execute(products) if not query or query in tr_lower(name)]
+    return sorted(rows, key=lambda row: tr_lower(row["name"]))
 
 
 def in_transit(s: Session, product_id: int, which: str = "all") -> float:

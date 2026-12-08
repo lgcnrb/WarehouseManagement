@@ -3,7 +3,7 @@
 "use strict";
 
 Object.assign(L, {
-  partSearch: "Stok kodu, parça adı, marka veya üretici kodu ara…",
+  partSearch: "Parça adına göre ara…", partName: "Parça adı",
   noMatchingParts: "Aramaya uyan parça yok.",
   hello: "Merhaba,", dashSub: "depodaki güncel durum", receive: "Mal geldi", putaway: "Rafa koy", noProductHere: "Bu işlem için uygun ürün yok", noFreeShelf: "Boş raf yok",
   noFreeShelfNote: "Bu ürünün rafı yok ve boş raf kalmadı: önce Adresler sayfasında raf oluşturun.", newProduct: "Yeni ürün", noExpiry: "— yok (kutuda son kullanma tarihi yoksa boş bırakın)",
@@ -271,8 +271,8 @@ function heatGrid(d) {
 // ================================================================ Stok
 ROUTES.part_quantities = async root => {
   const search = srch(t("partSearch"), () => load());
-  const grid = table([{ t: t("stockCode"), b: 1 }, { t: t("product"), wrap: 1 },
-    { t: t("qty"), n: 1, b: 1 }, { t: t("unit") }], [], { empty: t("noMatchingParts") });
+  const grid = table([{ t: t("partName"), wrap: 1 },
+    { t: t("ana"), n: 1, b: 1 }, { t: t("kucuk"), n: 1, b: 1 }], [], { empty: t("noMatchingParts") });
   const feedback = h("div", { hidden: true });
   let revision = 0;
   async function load() {
@@ -282,7 +282,8 @@ ROUTES.part_quantities = async root => {
       if (current !== revision || !root.isConnected) return;
       feedback.hidden = true;
       grid.el.hidden = false;
-      grid.setRows(rows.map(p => ({ key: p.id, cells: [p.sku, p.name, { t: fmt(p.qty), v: p.qty }, tr(p.unit)] })), true);
+      grid.setRows(rows.map(p => ({ key: p.id, cells: [p.name || "—",
+        { t: fmt(p.main_qty), v: p.main_qty }, { t: fmt(p.small_qty), v: p.small_qty }] })), true);
     } catch (error) {
       if (current !== revision || !root.isConnected) return;
       grid.el.hidden = true;

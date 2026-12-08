@@ -537,7 +537,7 @@ const META = {
    "help": [],
    "icon": "box",
    "menu": "Parça stokları",
-   "subtitle": "Ana ve küçük depodaki kullanılabilir miktar, her parça için tek satır",
+   "subtitle": "",
    "title": "Parça stokları"
   },
   "picklists": {

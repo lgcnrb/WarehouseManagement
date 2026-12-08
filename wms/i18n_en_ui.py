@@ -334,8 +334,8 @@ Makineler || Machines
 Depo işlemleri || Warehouse operations
 Saha işlemleri || Field operations
 Parça stokları || Stock by part
-Ana ve küçük depodaki kullanılabilir miktar, her parça için tek satır || Available stock in the main and line-side stores, one row per part
-Stok kodu, parça adı, marka veya üretici kodu ara… || Search stock code, part name, brand or manufacturer code…
+Parça adına göre ara… || Search by part name…
+Parça adı || Part name
 Aramaya uyan parça yok. || No matching parts.
 Depo akışı || Warehouse flow
 Mal geldi ile ürünü kabul edin. Rafa koy ile ana depodaki rafa yerleştirin. Küçük depoya gönder ile depolar arasında taşıyın. Adres transferi ile raflar arasında birden çok kalem taşıyabilirsiniz. || Use Goods arrived to receive the product. Use Put on shelf to put it away in the main warehouse. Use Send to line-side store to move it between warehouses. Address transfer can move multiple items between shelves.
