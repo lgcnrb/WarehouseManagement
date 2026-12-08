@@ -133,7 +133,6 @@ Kullanıcı ilk girişte parolasını değiştirmek zorunda kalır. Geçici paro
 '{}' alanı sayı olmalı || Field '{}' must be a number
 Stok ekle (mal kabul) || Add stock (goods receipt)
 Tüketime ver || Issue to consumption
-Stok düzeltme || Stock adjustment
 Menü || Menu
 Ayar || Setting
 Gelen ürünü giriş alanına al, giriş etiketini bas || Take incoming goods into receiving, print the receiving label
@@ -2172,7 +2171,6 @@ Mal geldi → Stok ekle || Goods arrived → Add stock
 İptal et || Cancel order
 — 'Yeni sipariş' ile eksik parçaları sipariş edin || — order shortages with 'New order'
 Satırı sil || Delete line
-Eksikleri ekle || Add shortages
 Ana depoda siparişi verilmemiş eksik parça yok || No unordered shortages in the main warehouse
 Sipariş no || Order no.
 Beklenen || Expected
