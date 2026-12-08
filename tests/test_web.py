@@ -59,6 +59,47 @@ class Client:
             return e.code, json.loads(e.read() or b"{}"), e.headers
 
 
+def test_part_quantities_list_active_parts_once_and_exclude_area_stock(web):
+    srv, eng, pid, _, _ = web
+    with session_scope(eng) as s:
+        stock.receive(s, pid, 3, "KUCUK", user="admin")
+        stock.to_area(s, pid, 2, stock.SMALL_STOCK, user="admin")
+        empty = catalog.save_product(s, None, {"name": "Stoksuz conta", "brand": "TEST", "code": "K-1"})
+        inactive = catalog.save_product(s, None, {"name": "Pasif conta", "brand": "TEST", "code": "K-2"})
+        empty_id = empty.id
+        catalog.deactivate_product(s, inactive.id, "Test")
+    client = Client(srv)
+    assert client.req("/api/r/part_quantities")[0] == 401
+    assert client.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 200
+    rows = client.req("/api/r/part_quantities")[1]
+    assert {row["id"]: row["qty"] for row in rows} == {pid: 11, empty_id: 0}
+    assert set(rows[0]) == {"id", "sku", "name", "qty", "unit"}
+    assert [row["id"] for row in client.req("/api/r/part_quantities?q=6204")[1]] == [pid]
+
+
+def test_dashboard_category_chart_renders_nonempty_data():
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js is needed for the web chart regression")
+    pages = Path(__file__).resolve().parents[1] / "wms/web/static/pages.js"
+    script = """
+const assert = require('node:assert/strict');
+const source = require('node:fs').readFileSync(process.argv[1], 'utf8');
+const chart = source.slice(source.indexOf('function donutChart('), source.indexOf('function hbars('));
+const h = (tag, attrs, ...children) => ({ tag, attrs, children });
+const svgEl = (tag, attrs) => ({ tag, attrs, children: [], append(child) { this.children.push(child); } });
+const donut = new Function('h', 'svgEl', 'tr', 'fmt', 'css', chart + '\\nreturn donutChart;')(
+  h, svgEl, String, String, String);
+const tooltip = donut([['Bearings', 8], ['Belts', 2]]).children[0].children[0].children[0];
+assert.equal(tooltip.textContent, 'Bearings: 8 (80%)');
+"""
+    subprocess.run([node, "-e", script, str(pages)], check=True, timeout=15)
+
+
 def test_web_catalog_lists_ifs_and_second_photo(web, tmp_path, monkeypatch):
     import base64
     from io import BytesIO
@@ -555,10 +596,10 @@ def test_full_ui_pages_follow_roles_and_never_send_money(web):
     c = Client(srv)
     me = c.req("/api/login", {"username": "ali", "password": "parola1234"})[1]
     keys = [n["key"] for n in me["nav"]]
-    assert keys == ["dashboard", "stock", "operations", "area_ops", "terminal", "stock_adjust"]
-    assert [n["group"] for n in me["nav"][2:]] == ["Depo işlemleri", "Saha işlemleri", "Saha işlemleri", "Stok kontrolü"]
+    assert keys == ["dashboard", "stock", "part_quantities", "operations", "area_ops", "terminal", "stock_adjust"]
+    assert [n["group"] for n in me["nav"][3:]] == ["Depo işlemleri", "Saha işlemleri", "Saha işlemleri", "Stok kontrolü"]
     blobs = {}
-    for path in ("/api/dashboard", "/api/stock?q=rulman", "/api/movements?days=30", "/api/catalog",
+    for path in ("/api/dashboard", "/api/stock?q=rulman", "/api/r/part_quantities", "/api/movements?days=30", "/api/catalog",
                  f"/api/product?id={pid}", "/api/reports"):
         st, body, _ = c.req(path)
         assert st == 200, path
@@ -578,8 +619,8 @@ def test_full_ui_pages_follow_roles_and_never_send_money(web):
     assert stock_rows["count"] >= 1 and stock_rows["rows"][0]["location"] == "ANA:A1-1"
     v = Client(srv)
     me = v.req("/api/login", {"username": "izleyici", "password": "parola1234"})[1]
-    assert [n["key"] for n in me["nav"]] == ["dashboard", "stock", "reservations", "movements", "reports", "equipment", "products",
-                                             "locations", "machines"]
+    assert [n["key"] for n in me["nav"]] == ["dashboard", "stock", "part_quantities", "reservations", "movements",
+                                             "reports", "equipment", "products", "locations", "machines"]
     st, body, _ = v.req("/api/op", {"op": "transfer", "product_id": pid, "qty": 1, "src": "ANA:A1-1", "batch": lot,
                                     "dst": "KUCUK:STOK"})
     assert st == 400 and "Yetkiniz yok" in body["error"]                       # the service refuses, not only the menu

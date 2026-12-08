@@ -15,7 +15,7 @@ def test_admin_chooses_pages_and_menus_follow(tmp_path):
         auth.create_user(s, "ali", "Ali", "OPERATOR", "parola1234")
         uid = s.scalar(select(User.id).where(User.username == "ali"))
         u = auth.user_dict(s.get(User, uid))
-        default_pages = ["dashboard", "stock", "operations", "area_ops", "terminal", "stock_adjust"]
+        default_pages = ["dashboard", "stock", "part_quantities", "operations", "area_ops", "terminal", "stock_adjust"]
         assert pages_for(u) == default_pages
         with authz.acting("ADMIN", "admin"):
             auth.set_user_pages(s, uid, ["operations", "labels", "users"], "admin")   # users: role may not → dropped

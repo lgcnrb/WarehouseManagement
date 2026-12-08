@@ -205,6 +205,11 @@ def stock_list(s, user, p):
     return web_views.stock_rows(s, p.get("q", ""), p.get("wh", ""), 1500)
 
 
+@read("part_quantities")
+def part_quantities(s, user, p):
+    return stock.part_quantities(s, p.get("q", ""))
+
+
 # ================================================================ operations (desktop: İşlemler)
 @read("transfer_shelves", "operate")
 def transfer_shelves(s, user, p):

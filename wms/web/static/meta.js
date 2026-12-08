@@ -533,6 +533,13 @@ const META = {
    "subtitle": "Etiketi okutun, doğru adım kendiliğinden açılır",
    "title": "İşlemler"
   },
+  "part_quantities": {
+   "help": [],
+   "icon": "box",
+   "menu": "Parça stokları",
+   "subtitle": "Ana ve küçük depodaki kullanılabilir miktar, her parça için tek satır",
+   "title": "Parça stokları"
+  },
   "picklists": {
    "help": [
     [

@@ -6,6 +6,7 @@
 NAV = [
     ("dashboard", "Gösterge paneli", "home", None, "dashboard", "DashboardPage"),
     ("stock", "Stok durumu", "layers", None, "stock", "StockPage"),
+    ("part_quantities", "Parça stokları", "box", None, "stock", "PartQuantitiesPage"),
     # warehouse flow: order → receipt / putaway / usage → label → address transfer → reservation → count → terminal
     ("operations", "İşlemler", "repeat", "operate", "operations", "OperationsPage"),
     ("labels", "Etiketler", "tag", "labels", "labels", "LabelsPage"),
@@ -31,7 +32,7 @@ NAV = [
 ]
 # Sidebar sections (same order as NAV); the title also appears in the top bar as "Section › Page"
 SECTIONS = [
-    ("Genel", ["dashboard", "stock"]),
+    ("Genel", ["dashboard", "stock", "part_quantities"]),
     ("Depo işlemleri", ["operations", "labels", "addr_transfer"]),
     ("Saha işlemleri", ["area_ops", "terminal"]),
     ("Stok kontrolü", ["stock_adjust", "reservations"]),
@@ -49,7 +50,7 @@ SECTION_OF = {k: title for title, keys in SECTIONS for k in keys} | {"web_admin"
 
 # Pages a role sees when the administrator has not chosen a user's pages (None = every page the role may open).
 # Operators work on the floor: only their daily pages, the rest stays out of the way.
-DEFAULT_PAGES = {"OPERATOR": ("dashboard", "stock", "operations", "area_ops", "stock_adjust", "terminal")}
+DEFAULT_PAGES = {"OPERATOR": ("dashboard", "stock", "part_quantities", "operations", "area_ops", "stock_adjust", "terminal")}
 ALWAYS = ("dashboard",)                                   # the home page: always open (the app starts there)
 
 

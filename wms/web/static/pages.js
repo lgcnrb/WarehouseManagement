@@ -3,6 +3,8 @@
 "use strict";
 
 Object.assign(L, {
+  partSearch: "Stok kodu, parça adı, marka veya üretici kodu ara…",
+  noMatchingParts: "Aramaya uyan parça yok.",
   hello: "Merhaba,", dashSub: "depodaki güncel durum", receive: "Mal geldi", putaway: "Rafa koy", noProductHere: "Bu işlem için uygun ürün yok", noFreeShelf: "Boş raf yok",
   noFreeShelfNote: "Bu ürünün rafı yok ve boş raf kalmadı: önce Adresler sayfasında raf oluşturun.", newProduct: "Yeni ürün", noExpiry: "— yok (kutuda son kullanma tarihi yoksa boş bırakın)",
   pastExpiry: "Girilen son kullanma tarihi geçmiş.", exportIncludesAll: "Excel tüm eşleşmeleri içerir", resetFilters: "Süzgeçleri temizle",
@@ -239,7 +241,7 @@ function donutChart(rows) {
   let a0 = -Math.PI / 2;
   const top = rows.slice(0, 6), rest = rows.slice(6).reduce((a, [, v]) => a + v, 0);
   const parts = rest ? [...top, ["…", rest]] : top;
-  parts.forEach(([, v], i) => {
+  parts.forEach(([n, v], i) => {
     const a1 = a0 + 2 * Math.PI * v / tot, large = a1 - a0 > Math.PI ? 1 : 0;
     const p = (r, a) => `${60 + r * Math.cos(a)} ${60 + r * Math.sin(a)}`;
     const pct = Math.round(v / tot * 100);
@@ -267,6 +269,34 @@ function heatGrid(d) {
 }
 
 // ================================================================ Stok
+ROUTES.part_quantities = async root => {
+  const search = srch(t("partSearch"), () => load());
+  const grid = table([{ t: t("stockCode"), b: 1 }, { t: t("product"), wrap: 1 },
+    { t: t("qty"), n: 1, b: 1 }, { t: t("unit") }], [], { empty: t("noMatchingParts") });
+  const feedback = h("div", { hidden: true });
+  let revision = 0;
+  async function load() {
+    const current = ++revision;
+    try {
+      const rows = await rd("part_quantities", { q: search.input.value });
+      if (current !== revision || !root.isConnected) return;
+      feedback.hidden = true;
+      grid.el.hidden = false;
+      grid.setRows(rows.map(p => ({ key: p.id, cells: [p.sku, p.name, { t: fmt(p.qty), v: p.qty }, tr(p.unit)] })), true);
+    } catch (error) {
+      if (current !== revision || !root.isConnected) return;
+      grid.el.hidden = true;
+      feedback.hidden = false;
+      feedback.replaceChildren(retryState(t("pageUnavailable"), error.message, load));
+    }
+  }
+  header(root, "part_quantities");
+  root.append(h("div", { class: "bar" }, search), card(null, null, [], feedback, grid.el));
+  root.lastChild.classList.add("fill");
+  live(load);
+  await load();
+};
+
 ROUTES.stock = (root, query = "") => {
   let wh = "", q = query;
   let sequence = 0;

@@ -641,6 +641,20 @@ def product_totals(s: Session) -> dict[int, dict]:
     return {pid: {k: units.norm(v) for k, v in d.items()} for pid, d in res.items()}
 
 
+def part_quantities(s: Session, text: str = "") -> list[dict]:
+    """One row per active product, with the combined available quantity in the warehouses."""
+    from .reports import tr_lower
+
+    query = tr_lower(text.strip())
+    totals_by_part = product_totals(s)
+    products = (select(Product.id, Product.sku, Product.code, Product.name, Product.brand, Product.unit)
+                .where(Product.active.is_(True)).order_by(Product.sku, Product.id))
+    return [{"id": pid, "sku": sku or code, "name": name or code, "qty": totals_by_part.get(pid, {}).get("available", 0),
+             "unit": unit}
+            for pid, sku, code, name, brand, unit in s.execute(products)
+            if not query or query in tr_lower(f"{sku or ''} {name} {brand} {code}")]
+
+
 def in_transit(s: Session, product_id: int, which: str = "all") -> float:
     """Quantity in transit. which: 'transfer', 'return' or 'all'."""
     addrs = {"transfer": [TRANSFER_TRANSIT], "return": [RETURN_TRANSIT]}.get(which, [TRANSFER_TRANSIT, RETURN_TRANSIT])
