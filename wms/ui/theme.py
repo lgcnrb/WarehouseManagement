@@ -7,10 +7,10 @@ import sys
 import tempfile
 from functools import lru_cache
 from pathlib import Path
-from PyQt6.QtCore import QObject, Qt, pyqtSignal
+from PyQt6.QtCore import QObject, QSettings, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFontDatabase, QGuiApplication, QPalette
 
-# Light and Dark share cool neutral surfaces and the saved Windows-style accent.
+# Windows themes use a selectable accent on stable window surfaces.
 # Sidebar tokens: sidebar (pane background), sidebar_hover, nav_active (selected item background), nav_active_text,
 # nav_indicator (accent bar of the selected item), sidebar_text (items), sidebar_strong (brand / user name),
 # sidebar_section (section headings).
@@ -25,19 +25,19 @@ LIGHT = dict(
     chart=["#0078D4", "#00B7C3", "#FFB900", "#E74856", "#8764B8", "#107C10", "#CA5010"],
 )
 DARK = dict(
-    name="dark", bg="#171B23", surface="#202630", surface2="#282F3A", border="#343E4D", border2="#485569",
-    text="#F0F3F8", muted="#BEC8D6", faint="#9DAABB", primary="#60CDFF", primary_hover="#5AB9E5", primary_soft="#24404F",
+    name="dark",
+    bg="#202020", surface="#2B2B2B", surface2="#323232", border="#3C3C3C", border2="#505050",
+    text="#F5F5F5", muted="#C5C5C5", faint="#A0A0A0", primary="#DADADA", primary_hover="#EEEEEE", primary_soft="#404040",
     success="#6CCB5F", success_soft="#2A3A24", warning="#FCE100", warning_soft="#433519",
-    danger="#FF99A4", danger_soft="#442726", sidebar="#151923", sidebar_hover="#252D39", sidebar_text="#D4DCE7",
-    sidebar_strong="#F0F3F8", sidebar_section="#A6B3C5", nav_active="#263847", nav_active_text="#F0F3F8",
-    nav_indicator="#60CDFF", on_primary="#0B1220",
-    grid="#2A323F", shadow="#0A0D12",
-    chart=["#60CDFF", "#4CE0C8", "#FFD54F", "#FF8A95", "#B4A0FF", "#6CCB5F", "#FF9C63"],
+    danger="#FF99A4", danger_soft="#442726", sidebar="#1C1C1C", sidebar_hover="#2D2D2D", sidebar_text="#DEDEDE",
+    sidebar_strong="#F5F5F5", sidebar_section="#AAAAAA", nav_active="#393939", nav_active_text="#F5F5F5",
+    nav_indicator="#DADADA", on_primary="#000000",
+    grid="#373737", shadow="#000000",
+    chart=["#E6E6E6", "#969696", "#BEBEBE", "#747474", "#D2D2D2", "#A8A8A8", "#858585"],
 )
 LIGHT["dark"], DARK["dark"] = False, True
 
-# Preset themes: evoke the colour scheme of familiar business software (no brand / logo). They come with their own
-# accent; the accent choice only applies to Light / Dark.
+# Preset themes use their own color schemes.
 PRESETS = {
     "office": dict(
         name="office", dark=False, fixed_accent=True,
@@ -67,20 +67,32 @@ PRESETS = {
         nav_indicator="#3794FF", grid="#2D2D30", shadow="#000000",
         chart=["#569CD6", "#4EC9B0", "#DCDCAA", "#CE9178", "#C586C0", "#9CDCFE", "#B5CEA8"]),
 }
-THEMES = [("light", "Açık"), ("dark", "Koyu"), ("office", "Office"), ("vs_light", "VS Açık"), ("vs_dark", "VS Koyu")]
+THEMES = [("light", "Windows Açık"), ("dark", "Windows Koyu"), ("office", "Office"),
+          ("vs_light", "Visual Studio Açık"), ("vs_dark", "Visual Studio Koyu")]
 THEME_CHOICES = [("system", "Sistem teması"), *THEMES]
 COUNTERPART = {"light": "dark", "dark": "light", "vs_light": "vs_dark", "vs_dark": "vs_light", "office": "vs_dark"}
 
-# Accent colours (Windows 11 accent palette): (light: main, hover, soft) · (dark: main, hover, soft).
 # Keys are stored in user settings — do not rename them.
+# Each entry has a label and the primary colors for light and dark surfaces.
 ACCENTS = {
-    "mavi": ("Mavi", ("#005FB8", "#196EBF", "#DCEBF8"), ("#60CDFF", "#5AB9E5", "#24404F")),
-    "turkuaz": ("Turkuaz", ("#00787A", "#0E8587", "#D9F0F0"), ("#38C7C9", "#33B3B5", "#1E3F40")),
-    "mor": ("Mor", ("#744DA9", "#8158B8", "#EEE7F7"), ("#C3A6FF", "#B095E6", "#3A3150")),
-    "yesil": ("Yeşil", ("#0F7B0F", "#1E8A1E", "#DFF6DD"), ("#6CCB5F", "#61B755", "#2A3F27")),
-    "turuncu": ("Turuncu", ("#C04F00", "#CC5F12", "#FCEADB"), ("#FF9C63", "#E68C59", "#4A3122")),
+    "neutral": ("Nötr gri", "#545454", "#DADADA"),
+    "mavi": ("Mavi", "#005FB8", "#73C6FF"),
+    "turkuaz": ("Turkuaz", "#00787A", "#51D2CF"),
+    "mor": ("Mor", "#744DA9", "#C9AFFF"),
+    "yesil": ("Yeşil", "#0F7B0F", "#8BD978"),
+    "turuncu": ("Turuncu", "#C04F00", "#FFAC75"),
 }
-DEFAULT_ACCENT = "mavi"
+DEFAULT_ACCENTS = {"light": "mavi", "dark": "neutral"}
+
+# Preserve the light theme's existing hover and selection colours.
+LIGHT_ACCENT_STATES = {
+    "neutral": ("#646464", "#E9E9E9"),
+    "mavi": ("#196EBF", "#DCEBF8"),
+    "turkuaz": ("#0E8587", "#D9F0F0"),
+    "mor": ("#8158B8", "#EEE7F7"),
+    "yesil": ("#1E8A1E", "#DFF6DD"),
+    "turuncu": ("#CC5F12", "#FCEADB"),
+}
 DESIGN_SIZES = {"control_radius": "8px", "card_radius": "14px", "popup_radius": "12px", "toolbar_radius": "10px"}
 
 QSS = """
@@ -317,22 +329,21 @@ def _polish_style(app):
 
 
 def apply_theme(app, name: str = "light", accent: str | None = None):
-    """Theme + accent colour. If accent is None the saved preference (QSettings 'accent') is used."""
+    """Resolve the theme and use the saved accent for its light or dark palette."""
     _polish_style(app)
-    if accent is None:
-        from PyQt6.QtCore import QSettings
-        from ..config import APP_ORG
-        accent = str(QSettings(APP_ORG, "WMS").value("accent", DEFAULT_ACCENT))
     name = name if name in dict(THEME_CHOICES) else "light"
     hints = app.styleHints()
     T.preference = name
     if hasattr(hints, "colorSchemeChanged") and not getattr(app, "_wms_system_theme", False):
-        hints.colorSchemeChanged.connect(lambda _: apply_theme(app, "system", T.c.get("accent"))
+        hints.colorSchemeChanged.connect(lambda _: apply_theme(app, "system")
                                          if T.preference == "system" else None)
         app._wms_system_theme = True
     if name == "system":
         scheme = getattr(hints, "colorScheme", None)
         name = "dark" if scheme is not None and scheme() == Qt.ColorScheme.Dark else "light"
+    if accent is None and name in DEFAULT_ACCENTS:
+        from ..config import APP_ORG
+        accent = str(QSettings(APP_ORG, "WMS").value(accent_setting(name), DEFAULT_ACCENTS[name]))
     T.c = palette_for(name, accent)
     f = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont)
     f.setFamilies(BASE_FONT_FAMILIES)
@@ -372,12 +383,21 @@ def apply_window_frame(window, palette: dict):
         set_attribute(handle, text_color, byref(value), sizeof(value))
 
 
-def palette_for(name: str, accent: str = DEFAULT_ACCENT) -> dict:
+def accent_setting(name: str) -> str:
+    return "accent_dark" if name == "dark" else "accent"
+
+
+def palette_for(name: str, accent: str | None = None) -> dict:
     """Shared accessible palette for native and web controls."""
     c = dict(PRESETS[name] if name in PRESETS else DARK if name == "dark" else LIGHT)
-    accent = accent if accent in ACCENTS else DEFAULT_ACCENT
-    if name not in PRESETS:
-        c["primary"], c["primary_hover"], c["primary_soft"] = ACCENTS[accent][2 if name == "dark" else 1]
+    accent = accent if accent in ACCENTS else DEFAULT_ACCENTS.get(name, DEFAULT_ACCENTS["light"])
+    if name == "light":
+        c["primary"] = ACCENTS[accent][1]
+        c["primary_hover"], c["primary_soft"] = LIGHT_ACCENT_STATES[accent]
+    elif name == "dark" and accent != "neutral":
+        c["primary"] = ACCENTS[accent][2]
+        c["primary_hover"] = _mix(c["primary"], "#FFFFFF", 0.25)
+        c["primary_soft"] = _mix(c["surface2"], c["primary"], 0.15)
     c["accent"] = accent
     _desktop_colors(c)
     c.setdefault("nav_active", c["primary"])

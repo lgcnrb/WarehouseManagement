@@ -27,7 +27,7 @@ from .. import log as applog
 from ..db import session_scope
 from ..errors import DomainError
 from ..models import Product, User
-from ..services import auth, field_ops, maintenance, product_sheet, web_log, web_pages, web_views
+from ..services import auth, changes, field_ops, maintenance, product_sheet, web_log, web_pages, web_views
 
 _log = applog.get("web")
 DEFAULT_PORT = 8443
@@ -120,8 +120,6 @@ class WebServer:
 
     def __init__(self, engine, data_dir: Path, port: int = DEFAULT_PORT, on_change=None, host: str = "0.0.0.0"):
         self.engine, self.data_dir, self.port, self.host = engine, Path(data_dir), int(port), host
-        from ..services import changes
-        self.watch = changes.Watcher(engine)        # data version for the browsers' live refresh (GET /api/version)
         self.on_change = on_change
         self.sessions: dict[str, dict] = {}
         self.kicked: dict[str, tuple[str, float]] = {}  # token → (reason, timestamp)
@@ -160,12 +158,13 @@ class WebServer:
         self.httpd.ssl_ctx = ctx
         self.port = self.httpd.server_address[1]
         host, _dns, ips = tls.local_names()
-        import ipaddress                                  # loopback / link-local (169.254) cannot be reached by phones
+        import ipaddress
         lan = [ip for ip in ips if not (ipaddress.ip_address(ip).is_loopback or ipaddress.ip_address(ip).is_link_local)]
         main = tls.lan_address()
-        first = [main] if main in lan else lan              # unknown: every address, as before
+        first = [main] if main in lan else lan
         self.urls = [f"https://{ip}:{self.port}" for ip in first] + [f"https://{host}:{self.port}"]
         self.other_urls = [f"https://{ip}:{self.port}" for ip in lan if ip not in first]
+        self.watch = changes.Watcher(self.engine)     # data version for GET /api/version
         self.started_at, self.requests = datetime.now(), 0
         self._stop.clear()
         self._writer = threading.Thread(target=self._write_loop, name="wms-web-log", daemon=True)
@@ -178,6 +177,7 @@ class WebServer:
         if self.httpd:
             self.httpd.shutdown()
             self.httpd.server_close()
+            self.watch.close()
             _log.info("WEB SERVER STOPPED")
         self.httpd = self.thread = None
         self._stop.set()

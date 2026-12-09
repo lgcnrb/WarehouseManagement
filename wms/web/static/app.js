@@ -594,34 +594,46 @@ function popup(anchor, ...items) {
 }
 // The selected preference and the visible palette are separate when following the device.
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
-function applyTheme(name, accent = document.documentElement.dataset.accent || "mavi", remember = false) {
+function applyTheme(name, remember = false) {
+  const dataset = document.documentElement.dataset;
   if (!META.themes.some(([id]) => id === name)) name = "system";
-  if (!META.accents.some(([id]) => id === accent)) accent = "mavi";
   const palette = name === "system" ? (systemTheme.matches ? "dark" : "light") : name;
   const dark = palette === "dark" || palette === "vs_dark";
-  document.documentElement.dataset.theme = palette;
-  document.documentElement.dataset.themePreference = name;
-  document.documentElement.dataset.accent = accent;
+  dataset.theme = palette;
+  dataset.themePreference = name;
+  dataset.accent = palette === "dark" ? dataset.darkAccent : dataset.lightAccent;
   const browserTheme = document.querySelector('meta[name="theme-color"]');
   if (browserTheme) browserTheme.content = getComputedStyle(document.documentElement).getPropertyValue("--chrome").trim();
   $("theme").replaceChildren(ic(dark ? "sun" : "moon"));
   $("theme").title = t(dark ? "themeLight" : "themeDark");
   $("theme").setAttribute("aria-label", $("theme").title);
   if (remember) {
-    try { localStorage.setItem("wms-theme", name); localStorage.setItem("wms-accent", accent); } catch (e) { /* private mode */ }
+    try {
+      localStorage.setItem("wms-theme", name);
+      localStorage.setItem("wms-accent", dataset.lightAccent);
+      localStorage.setItem("wms-accent-dark", dataset.darkAccent);
+    } catch (e) { /* private mode */ }
   }
   $("settings-theme")?.dispatchEvent(new Event("wms-theme-change"));
 }
 function initTheme() {
-  let th = null, accent = null;
-  try { th = localStorage.getItem("wms-theme"); accent = localStorage.getItem("wms-accent"); } catch (e) { /* ignore */ }
-  applyTheme(th || "system", accent);
+  const dataset = document.documentElement.dataset;
+  let theme, lightAccent, darkAccent;
+  try {
+    theme = localStorage.getItem("wms-theme");
+    lightAccent = localStorage.getItem("wms-accent");
+    darkAccent = localStorage.getItem("wms-accent-dark");
+  } catch (e) { /* private mode */ }
+  const known = key => META.accents.some(([id]) => id === key);
+  dataset.lightAccent = known(lightAccent) ? lightAccent : META.defaultAccents.light;
+  dataset.darkAccent = known(darkAccent) ? darkAccent : META.defaultAccents.dark;
+  applyTheme(theme || "system");
 }
 systemTheme.addEventListener("change", () => {
   if (document.documentElement.dataset.themePreference === "system") applyTheme("system");
 });
 $("theme").addEventListener("click", () => {
-  applyTheme(META.counterpart[document.documentElement.dataset.theme], undefined, true);
+  applyTheme(META.counterpart[document.documentElement.dataset.theme], true);
 });
 $("collapse").addEventListener("click", () => setMini(!$("side").classList.contains("mini")));
 const mobileMenu = matchMedia("(max-width: 900px)");

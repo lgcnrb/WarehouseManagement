@@ -42,6 +42,7 @@ setup.ini
 # --- local data, databases, logs ---
 docs/now/
 /WMS-Veri-*/
+/tools/screen_printing_sample.py
 /docs/WMS_Yeni_Kategorili_Acilis.xlsx
 /docs/*.html.tmp
 *.db

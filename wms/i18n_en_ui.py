@@ -1718,6 +1718,13 @@ Adresi seçin / okutun, taşınacak satırları işaretleyin, miktarı gerekirse
 Açık tema || Light theme
 Koyu tema || Dark theme
 Sistem teması || System theme
+Sistemle eşleşen tema || Theme matching the system
+Seçili tema || Selected theme
+Windows Açık || Windows Light
+Windows Koyu || Windows Dark
+Visual Studio Açık || Visual Studio Light
+Visual Studio Koyu || Visual Studio Dark
+Nötr gri || Neutral gray
 Bugün gizle || Hide for today
 Diğer || Other
 Elle eklenen ve kullanımdan öğrenilen parçalar || Parts added by hand and learned from usage

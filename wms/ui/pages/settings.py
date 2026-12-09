@@ -20,7 +20,7 @@ from ...db import backup_database, get_setting, set_setting
 from ...services import auth
 from ..base import Page
 from ..login import ChangePasswordDialog
-from ..theme import ACCENTS, THEME_CHOICES, T, apply_theme
+from ..theme import ACCENTS, THEME_CHOICES, T, accent_setting, apply_theme, palette_for
 from ..widgets import Badge, Card, Segmented, button, divider, flow_host, label
 
 from .settings_about import AboutSection
@@ -167,20 +167,35 @@ class SettingsPage(AboutSection, Page):
         acc.body.addLayout(top)
         lay.addWidget(acc)
 
-        look = Card("Görünüm", "Tema ve vurgu rengi bu bilgisayarda hatırlanır", icon_name="sliders")
+        look = Card("Görünüm", icon_name="sliders")
         g = QFormLayout()
         g.setVerticalSpacing(14)
         g.setHorizontalSpacing(22)
-        g.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        g.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         from ... import i18n
-        self.theme = Segmented([(k, i18n.tx("tema", v)) for k, v in THEME_CHOICES], T.preference)
+        from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap
+        self.theme = Segmented([(key, i18n.t(name)) for key, name in THEME_CHOICES], T.preference)
+        for key, choice in self.theme.buttons.items():
+            colors = palette_for("light" if key == "system" else key)
+            pix = QPixmap(28, 20)
+            pix.fill(QColor(colors["border2"]))
+            with QPainter(pix) as paint:
+                paint.fillRect(1, 1, 26, 18, QColor(colors["bg"]))
+                paint.fillRect(1, 1, 7, 18, QColor(colors["sidebar"]))
+                paint.fillRect(11, 5, 13, 4, QColor(colors["surface"]))
+                paint.fillRect(11, 12, 9, 3, QColor(colors["primary"]))
+                if key == "system":
+                    paint.fillRect(14, 1, 13, 18, QColor(palette_for("dark")["bg"]))
+                    paint.fillRect(17, 6, 7, 3, QColor(palette_for("dark")["primary"]))
+            choice.setIcon(QIcon(pix))
+            choice.setIconSize(QSize(28, 20))
+            choice.setMinimumWidth(choice.minimumWidth() + 28)
+            choice.setMinimumHeight(38)
         self.theme.changed.connect(self.set_theme)
         g.addRow("Tema", self.theme)
-        self.lang = Segmented(list(i18n.LANGS.items()), i18n.LANG)
-        self.lang.changed.connect(self.set_lang)
-        g.addRow("Dil", self.lang)
-        self.accent_row = QHBoxLayout()
-        self.accent_row.setSpacing(8)
+        self.theme_hint = label("", muted=True, wrap=True)
+        g.addRow("", self.theme_hint)
+        swatches = flow_host(8)
         self.accent_btns = {}
         from PyQt6.QtWidgets import QPushButton
         for key, (name, _, _) in ACCENTS.items():
@@ -191,19 +206,14 @@ class SettingsPage(AboutSection, Page):
             sw.setToolTip(i18n.t(name))
             sw.setCursor(Qt.CursorShape.PointingHandCursor)
             sw.clicked.connect(lambda _=False, k=key: self.set_accent(k))
-            self.accent_row.addWidget(sw)
+            swatches.layout().addWidget(sw)
             self.accent_btns[key] = sw
-        self.accent_row.addSpacing(6)
         self.accent_note = Badge("", "muted")
-        self.accent_row.addWidget(self.accent_note)    # right next to the circles
-        self.accent_row.addStretch(1)
-        aw = QWidget()
-        aw.setLayout(self.accent_row)
-        self.accent_row.setContentsMargins(0, 0, 0, 0)
-        g.addRow("Vurgu rengi", aw)
-        self.theme_hint = label("Office: Word'ün mavi düzeni · VS Açık / Koyu: Visual Studio'nun renk düzeni. Üst "
-                                "çubuktaki ay / güneş düğmesi açık ↔ koyu karşılığına geçer.", muted=True, wrap=True)
-        g.addRow("", self.theme_hint)
+        swatches.layout().addWidget(self.accent_note)
+        g.addRow("Vurgu rengi", swatches)
+        self.lang = Segmented(list(i18n.LANGS.items()), i18n.LANG)
+        self.lang.changed.connect(self.set_lang)
+        g.addRow("Dil", self.lang)
         look.body.addLayout(g)
         look.body.addWidget(divider())
         from .. import motion
@@ -222,26 +232,21 @@ class SettingsPage(AboutSection, Page):
         from ..theme import contrast
 
         cur = T.c.get("accent", "mavi")
-        fixed = bool(T.c.get("fixed_accent"))                 # preset theme (Office / VS): no accent choice
+        fixed = bool(T.c.get("fixed_accent"))
         for key, sw in self.accent_btns.items():
-            col = ACCENTS[key][2 if T.is_dark else 1][0]
+            col = ACCENTS[key][2 if T.is_dark else 1]
             selected = key == cur and not fixed
             ring = T.c["text"] if selected else "transparent"
             foreground = max(("#000000", "#FFFFFF"), key=lambda ink: contrast(ink, col))
             sw.setChecked(selected)
             sw.setIcon(icons.icon("check", foreground, 15) if selected else QIcon())
-            sw.setEnabled(not fixed)
+            sw.setVisible(not fixed)
             sw.setStyleSheet(f"QPushButton {{ background:{col}; border:3px solid {ring}; border-radius:17px; padding:0; }}"
-                             f"QPushButton:hover, QPushButton:focus {{ border:3px solid {T.c.get('focus', T.c['primary'])}; }}"
-                             f"QPushButton:disabled {{ background:{col}; border:3px solid transparent; }}")
-            sw.setGraphicsEffect(None)
-            if fixed:
-                from PyQt6.QtWidgets import QGraphicsOpacityEffect
-                eff = QGraphicsOpacityEffect(sw)
-                eff.setOpacity(0.3)
-                sw.setGraphicsEffect(eff)
-        self.accent_note.set(t("Bu tema kendi vurgu rengini kullanır") if fixed else t(ACCENTS[cur][0]),
-                             "muted" if fixed else "primary")
+                             f"QPushButton:hover, QPushButton:focus {{ border:3px solid {T.c.get('focus', T.c['primary'])}; }}")
+        note = "Bu tema kendi vurgu rengini kullanır" if fixed else ACCENTS[cur][0]
+        self.accent_note.set(t(note), "muted" if fixed else "primary")
+        status = "Sistemle eşleşen tema" if T.preference == "system" else "Seçili tema"
+        self.theme_hint.setText(f"{t(status)} · {t(dict(THEME_CHOICES)[T.name])}")
         if self.theme.current != T.preference:                # may have been changed from the top bar
             self.theme.set_current(T.preference, emit=False)
 
@@ -253,9 +258,8 @@ class SettingsPage(AboutSection, Page):
 
     def set_accent(self, key: str):
         from PyQt6.QtWidgets import QApplication
-        QSettings(APP_ORG, "WMS").setValue("accent", key)
+        QSettings(APP_ORG, "WMS").setValue(accent_setting(T.name), key)
         apply_theme(QApplication.instance(), T.preference, key)
-        self._paint_accents()
 
     # ------------------------------------------------------------------ Stock and audit
     def _build_stock(self, ctx, admin):
@@ -678,7 +682,6 @@ class SettingsPage(AboutSection, Page):
         from ...config import APP_ORG
         apply_theme(QApplication.instance(), name)
         QSettings(APP_ORG, "WMS").setValue("theme", name)
-        self._paint_accents()
 
     def refresh(self, *_):
         super().refresh()

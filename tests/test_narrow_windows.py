@@ -244,13 +244,17 @@ def test_donut_chart_tracks_legend_hover(app):
 def test_search_edit_recolors_icon_on_theme_change(app):
     from wms.ui.theme import DARK, LIGHT, T
     from wms.ui.widgets import search_edit
-    box = search_edit("Ara…")
-    light_img = box._search_action.icon().pixmap(16, 16).toImage()
-    T.c = dict(DARK)
-    T.changed.emit()
-    dark_img = box._search_action.icon().pixmap(16, 16).toImage()
-    T.c = dict(LIGHT)
-    T.changed.emit()
+    previous = T.c
+    try:
+        T.c = dict(LIGHT)
+        box = search_edit("Ara…")
+        light_img = box._search_action.icon().pixmap(16, 16).toImage()
+        T.c = dict(DARK)
+        T.changed.emit()
+        dark_img = box._search_action.icon().pixmap(16, 16).toImage()
+    finally:
+        T.c = previous
+        T.changed.emit()
     assert light_img != dark_img
 
 

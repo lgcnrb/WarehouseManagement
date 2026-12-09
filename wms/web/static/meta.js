@@ -4,24 +4,40 @@
 const META = {
  "accents": [
   [
+   "neutral",
+   "Nötr gri",
+   "#545454",
+   "#DADADA"
+  ],
+  [
    "mavi",
-   "Mavi"
+   "Mavi",
+   "#005FB8",
+   "#73C6FF"
   ],
   [
    "turkuaz",
-   "Turkuaz"
+   "Turkuaz",
+   "#00787A",
+   "#51D2CF"
   ],
   [
    "mor",
-   "Mor"
+   "Mor",
+   "#744DA9",
+   "#C9AFFF"
   ],
   [
    "yesil",
-   "Yeşil"
+   "Yeşil",
+   "#0F7B0F",
+   "#8BD978"
   ],
   [
    "turuncu",
-   "Turuncu"
+   "Turuncu",
+   "#C04F00",
+   "#FFAC75"
   ]
  ],
  "commands": [
@@ -255,6 +271,10 @@ const META = {
   "office": "vs_dark",
   "vs_dark": "vs_light",
   "vs_light": "vs_dark"
+ },
+ "defaultAccents": {
+  "dark": "neutral",
+  "light": "mavi"
  },
  "icons": {
   "activity": "<polyline points=\"22 12 18 12 15 21 9 3 6 12 2 12\"/>",
@@ -789,6 +809,38 @@ const META = {
    "title": "Web sunucusu"
   }
  },
+ "themePreviews": {
+  "dark": [
+   "#202020",
+   "#1C1C1C",
+   "#2B2B2B",
+   "#dadada"
+  ],
+  "light": [
+   "#F1F5FA",
+   "#E8EFF8",
+   "#FFFFFF",
+   "#005fb8"
+  ],
+  "office": [
+   "#F3F2F1",
+   "#2B579A",
+   "#FFFFFF",
+   "#2b579a"
+  ],
+  "vs_dark": [
+   "#1E1E1E",
+   "#333337",
+   "#252526",
+   "#3b96ff"
+  ],
+  "vs_light": [
+   "#EEEEF2",
+   "#2D2D30",
+   "#FFFFFF",
+   "#046fb7"
+  ]
+ },
  "themes": [
   [
    "system",
@@ -796,11 +848,11 @@ const META = {
   ],
   [
    "light",
-   "Açık"
+   "Windows Açık"
   ],
   [
    "dark",
-   "Koyu"
+   "Windows Koyu"
   ],
   [
    "office",
@@ -808,11 +860,11 @@ const META = {
   ],
   [
    "vs_light",
-   "VS Açık"
+   "Visual Studio Açık"
   ],
   [
    "vs_dark",
-   "VS Koyu"
+   "Visual Studio Koyu"
   ]
  ],
  "words": [
@@ -886,7 +938,6 @@ const META = {
   "Kilit açtı",
   "Kilitli",
   "Kim neyi değiştirdi",
-  "Koyu",
   "Kritik stok kuralları",
   "Kritik ve uyarı seviyesindeki parçalar, önerilen miktar",
   "Kullanıcı güncelledi",
@@ -919,6 +970,7 @@ const META = {
   "Mor",
   "Mühendis",
   "Mükerrer kayıt",
+  "Nötr gri",
   "Office",
   "Onay bekliyor",
   "Operatör",
@@ -979,12 +1031,14 @@ const META = {
   "Tüket",
   "UYARI",
   "Uzun süredir depoda duran partiler",
-  "VS Açık",
-  "VS Koyu",
+  "Visual Studio Açık",
+  "Visual Studio Koyu",
   "Web girişi",
   "Web girişi reddedildi",
   "Web oturumu kapatıldı",
   "Web sunucusu",
+  "Windows Açık",
+  "Windows Koyu",
   "YETERLİ",
   "Yalnızca görüntüler: stok, ürünler, hareketler, raporlar. İşlem yapamaz.",
   "Yanlış adres / raf",

@@ -619,10 +619,12 @@ def test_access_log_retention_and_device_names(tmp_path):
 def test_web_admin_page_shows_and_ends_sessions(tmp_path, monkeypatch):
     """Web server page: status, a phone's session (IP / device), remote sign-out, the access log (no registry writes:
     on / port are patched)."""
+    from unittest.mock import Mock
     from PyQt6.QtWidgets import QApplication
     from wms.ui import web_control
     from wms.ui.base import Context
     from wms.ui.pages.web_admin import WebAdminPage
+    from wms.web import tls
     app = QApplication.instance() or QApplication([])
     eng = make_engine(f"sqlite:///{tmp_path / 'a.db'}")
     init_db(eng)
@@ -632,6 +634,11 @@ def test_web_admin_page_shows_and_ends_sessions(tmp_path, monkeypatch):
     monkeypatch.setattr(web_control.WebControl, "enabled", staticmethod(lambda: True))
     monkeypatch.setattr(web_control.WebControl, "port", staticmethod(lambda: 0))
     monkeypatch.setattr(web_control, "DATA_DIR", tmp_path)
+    ip = "192.168.50.20"
+    monkeypatch.setattr(tls, "local_names", lambda: ("PC", ["PC", "localhost"], ["127.0.0.1", ip]))
+    monkeypatch.setattr(tls, "lan_address", lambda: ip)
+    qr = Mock(wraps=web_control.qr_pixmap)
+    monkeypatch.setattr(web_control, "qr_pixmap", qr)
     ctl = web_control.WebControl(eng)
     ctl.apply()
     try:
@@ -640,6 +647,8 @@ def test_web_admin_page_shows_and_ends_sessions(tmp_path, monkeypatch):
         page.show()
         page.refresh()
         assert page.k_state.value.text() == "Açık" and page.start_btn.text() == "Durdur"
+        qr.assert_called_with(f"https://{ip}:{ctl.server.port}", 120)
+        assert f"https://PC:{ctl.server.port}" in page.addr.text()
         phone = Client(ctl.server)
         phone.req("/api/login", {"username": "admin", "password": "yanlis"})
         phone.req("/api/login", {"username": "admin", "password": "admin12345"})

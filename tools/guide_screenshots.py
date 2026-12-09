@@ -117,10 +117,6 @@ def main():
         if p.op == "issue" and p._machines.stringList():
             p.f_ref.setText(p._machines.stringList()[0])
 
-    def show_example_path(page):
-        caption = "Data folder" if LANG == "en" else "Veri klasörü"
-        page.path_lbl.setText(f"{caption}: C:/DemoWarehouse/Data")
-
     shot("01_gosterge", "dashboard")
     shot("02_stok", "stock")
     shot("04_mal_kabul", "operations", first_product, op="receive")
@@ -143,7 +139,7 @@ def main():
     shot("20_stok_kurallari", "rules")
     shot("21_makineler", "machines")
     shot("22_kullanicilar", "users")
-    shot("23_ayarlar", "settings", show_example_path, section="data")
+    shot("23_ayarlar", "settings", section="data")
     shot("24_ekipman", "equipment")
     shot("28_about", "settings", section="about")
     w.close()

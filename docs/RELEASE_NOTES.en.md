@@ -1,6 +1,15 @@
 # Release notes
 
-**Version 2.0.10**
+**Version 2.0.12**
+
+## 2.0.12
+
+- Themes have visual previews and clear names. Windows Light and Windows Dark remember separate accent choices.
+- The web server's primary link and QR code use the LAN IP.
+
+## 2.0.11
+
+- Standard dark mode uses neutral Windows-style grays on desktop and web. The saved accent returns in light mode.
 
 ## 2.0.10
 

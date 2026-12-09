@@ -232,21 +232,46 @@ def test_desktop_theme_contrast_and_native_palette():
         apply_theme(app, previous, accent)
 
 
-def test_system_theme_retains_preference_and_accent():
-    from PyQt6.QtCore import Qt
+def test_dark_theme_keeps_neutral_surfaces_with_any_accent():
+    from PyQt6.QtGui import QColor
+    from wms.ui.theme import ACCENTS, palette_for
+
+    baseline = palette_for("dark")
+    roles = ("bg", "chrome", "surface", "surface2", "sidebar")
+    assert baseline["accent"] == "neutral"
+    for accent in ACCENTS:
+        palette = palette_for("dark", accent)
+        assert palette["accent"] == accent
+        assert (palette["primary"] == baseline["primary"]) == (accent == "neutral")
+        for role in roles:
+            assert palette[role] == baseline[role]
+            assert len(set(QColor(palette[role]).getRgb()[:3])) == 1
+
+
+def test_system_theme_retains_preference_and_accent(tmp_path, monkeypatch):
+    from PyQt6.QtCore import QSettings, Qt
     from PyQt6.QtWidgets import QApplication
-    from wms.ui.theme import T, apply_theme
+    from wms.ui import theme
+    from wms.ui.theme import T, accent_setting, apply_theme
 
     app = QApplication.instance()
     previous, accent = T.preference, T.c.get("accent", "mavi")
     hints = app.styleHints()
+    path = str(tmp_path / "appearance.ini")
+    settings = QSettings(path, QSettings.Format.IniFormat)
+    monkeypatch.setattr(theme, "QSettings", lambda *_: QSettings(path, QSettings.Format.IniFormat))
+    expected = {"light": "mor", "dark": "turuncu"}
     try:
-        apply_theme(app, "system", "mor")
-        assert T.preference == "system" and T.c["accent"] == "mor"
+        for name, color in expected.items():
+            settings.setValue(accent_setting(name), color)
+        apply_theme(app, "system")
         assert T.name == ("dark" if hints.colorScheme() == Qt.ColorScheme.Dark else "light")
-        apply_theme(app, "dark", "mor")
+        assert T.preference == "system" and T.c["accent"] == expected[T.name]
+        apply_theme(app, "dark")
         hints.colorSchemeChanged.emit(Qt.ColorScheme.Light)
-        assert (T.preference, T.name, T.c["accent"]) == ("dark", "dark", "mor")
+        assert (T.preference, T.name, T.c["accent"]) == ("dark", "dark", "turuncu")
+        apply_theme(app, "light")
+        assert T.c["accent"] == "mor"
     finally:
         apply_theme(app, previous, accent)
 

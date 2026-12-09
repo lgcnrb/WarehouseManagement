@@ -2,6 +2,15 @@
 
 Newest first. "Schema N" means the database is upgraded to version N automatically on the first start, after a backup.
 
+## 2.0.12
+
+- Added appearance previews and separate accent selections for Windows Light and Windows Dark on desktop and web.
+- Use the LAN IP for the web server's primary link and QR code.
+
+## 2.0.11
+
+- Standard dark mode uses neutral Windows-style grays on desktop and web. The saved accent returns in light mode.
+
 ## 2.0.10
 
 - Refined the shared dark theme with more neutral graphite surfaces.

@@ -9,6 +9,8 @@ Object.assign(L, {
   updateTitle: "Güncelleme", checkNow: "Şimdi kontrol et", updateUnknown: "Klasör ayarlanmamış",
   updateUnavailable: "Klasöre ulaşılamıyor", updateCurrent: "Yeni sürüm bulunamadı", updateAvailable: "Yeni sürüm var",
   releaseNotes: "Sürüm notları", releaseInfo: "Sürüm bilgileri",
+  selectedTheme: "Seçili tema", systemThemeMatch: "Sistemle eşleşen tema",
+  presetAccent: "Bu tema kendi vurgu rengini kullanır",
   githubProfile: "GitHub profili", projectRepository: "Proje deposu",
   updateDesktop: "Güncellemeyi sunucu bilgisayardaki masaüstü uygulamasından başlatın.",
   generalSettings: "Genel", stockSettings: "Stok ve denetim", dataSettings: "Veri ve yedek",
@@ -76,14 +78,41 @@ ROUTES.settings = async (root, section = "general", sub = "") => {
   }
   if (section === "general") {
     const dataset = document.documentElement.dataset;
-    const theme = sel(META.themes.map(([key, title]) => [key, tr(title)]), dataset.themePreference, { id: "settings-theme" });
-    const accent = sel(META.accents.map(([key, title]) => [key, tr(title)]), dataset.accent);
-    const sync = () => { theme.value = dataset.themePreference; accent.value = dataset.accent; accent.disabled = !["system", "light", "dark"].includes(theme.value); };
+    const themeButtons = META.themes.map(([key, title]) => {
+      const [bg, sidebar, surface, primary] = META.themePreviews[key === "system" ? "light" : key];
+      const preview = h("span", { class: "theme-preview", "aria-hidden": "true",
+        style: `--preview-bg:${bg};--preview-side:${sidebar};--preview-surface:${surface};--preview-accent:${primary}` });
+      if (key === "system") preview.classList.add("system");
+      return h("button", { type: "button", class: "btn theme-choice", "data-choice": key,
+        onclick: () => applyTheme(key, true) }, preview, tr(title));
+    });
+    const theme = h("div", { id: "settings-theme", class: "theme-choices", role: "group", "aria-label": t("themeName") }, themeButtons);
+    const themeNote = h("p", { class: "theme-note", role: "status" });
+    const swatches = META.accents.map(([key, title, light, dark]) => h("button", {
+      type: "button", class: "btn accent-swatch", "data-choice": key, "aria-label": tr(title), title: tr(title),
+      style: `--swatch-light:${light};--swatch-dark:${dark}`, onclick: () => {
+        dataset[dataset.theme === "dark" ? "darkAccent" : "lightAccent"] = key;
+        applyTheme(dataset.themePreference, true);
+      }
+    }, ic("check")));
+    const accent = h("div", { class: "accent-choices" }, swatches);
+    const accentNote = h("span", { class: "theme-note", role: "status" });
+    const sync = () => {
+      const fixed = !(dataset.theme in META.defaultAccents);
+      themeButtons.forEach(button => button.setAttribute("aria-pressed", button.dataset.choice === dataset.themePreference));
+      const title = META.themes.find(([key]) => key === dataset.theme)[1];
+      themeNote.textContent = t(dataset.themePreference === "system" ? "systemThemeMatch" : "selectedTheme") + " · " + tr(title);
+      accent.hidden = fixed;
+      swatches.forEach(button => button.setAttribute("aria-pressed", button.dataset.choice === dataset.accent));
+      accentNote.textContent = fixed ? t("presetAccent") : tr(META.accents.find(([key]) => key === dataset.accent)[1]);
+    };
     sync();
-    theme.onchange = accent.onchange = () => applyTheme(theme.value, accent.value, true);
     theme.addEventListener("wms-theme-change", sync);
     body.append(card(t("myAccount"), ME.full_name + " · " + ME.role_label, [btn(t("myPassword"), "lock", "", () => passwordDialog())]),
-      card(t("appearance"), "", [], form([[t("themeName"), theme], [t("accentName"), accent]])));
+      card(t("appearance"), "", [], h("div", { class: "appearance-settings" },
+        h("div", {}, h("strong", { text: t("themeName") }), theme, themeNote),
+        h("div", { role: "group", "aria-label": t("accentName") }, h("strong", { text: t("accentName") }),
+          h("div", { class: "accent-line" }, accent, accentNote)))));
   } else if (section === "stock") {
     const consistency = btn(t("consistencyCheck"), "shield", "primary", async () => {
       consistency.disabled = true;

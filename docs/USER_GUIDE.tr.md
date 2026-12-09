@@ -1,6 +1,6 @@
 # Depo Yönetimi — Resimli Kullanım Kılavuzu
 
-**Sürüm 2.0.10** · Bakım / yedek parça deposu için stok, adres, kullanım ve sayım takibi
+**Sürüm 2.0.12** · Bakım / yedek parça deposu için stok, adres, kullanım ve sayım takibi
 
 > Ekran görüntüleri örnek fabrika verisiyle alınmıştır (otomotiv yan sanayi: pres, kaynak, boyahane, montaj,
 > talaşlı imalat, plastik enjeksiyon). Sizin ekranınızda kendi ürün, raf ve makine adlarınız görünür.

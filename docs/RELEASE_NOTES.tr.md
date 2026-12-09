@@ -1,6 +1,15 @@
 # Sürüm notları
 
-**Sürüm 2.0.10**
+**Sürüm 2.0.12**
+
+## 2.0.12
+
+- Temalar önizlemeli ve adları daha belirgin. Windows Açık ve Windows Koyu vurgu rengini ayrı hatırlar.
+- Web sunucusunun ana bağlantısı ve QR kodu yerel ağ IP adresini kullanır.
+
+## 2.0.11
+
+- Standart koyu tema web ve masaüstünde Windows tarzı nötr gri tonlar kullanır. Açık temaya dönünce kayıtlı vurgu rengi geri gelir.
 
 ## 2.0.10
 
