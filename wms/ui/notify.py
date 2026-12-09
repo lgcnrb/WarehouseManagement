@@ -417,7 +417,7 @@ class BellButton(QPushButton):
         f = scale_font(self.font(), 0.78)
         f.setBold(True)
         p.setFont(f)
-        p.setPen(qcolor("#FFFFFF"))
+        p.setPen(qcolor(T.c.get("on_danger", "#FFFFFF")))
         p.drawText(r, Qt.AlignmentFlag.AlignCenter, txt)
         p.end()
 

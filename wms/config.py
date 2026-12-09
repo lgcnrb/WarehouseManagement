@@ -6,9 +6,11 @@ import os
 
 APP_NAME = "Depo Yönetimi"
 APP_ORG = os.environ.get("WMS_SETTINGS_ORG", "WarehouseManagement")   # tests use a separate settings key
-VERSION = "2.0.4"
+VERSION = "2.0.10"
 AUTHOR = "Selim Birincioğlu"                  # copyright holder (LICENSE)
-AUTHOR_URL = "https://github.com/lgcnrb"
+GITHUB_USERNAME = "lgcnrb"
+AUTHOR_URL = f"https://github.com/{GITHUB_USERNAME}"
+PROJECT_URL = f"{AUTHOR_URL}/WarehouseManagement"
 
 from . import paths, setup_config  # noqa: E402
 

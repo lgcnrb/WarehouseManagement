@@ -161,7 +161,10 @@ def transfer_suggestions(s, user, p):
 @read("dashboard")
 def dashboard(s, user, p):
     from . import web_views
-    return web_views.dashboard(s, user, int(p.get("days", 30)), p.get("heat", "ANA"))
+    days = int(p.get("days", 30))
+    if not 1 <= days <= 90:
+        raise ValueError("Dashboard period must be between 1 and 90 days")
+    return web_views.dashboard(s, user, days, p.get("heat", "ANA"))
 
 
 @read("report_options")
@@ -207,7 +210,28 @@ def stock_list(s, user, p):
 
 @read("part_quantities")
 def part_quantities(s, user, p):
-    return stock.part_quantities(s, p.get("q", ""))
+    rows = stock.part_quantities(s, p.get("q", ""))
+    for row in rows:
+        row["photo_slots"] = [slot for slot, name in enumerate(row.pop("photos"), 1) if name]
+    return rows
+
+
+@read("part_stock_catalog")
+def part_stock_catalog(s, user, p):
+    from ..i18n import t
+
+    def minimum(key):
+        return float(p.get(key, "").replace(",", ".") or 0)
+
+    result = stock.part_stock_catalog(s, text=p.get("q", ""), warehouse=p.get("warehouse", "all"),
+                                      sort=p.get("sort", "name"), category=int(p["category"]) if p.get("category") else None,
+                                      brand=p.get("brand", ""), photo=p.get("photo", ""), min_main=minimum("min_main"),
+                                      min_small=minimum("min_small"), page=int(p.get("page", 0)))
+    for row in result["rows"]:
+        row["photo_slots"] = [slot for slot, name in enumerate(row.pop("photos"), 1) if name]
+    result["filters"] = {name: [[key, t(label)] for key, label in options] for name, options in (
+        ("warehouse", stock.PART_STOCK_WAREHOUSES), ("sort", stock.PART_STOCK_SORTS), ("photo", stock.PART_STOCK_PHOTOS))}
+    return result
 
 
 # ================================================================ operations (desktop: İşlemler)

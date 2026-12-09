@@ -15,12 +15,12 @@ from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, 
 
 from ... import paths
 from ...about import LEGAL_MISSING, legal_text
-from ...config import APP_ORG, AUTHOR_URL, DATA_DIR, ROLES, VERSION, WARNING_FACTOR
+from ...config import APP_ORG, DATA_DIR, ROLES, VERSION, WARNING_FACTOR
 from ...db import backup_database, get_setting, set_setting
 from ...services import auth
 from ..base import Page
 from ..login import ChangePasswordDialog
-from ..theme import ACCENTS, THEMES, T, apply_theme
+from ..theme import ACCENTS, THEME_CHOICES, T, apply_theme
 from ..widgets import Badge, Card, Segmented, button, divider, flow_host, label
 
 from .settings_about import AboutSection
@@ -173,7 +173,7 @@ class SettingsPage(AboutSection, Page):
         g.setHorizontalSpacing(22)
         g.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         from ... import i18n
-        self.theme = Segmented([(k, i18n.tx("tema", v)) for k, v in THEMES], T.name)
+        self.theme = Segmented([(k, i18n.tx("tema", v)) for k, v in THEME_CHOICES], T.preference)
         self.theme.changed.connect(self.set_theme)
         g.addRow("Tema", self.theme)
         self.lang = Segmented(list(i18n.LANGS.items()), i18n.LANG)
@@ -242,8 +242,8 @@ class SettingsPage(AboutSection, Page):
                 sw.setGraphicsEffect(eff)
         self.accent_note.set(t("Bu tema kendi vurgu rengini kullanır") if fixed else t(ACCENTS[cur][0]),
                              "muted" if fixed else "primary")
-        if self.theme.current != T.name:                      # may have been changed from the top bar
-            self.theme.set_current(T.name, emit=False)
+        if self.theme.current != T.preference:                # may have been changed from the top bar
+            self.theme.set_current(T.preference, emit=False)
 
     def set_lang(self, lang: str):
         from ... import i18n
@@ -254,7 +254,7 @@ class SettingsPage(AboutSection, Page):
     def set_accent(self, key: str):
         from PyQt6.QtWidgets import QApplication
         QSettings(APP_ORG, "WMS").setValue("accent", key)
-        apply_theme(QApplication.instance(), T.name, key)
+        apply_theme(QApplication.instance(), T.preference, key)
         self._paint_accents()
 
     # ------------------------------------------------------------------ Stock and audit
@@ -599,7 +599,7 @@ class SettingsPage(AboutSection, Page):
             f"color:{c['text']}; font-weight:600; border-left:3px solid {c['primary']}; }}"
         )
         self.about_hero.setStyleSheet(
-            f"QFrame#aboutHero {{ background:{c['surface']}; border:1px solid {c['border']}; border-radius:8px; }}"
+            f"QFrame#aboutHero {{ background:{c['surface']}; border:1px solid {c['border']}; }}"
         )
         self.about_title.setObjectName("appName")
 
@@ -607,11 +607,6 @@ class SettingsPage(AboutSection, Page):
         window = self.window()
         if hasattr(window, "show_manual"):
             window.show_manual()
-
-    def open_github(self):
-        from PyQt6.QtCore import QUrl
-        from PyQt6.QtGui import QDesktopServices
-        QDesktopServices.openUrl(QUrl(AUTHOR_URL))
 
     def open_data_dir(self):
         from PyQt6.QtCore import QUrl

@@ -6,16 +6,16 @@ import importlib
 from datetime import datetime
 from PyQt6.QtCore import QPoint, QSettings, Qt, pyqtSignal
 from PyQt6.QtGui import QFontMetrics, QKeySequence, QShortcut
-from PyQt6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QPushButton,
+from PyQt6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QPushButton, QToolButton,
                              QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
 
 from .. import i18n
 from ..config import APP_NAME, APP_ORG
-from ..navigation import NAV, SECTION_OF, SECTIONS
+from ..navigation import NAV, OPEN_SIDEBAR_SECTIONS, SECTION_OF, SECTIONS
 from . import icons
 from .base import Context
 from .login import ChangePasswordDialog
-from .theme import T, apply_theme
+from .theme import T, apply_theme, apply_window_frame
 from .widgets import button, label
 
 SIDEBAR_W, SIDEBAR_MINI = 248, 76
@@ -85,6 +85,10 @@ class MainWindow(QMainWindow):
 
     closed = pyqtSignal()                 # window closed (the app may continue in the background)
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        apply_window_frame(self, T.c)
+
     def closeEvent(self, e):
         super().closeEvent(e)
         if getattr(self, "_watch", None) is not None:
@@ -138,7 +142,7 @@ class MainWindow(QMainWindow):
         nl.setSpacing(2)
         self.nav_titles: dict[str, str] = {}
         self.nav_badges: dict[str, QLabel] = {}
-        self.section_labels: list[QLabel] = []
+        self.nav_sections: dict[str, tuple[QToolButton, QWidget]] = {}
         meta = {n[0]: n for n in NAV}
         from ..navigation import hosted_for, pages_for
         mine = set(pages_for(self.ctx.user))               # the administrator's choice for this user / role default
@@ -148,10 +152,23 @@ class MainWindow(QMainWindow):
                     and k not in self.hosted]
             if not keys:
                 continue
-            h = QLabel(i18n.t(sec).upper())
-            h.setObjectName("navSection")
-            nl.addWidget(h)
-            self.section_labels.append(h)
+            heading = QToolButton()
+            heading.setObjectName("navSection")
+            heading.setText(i18n.t(sec).upper())
+            heading.setAccessibleName(i18n.t(sec))
+            heading.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            heading.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            heading.setCursor(Qt.CursorShape.PointingHandCursor)
+            heading.setCheckable(True)
+            heading.setChecked(sec in OPEN_SIDEBAR_SECTIONS)
+            heading.toggled.connect(lambda _, name=sec: self._sync_nav_section(name))
+            nl.addWidget(heading)
+            group = QWidget()
+            group_layout = QVBoxLayout(group)
+            group_layout.setContentsMargins(0, 0, 0, 0)
+            group_layout.setSpacing(2)
+            nl.addWidget(group)
+            self.nav_sections[sec] = heading, group
             for key in keys:
                 title = meta[key][1]
                 b = QPushButton(f"  {title}")
@@ -168,7 +185,7 @@ class MainWindow(QMainWindow):
                 badge.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
                 badge.hide()
                 bl.addWidget(badge, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-                nl.addWidget(b)
+                group_layout.addWidget(b)
                 self.nav_buttons[key] = b
                 self.nav_titles[key] = title
                 self.nav_badges[key] = badge
@@ -243,8 +260,8 @@ class MainWindow(QMainWindow):
         self.user_info.setVisible(not mini)
         self.user_menu_btn.setVisible(not mini)
         self.user_chip_layout.setContentsMargins(*((7, 8, 7, 8) if mini else (12, 10, 8, 10)))
-        for h in self.section_labels:
-            h.setVisible(not mini)
+        for section in self.nav_sections:
+            self._sync_nav_section(section)
         for key, b in self.nav_buttons.items():
             b.setText("" if mini else f"  {self.nav_titles[key]}")
             b.setProperty("mini", mini)
@@ -256,6 +273,13 @@ class MainWindow(QMainWindow):
         self.collapse_btn.style().polish(self.collapse_btn)
         self.collapse_btn.setIcon(icons.icon("chevrons-right" if mini else "chevrons-left", T.c["sidebar_text"], 18))
         self._update_badges_layout()
+
+    def _sync_nav_section(self, section: str):
+        heading, group = self.nav_sections[section]
+        expanded = heading.isChecked()
+        heading.setVisible(not self.collapsed)
+        heading.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
+        group.setVisible(self.collapsed or expanded)
 
     def _update_badges_layout(self):
         mini = getattr(self, "collapsed", False)
@@ -396,7 +420,7 @@ class MainWindow(QMainWindow):
         self.search.setMaximumWidth(420)
         self.search.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.search.setMinimumHeight(38)
-        self.search.addAction(icons.icon("search", T.c["faint"], 16), QLineEdit.ActionPosition.LeadingPosition)
+        self.search_icon = self.search.addAction(icons.icon("search", T.c["faint"], 16), QLineEdit.ActionPosition.LeadingPosition)
         self.search.chosen.connect(self.go)
         lay.addWidget(self.search, 100)
         lay.addStretch(1)
@@ -586,11 +610,15 @@ class MainWindow(QMainWindow):
         QSettings(APP_ORG, "WMS").setValue("theme", name)
 
     def _restyle_icons(self):
+        apply_window_frame(self, T.c)
         if hasattr(self, "collapse_btn"):
             self.collapse_btn.setIcon(icons.icon("chevrons-right" if self.collapsed else "chevrons-left",
                                                  T.c["sidebar_text"], 18))
         if hasattr(self, "theme_btn"):
             self.theme_btn.setIcon(icons.icon("sun" if T.is_dark else "moon", T.c["muted"], 20))
+            self.theme_btn.setAccessibleName(i18n.t("Açık temaya geç" if T.is_dark else "Koyu temaya geç"))
+        if hasattr(self, "search_icon"):
+            self.search_icon.setIcon(icons.icon("search", T.c["faint"], 16))
         if hasattr(self, "avatar"):
             self.avatar.setStyleSheet(f"background:{T.c['primary']}; color:{T.c['on_primary']}; border-radius:17px; "
                                       "font-weight:700;")
@@ -631,6 +659,8 @@ class MainWindow(QMainWindow):
             self.stack.addWidget(page)
         page = self.pages[key]
         self.current = key
+        if section := self.nav_sections.get(SECTION_OF.get(key)):
+            section[0].setChecked(True)
         if hasattr(self, "alert"):
             self._show_alerts()
         for k, b in self.nav_buttons.items():

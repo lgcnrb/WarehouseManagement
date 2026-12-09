@@ -9,6 +9,7 @@ Object.assign(L, {
   updateTitle: "Güncelleme", checkNow: "Şimdi kontrol et", updateUnknown: "Klasör ayarlanmamış",
   updateUnavailable: "Klasöre ulaşılamıyor", updateCurrent: "Yeni sürüm bulunamadı", updateAvailable: "Yeni sürüm var",
   releaseNotes: "Sürüm notları", releaseInfo: "Sürüm bilgileri",
+  githubProfile: "GitHub profili", projectRepository: "Proje deposu",
   updateDesktop: "Güncellemeyi sunucu bilgisayardaki masaüstü uygulamasından başlatın.",
   generalSettings: "Genel", stockSettings: "Stok ve denetim", dataSettings: "Veri ve yedek",
   notifySettings: "Bildirim ve arka plan", supportSettings: "Destek", aboutSettings: "Hakkında",
@@ -75,9 +76,9 @@ ROUTES.settings = async (root, section = "general", sub = "") => {
   }
   if (section === "general") {
     const dataset = document.documentElement.dataset;
-    const theme = sel(META.themes.map(([key, title]) => [key, tr(title)]), dataset.theme, { id: "settings-theme" });
+    const theme = sel(META.themes.map(([key, title]) => [key, tr(title)]), dataset.themePreference, { id: "settings-theme" });
     const accent = sel(META.accents.map(([key, title]) => [key, tr(title)]), dataset.accent);
-    const sync = () => { theme.value = dataset.theme; accent.value = dataset.accent; accent.disabled = !["light", "dark"].includes(theme.value); };
+    const sync = () => { theme.value = dataset.themePreference; accent.value = dataset.accent; accent.disabled = !["system", "light", "dark"].includes(theme.value); };
     sync();
     theme.onchange = accent.onchange = () => applyTheme(theme.value, accent.value, true);
     theme.addEventListener("wms-theme-change", sync);
@@ -134,6 +135,12 @@ ROUTES.settings = async (root, section = "general", sub = "") => {
     const guide = linkBtn(t("guideOpen"), "list", "/api/guide", "primary");
     guide.target = "_blank"; guide.rel = "noopener";
     const author = h("a", { href: about.author_url, target: "_blank", rel: "noopener", text: about.author });
+    const repository = linkBtn(t("projectRepository"), "archive", about.project_url);
+    const profile = linkBtn(t("githubProfile"), "user", about.author_url);
+    for (const link of [repository, profile]) {
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+    }
     const hero = h("div", { class: "about-hero" }, h("img", { src: "icon.svg", alt: "" }),
       h("div", { class: "col" }, h("h2", { text: t("app") }), h("div", { class: "muted", text: about.tagline }),
         h("div", { class: "bar" }, pill(`${t("versionName")} ${about.version}`, "primary"),
@@ -158,6 +165,7 @@ ROUTES.settings = async (root, section = "general", sub = "") => {
       (about.release_history || []).map(([version, items]) =>
         h("details", {}, h("summary", { text: version }), h("ul", {}, items.map(text => h("li", { text }))))));
     body.append(hero,
+    card("GitHub", `${about.author} · @${about.github_username}`, [], h("div", { class: "bar" }, repository, profile)),
     card(t("releaseInfo"), `${t("versionName")} ${about.version}`, [], history),
     card(t("updateTitle"), t("updateSub"), [check], updateStatus, notes),
     card(t("techTitle"), "", [], form([[t("appName2"), `${t("app")} ${about.version}`], [t("schemaVersion"), String(about.schema)],

@@ -5,6 +5,7 @@ import ssl
 import urllib.error
 import urllib.request
 from http.cookiejar import CookieJar
+from urllib.parse import urlencode
 
 import pytest
 from sqlalchemy import select
@@ -67,18 +68,84 @@ def test_part_quantities_show_separate_store_amounts_and_search_names(web):
         empty = catalog.save_product(s, None, {"name": "Stoksuz conta", "brand": "TEST", "code": "K-1"})
         inactive = catalog.save_product(s, None, {"name": "Pasif conta", "brand": "TEST", "code": "K-2"})
         empty_id = empty.id
+        sku, empty_sku = s.get(Product, pid).sku, empty.sku
         catalog.deactivate_product(s, inactive.id, "Test")
     client = Client(srv)
     assert client.req("/api/r/part_quantities")[0] == 401
     assert client.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 200
     rows = client.req("/api/r/part_quantities")[1]
     assert rows == [
-        {"id": pid, "name": "Rulman", "main_qty": 10, "small_qty": 1},
-        {"id": empty_id, "name": "Stoksuz conta", "main_qty": 0, "small_qty": 0},
+        {"id": pid, "name": "Rulman", "sku": sku, "main_qty": 10, "small_qty": 1, "photo_slots": []},
+        {"id": empty_id, "name": "Stoksuz conta", "sku": empty_sku, "main_qty": 0, "small_qty": 0, "photo_slots": []},
     ]
     assert [row["id"] for row in client.req("/api/r/part_quantities?q=RULMAN")[1]] == [pid]
     assert client.req("/api/r/part_quantities?q=6204")[1] == []
     assert client.req("/api/r/part_quantities?q=SKF")[1] == []
+
+
+def test_shared_part_stock_filters_and_page_size(web):
+    from wms.ui.base import Context
+    from wms.ui.pages.stock import PartQuantitiesPage
+
+    srv, eng, pid, _, _ = web
+    with session_scope(eng) as s:
+        category = catalog.save_category(s, None, "Rulmanlar", [], "RLM")
+        cid = category.id
+        part = s.get(Product, pid)
+        part.category_id = cid
+        part.name = "İğneli rulman"
+        part.photo = "qa.jpg"
+        sku = part.sku
+        stock.receive(s, pid, 3, "KUCUK", user="admin")
+        s.add_all(Product(name=f"Yedek {i:02}", brand="TEST", code=f"DEMO-{i}", sku=f"TST-{i:04}") for i in range(40))
+
+    client = Client(srv)
+    endpoint = "/api/r/part_stock_catalog"
+    assert client.req(endpoint)[0] == 401
+    assert client.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 200
+    first = client.req(endpoint)[1]
+    last = client.req(endpoint + "?page=1000")[1]
+    assert (first["page"], first["total"], len(first["rows"]), len(last["rows"]), last["page"]) == (0, 41, 40, 1, 1)
+    filters = {"q": "igneli", "warehouse": "both", "category": cid, "brand": "SKF", "photo": "yes",
+               "min_main": "10", "min_small": "2,5", "sort": "small"}
+    result = client.req(endpoint + "?" + urlencode(filters))[1]
+    assert result["total"] == 1 and result["categories"] == [[cid, "Rulmanlar"]]
+    assert [(r["id"], r["main_qty"], r["small_qty"], r["photo_slots"]) for r in result["rows"]] == [(pid, 10, 3, [1])]
+    assert "photos" not in result["rows"][0]
+    assert client.req(endpoint + "?" + urlencode({"q": sku.lower()}))[1]["rows"][0]["id"] == pid
+    assert client.req(endpoint + "?min_small=nan")[0] == 400
+    assert client.req(endpoint + "?min_small=-1")[0] == 400
+    assert client.req(endpoint + "?min_small=4")[1]["total"] == 0
+
+    page = PartQuantitiesPage(Context(eng, {"username": "admin", "role": "ADMIN"}))
+    page.refresh()
+    assert len(page._parts) == first["page_size"]
+    page._move_page(1)
+    assert [row["id"] for row in page._parts] == [row["id"] for row in last["rows"]]
+    page.search.setText(filters["q"])
+    page.warehouse.setCurrentIndex(page.warehouse.findData("both"))
+    page.category.setCurrentIndex(page.category.findData(cid))
+    page.brand.setCurrentIndex(page.brand.findData("SKF"))
+    page.photo.setCurrentIndex(page.photo.findData("yes"))
+    page.min_main.setValue(10)
+    page.min_small.setValue(2.5)
+    page.sort.setCurrentIndex(page.sort.findData("small"))
+    assert [(r["id"], r["main_qty"], r["small_qty"]) for r in page._parts] == [(pid, 10, 3)]
+    assert page._page == 0
+    page._reset_filters()
+    assert page._total == 41 and len(page._parts) == 40 and page.min_main.value() == 0
+    page.close()
+
+
+def test_dashboard_period_bounds(web):
+    client = Client(web[0])
+    assert client.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 200
+    for days in (7, 30, 90):
+        status, dashboard, _ = client.req(f"/api/r/dashboard?days={days}&heat=KUCUK")
+        assert status == 200
+        assert len(dashboard["trend"]["labels"]) == days
+    for days in (0, 91, 10**12):
+        assert client.req(f"/api/r/dashboard?days={days}")[0] == 400
 
 
 def test_dashboard_category_chart_renders_nonempty_data():
@@ -96,8 +163,8 @@ const source = require('node:fs').readFileSync(process.argv[1], 'utf8');
 const chart = source.slice(source.indexOf('function donutChart('), source.indexOf('function hbars('));
 const h = (tag, attrs, ...children) => ({ tag, attrs, children });
 const svgEl = (tag, attrs) => ({ tag, attrs, children: [], append(child) { this.children.push(child); } });
-const donut = new Function('h', 'svgEl', 'tr', 'fmt', 'css', chart + '\\nreturn donutChart;')(
-  h, svgEl, String, String, String);
+const donut = new Function('h', 'svgEl', 'tr', 'fmt', chart + '\\nreturn donutChart;')(
+  h, svgEl, String, String);
 const tooltip = donut([['Bearings', 8], ['Belts', 2]]).children[0].children[0].children[0];
 assert.equal(tooltip.textContent, 'Bearings: 8 (80%)');
 """
@@ -134,6 +201,8 @@ def test_web_catalog_lists_ifs_and_second_photo(web, tmp_path, monkeypatch):
     assert admin.req("/api/w/product_photo", body)[0] == 200
     card = operator.req(f"/api/product?id={pid}")[1]
     assert card["photo_slots"] == [2] and "photos" not in card
+    part = next(r for r in operator.req("/api/r/part_quantities")[1] if r["id"] == pid)
+    assert part["photo_slots"] == [2] and "photos" not in part
     status, raw, headers = operator.req(f"/api/photo?id={pid}&slot=2", raw=True)
     assert status == 200 and headers["Content-Type"] == "image/jpeg" and raw.startswith(b"\xff\xd8")
 
@@ -192,6 +261,9 @@ def test_about_and_guide_web_access(web):
     assert admin.req("/api/login", {"username": "admin", "password": "admin12345"})[0] == 200
     about = admin.req("/api/about")[1]
     assert about["schema"] >= 20 and about["version"] and "license" not in about
+    assert about["github_username"] == "lgcnrb"
+    assert about["author_url"] == "https://github.com/lgcnrb"
+    assert about["project_url"] == "https://github.com/lgcnrb/WarehouseManagement"
     assert about["release_history"][0][0] == about["version"]
     assert "1.1.x" in dict(about["release_history"])
     from wms.about import COMPONENTS                         # the same list, tagline and copyright as the desktop
@@ -601,7 +673,7 @@ def test_full_ui_pages_follow_roles_and_never_send_money(web):
     me = c.req("/api/login", {"username": "ali", "password": "parola1234"})[1]
     keys = [n["key"] for n in me["nav"]]
     assert keys == ["dashboard", "stock", "part_quantities", "operations", "area_ops", "terminal", "stock_adjust"]
-    assert [n["group"] for n in me["nav"][3:]] == ["Depo işlemleri", "Saha işlemleri", "Saha işlemleri", "Stok kontrolü"]
+    assert {n["group"] for n in me["nav"][3:]} == {"Depo işlemleri"}
     blobs = {}
     for path in ("/api/dashboard", "/api/stock?q=rulman", "/api/r/part_quantities", "/api/movements?days=30", "/api/catalog",
                  f"/api/product?id={pid}", "/api/reports"):

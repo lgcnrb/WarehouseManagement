@@ -152,7 +152,7 @@ def test_navigation_badge_keeps_its_width_after_theme_swap(engine, monkeypatch):
     from wms.ui.theme import T, apply_theme
 
     app = QApplication.instance()
-    previous, accent = T.name, T.c.get("accent", "mavi")
+    previous, accent = T.preference, T.c.get("accent", "mavi")
     monkeypatch.setattr(MainWindow, "_startup_audit", lambda _self: None)
     monkeypatch.setattr(MainWindow, "_refresh_alerts", lambda _self: None)
     user = {"role": "ADMIN", "username": "admin", "full_name": "Admin", "role_label": "Yönetici"}
@@ -175,6 +175,38 @@ def test_navigation_badge_keeps_its_width_after_theme_swap(engine, monkeypatch):
         apply_theme(app, previous, accent)
 
 
+def test_sidebar_groups_open_on_navigation_and_keep_their_state_in_mini_mode(engine, monkeypatch):
+    from PyQt6.QtWidgets import QApplication
+    from wms.ui.base import Context
+    from wms.ui.main_window import MainWindow
+
+    monkeypatch.setattr(MainWindow, "_refresh_alerts", lambda self: None)
+    monkeypatch.setattr(MainWindow, "_startup_audit", lambda self: None)
+    user = {"role": "ADMIN", "username": "admin", "full_name": "Admin", "role_label": "Yönetici"}
+    window = MainWindow(Context(engine, user), QApplication.instance())
+    try:
+        window.collapsed = False
+        window._apply_sidebar()
+        window.show()
+        assert {section for section, (heading, _) in window.nav_sections.items() if heading.isChecked()} == {
+            "Genel", "Depo işlemleri",
+        }
+        heading, group = window.nav_sections["Tanımlar"]
+        assert group.isHidden()
+        window.ctx.navigate.emit("locations", {})
+        assert heading.isChecked() and group.isVisible()
+        heading.click()
+        assert not heading.isChecked() and group.isHidden()
+        window.collapsed = True
+        window._apply_sidebar()
+        assert heading.isHidden() and group.isVisible()
+        window.collapsed = False
+        window._apply_sidebar()
+        assert heading.isVisible() and group.isHidden()
+    finally:
+        window.close()
+
+
 def test_desktop_theme_contrast_and_native_palette():
     from PyQt6.QtGui import QPalette
     from PyQt6.QtWidgets import QApplication
@@ -191,9 +223,30 @@ def test_desktop_theme_contrast_and_native_palette():
                     ("faint", "surface2"), ("muted", "bg"), ("primary", "surface"),
                     ("on_primary", "primary"), ("on_primary", "primary_hover"), ("text", "selection"),
                     ("success", "success_soft"), ("warning", "warning_soft"), ("danger", "danger_soft"),
+                    ("on_danger", "danger"), ("text", "chrome"), ("text", "control_hover"),
+                    ("nav_active_text", "nav_active"),
                 ):
                     assert contrast(c[foreground], c[background]) >= 4.5, (theme, color, foreground, background)
                 assert app.palette().color(QPalette.ColorRole.Base).name().lower() == c["surface"].lower()
+    finally:
+        apply_theme(app, previous, accent)
+
+
+def test_system_theme_retains_preference_and_accent():
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtWidgets import QApplication
+    from wms.ui.theme import T, apply_theme
+
+    app = QApplication.instance()
+    previous, accent = T.preference, T.c.get("accent", "mavi")
+    hints = app.styleHints()
+    try:
+        apply_theme(app, "system", "mor")
+        assert T.preference == "system" and T.c["accent"] == "mor"
+        assert T.name == ("dark" if hints.colorScheme() == Qt.ColorScheme.Dark else "light")
+        apply_theme(app, "dark", "mor")
+        hints.colorSchemeChanged.emit(Qt.ColorScheme.Light)
+        assert (T.preference, T.name, T.c["accent"]) == ("dark", "dark", "mor")
     finally:
         apply_theme(app, previous, accent)
 

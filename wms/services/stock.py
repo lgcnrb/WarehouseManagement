@@ -9,6 +9,7 @@ lots. All movements of the same operation carry the same `op_id` and are cancell
 """
 import math
 import re
+import unicodedata
 import uuid
 import weakref
 from collections import defaultdict
@@ -641,19 +642,78 @@ def product_totals(s: Session) -> dict[int, dict]:
     return {pid: {k: units.norm(v) for k, v in d.items()} for pid, d in res.items()}
 
 
-def part_quantities(s: Session, text: str = "") -> list[dict]:
-    """One row per active part, with a separate available quantity for each store."""
+PART_STOCK_PAGE_SIZE = 40
+PART_STOCK_WAREHOUSES = (("all", "Tüm parçalar"), ("main", "Ana depoda stok var"), ("small", "Küçük depoda stok var"),
+                         ("both", "İki depoda da stok var"), ("empty", "İki depoda da stok yok"))
+PART_STOCK_SORTS = (("name", "Parça adına göre"), ("main", "Ana depo: çoktan aza"), ("small", "Küçük depo: çoktan aza"))
+PART_STOCK_PHOTOS = (("", "Tümü"), ("yes", "Fotoğraf kaydı var"), ("no", "Fotoğraf kaydı yok"))
+
+
+def _part_stock_rows(s: Session) -> list[dict]:
     from .reports import tr_lower
 
-    query = tr_lower(text.strip())
     warehouses = dict(s.execute(select(Warehouse.code, Warehouse.id)).all())
     main, small = warehouses["ANA"], warehouses["KUCUK"]
     quantities = available_map(s)
-    products = select(Product.id, Product.name).where(Product.active.is_(True)).order_by(Product.id)
-    rows = [{"id": pid, "name": name, "main_qty": quantities.get((pid, main), 0),
-             "small_qty": quantities.get((pid, small), 0)}
-            for pid, name in s.execute(products) if not query or query in tr_lower(name)]
+    products = (select(Product.id, Product.name, Product.sku, Product.code, Product.photo, Product.photo2, Product.photo3,
+                       Product.category_id, Category.name, Product.brand)
+                .outerjoin(Category, Product.category_id == Category.id)
+                .where(Product.active.is_(True)).order_by(Product.id))
+    rows = [{"id": pid, "name": name, "sku": sku or code, "main_qty": quantities.get((pid, main), 0),
+             "small_qty": quantities.get((pid, small), 0), "photos": (photo, photo2, photo3),
+             "category_id": cid, "category": category, "brand": brand}
+            for pid, name, sku, code, photo, photo2, photo3, cid, category, brand in s.execute(products)]
     return sorted(rows, key=lambda row: tr_lower(row["name"]))
+
+
+def part_quantities(s: Session, text: str = "") -> list[dict]:
+    """One row per active part. The legacy search matches the part name."""
+    from .reports import tr_lower
+
+    query = tr_lower(text.strip())
+    return [{key: row[key] for key in ("id", "name", "sku", "main_qty", "small_qty", "photos")}
+            for row in _part_stock_rows(s) if not query or query in tr_lower(row["name"])]
+
+
+def part_stock_catalog(s: Session, *, text="", warehouse="all", sort="name", category=None, brand="", photo="",
+                       min_main=0.0, min_small=0.0, page=0) -> dict:
+    """Read-only filters and paging shared by the desktop and web part stock grids."""
+    from .reports import tr_lower
+
+    if (warehouse not in dict(PART_STOCK_WAREHOUSES) or sort not in dict(PART_STOCK_SORTS)
+            or photo not in dict(PART_STOCK_PHOTOS)):
+        raise ValueError("Invalid part stock filter")
+    if any(not math.isfinite(value) or value < 0 for value in (min_main, min_small)):
+        raise ValueError("Invalid minimum stock quantity")
+
+    def fold(value):
+        return "".join(c for c in unicodedata.normalize("NFD", tr_lower(value)).replace("ı", "i")
+                       if not unicodedata.combining(c))
+
+    query = fold(text.strip())
+    rows = _part_stock_rows(s)
+    categories = {row["category_id"]: row["category"] for row in rows if row["category_id"] and row["category"]}
+    brands = {row["brand"] for row in rows if row["brand"]}
+
+    def matches(row):
+        main, small = row["main_qty"], row["small_qty"]
+        if not ({"all": True, "main": main > 0, "small": small > 0, "both": main > 0 and small > 0,
+                 "empty": main <= 0 and small <= 0}[warehouse]):
+            return False
+        return (main >= min_main and small >= min_small
+                and (category is None or category == row["category_id"])
+                and (not brand or row["brand"] == brand)
+                and (not photo or any(row["photos"]) == (photo == "yes"))
+                and (not query or query in fold(row["name"]) or query in fold(row["sku"])))
+
+    results = [row for row in rows if matches(row)]
+    if sort != "name":
+        results.sort(key=lambda row: -row[f"{sort}_qty"])
+    page = max(0, min(page, (len(results) - 1) // PART_STOCK_PAGE_SIZE))
+    start = page * PART_STOCK_PAGE_SIZE
+    return {"rows": results[start:start + PART_STOCK_PAGE_SIZE], "total": len(results), "page": page,
+            "page_size": PART_STOCK_PAGE_SIZE, "categories": sorted(categories.items(), key=lambda item: (tr_lower(item[1]), item[0])),
+            "brands": sorted(brands, key=lambda name: (tr_lower(name), name))}
 
 
 def in_transit(s: Session, product_id: int, which: str = "all") -> float:

@@ -1,6 +1,6 @@
 # Warehouse Management — Illustrated User Guide
 
-**Version 2.0.4** · Stock, location, usage and cycle-count tracking for a maintenance / spare-parts store
+**Version 2.0.10** · Stock, location, usage and cycle-count tracking for a maintenance / spare-parts store
 
 > The screenshots were taken with the sample factory dataset (automotive supplier: press, welding, paint shop,
 > assembly, machining, plastic injection). Your screens show your own product, shelf and machine names.
@@ -96,11 +96,11 @@ Counting is separate: when a manager opens a shelf for counting, enter what you 
 | Min / max (critical stock) | **Definitions → Stock rules** |
 | Receive goods | **Warehouse operations → Operations → 1 · Goods arrived** |
 | Put a package on a shelf | **Operations → 2 · Put on shelf** |
-| Issue, use or return a part | **Field operations → Give to area** |
+| Issue, use or return a part | **Warehouse operations → Give to area** |
 | Move main → line-side store | **Operations → 3 · Send to line-side store** |
 | Print labels | **Warehouse operations → Labels** |
-| Counting or reservations | **Stock control → Counting / Reservations** |
-| Scan parts in the field | **Field operations → Field terminal** |
+| Counting or reservations | **Warehouse operations → Counting / Reservations** |
+| Scan parts in the field | **Warehouse operations → Field terminal** |
 | Empty / reorganise a shelf at once | **Operations → Address transfer** |
 | Equipment: who has it, where, calibration | **Records → Equipment** |
 | Lists (brand, supplier, technical value, person…) | **Definitions → Lists** |
@@ -215,7 +215,8 @@ Menus and buttons you have no permission for are hidden or greyed out. The admin
 
 ![Product info and online research](guide/en/26_product_info.png)
 
-- **Left menu** is ordered by workflow: *General → Warehouse operations → Records → Definitions → System*. Number
+- **Left menu** headings expand or collapse each group. **General** and **Warehouse operations** start open.
+  Opening a page from search also expands its group. Number
   badges on the menu show pending work (e.g. packages waiting for putaway). **Collapse menu** at the bottom (Ctrl+B)
   leaves only the icons. Some pages are a tab of a related page: **Address transfer** → *Operations*, **Audit log** →
   *Users*, **Web server** → *Settings* (a user who cannot open that page keeps it in the menu; e.g. engineers find the
@@ -311,7 +312,7 @@ you.
 
 **When:** a technician asks for a part for a machine.
 
-1. Open **Field operations → Give to area → 1 · Issue to area**.
+1. Open **Warehouse operations → Give to area → 1 · Issue to area**.
 2. Scan the package label or pick a product from **Line-side stock** on the left. Check the destination area and enter the quantity (`2`). Choose the machine later in *Used*.
 3. **Save**.
 
@@ -535,7 +536,7 @@ Main ──Send──► Line-side store ──Give to area──► Equipment a
                      └────────────Used (directly)─────────────────────────────► deducted
 ```
 
-Open **Field operations → Give to area**. The product list is on the left, with the form and product details on the right. Search by stock code, product name, brand or manufacturer code. Select one or more values in **Category** and **Brand**. Use **Clear** to reset your search and filters. Scan lot labels in the form's scan box.
+Open **Warehouse operations → Give to area**. The product list is on the left, with the form and product details on the right. Search by stock code, product name, brand or manufacturer code. Select one or more values in **Category** and **Brand**. Use **Clear** to reset your search and filters. Scan lot labels in the form's scan box.
 
 Items are issued to an area only from the **line-side store**. If the part is in the main warehouse, first send it
 with **Warehouse operations → Operations → 3 · Send to line-side store**. Parts can still be consumed directly from the main warehouse (e.g. a
@@ -688,7 +689,7 @@ The screen is laid out for phones and also works in a PC browser; it follows the
    firewall asks on first start, allow it for **Private networks**.
 2. **Users → Edit:** tick **May sign in to the web UI** for the people who will use it. On the web everyone works with
    their own user name, password and **the same permissions**; removing the permission ends the session at once.
-3. On the phone open the address shown in the settings or **scan the QR** (e.g. `https://192.168.1.44:8443`). On the
+3. On the phone open the address shown in the settings or **scan the QR** (e.g. `https://192.168.50.20:8443`). On the
    first connection the browser says *the connection is not private*: it is this computer's own certificate — continue
    with **Advanced → Proceed** (the fingerprint is shown in the settings).
 
@@ -699,9 +700,7 @@ it opens from ☰); only the pages the user is allowed to see are shown. **Setti
 | Menu | On the web |
 |---|---|
 | **General** | Dashboard (cards, in / out chart, critical products, transfer suggestion, recent movements); Stock status (search, warehouse filter, export to Excel). |
-| **Warehouse operations** | Operations (*Goods arrived*, *Put on shelf*, *Send to line-side store*, *Address transfer*) and Labels. |
-| **Field operations** | Give to area (*Issue to area*, *Used*, *Bring back unused*) and Field terminal. |
-| **Stock control** | Counting and Reservations. |
+| **Warehouse operations** | Operations, Labels, Give to area, Field terminal, Counting and Reservations. |
 | **Records** | Movements (**Undo** with a reason, Excel). Reports (11 reports, download Excel). Equipment (list, details, photos). Audit log. |
 | **Definitions** | Products (new / edit: category fields, assigned locations, min / target, barcodes, equivalents, shelf life, **photo upload**, deactivate; Categories; import from / export to Excel). Stock rules (edit, suggestion from usage). Locations (add, bulk create). Machines (new / edit, fitting parts). Lists. |
 | **System** | Users (new, edit, web access, reset password, unlock, delete, recent activity, role permissions, audit log). Settings (appearance, thresholds, backup, **Web server**). |
@@ -781,6 +780,8 @@ Duplicate entry, Not carried out (cancelled), Other.* Reasons are collected in *
 ## 16. Records: Stock, Movements, Reports, Audit
 
 ### Stock status
+
+**General → Stock by part** shows one card per part with its name, stock code, photo when available, and the available quantity in each store. Search by part name.
 
 ![Stock status](guide/en/02_stock.png)
 

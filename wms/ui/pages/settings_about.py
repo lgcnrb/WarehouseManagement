@@ -5,11 +5,12 @@
 import platform
 import sys
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QUrl
+from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout
 
 from ...about import COMPONENTS, LEGAL, TAGLINE, copyright_line
-from ...config import APP_NAME, AUTHOR, DATA_DIR, VERSION
+from ...config import APP_NAME, AUTHOR, AUTHOR_URL, DATA_DIR, GITHUB_USERNAME, PROJECT_URL, VERSION
 from ..widgets import Badge, Card, button, flow_host, label
 
 
@@ -56,6 +57,15 @@ class AboutSection:
         h.addLayout(col, 1)
         lay.addWidget(hero)
 
+        github = Card("GitHub", f"{AUTHOR} · @{GITHUB_USERNAME}", icon_name="user")
+        github_actions = flow_host(8)
+        github.body.addWidget(github_actions)
+        for text, icon, url in (("Proje deposu", "archive", PROJECT_URL), ("GitHub profili", "user", AUTHOR_URL)):
+            action = button(text, icon, tip=url)
+            action.clicked.connect(lambda _checked=False, target=url: QDesktopServices.openUrl(QUrl(target)))
+            github_actions.layout().addWidget(action)
+        lay.addWidget(github)
+
         from ...help import release_history, release_notes_file
         from ..base import show_guide
         release = Card("Sürüm bilgileri", f"Sürüm {VERSION}", icon_name="info")
@@ -101,7 +111,6 @@ class AboutSection:
         for title, icon, callback in [
             ("Destek araçları", "activity", lambda: self.select_section("support")),
             ("Veri klasörü", "archive", self.open_data_dir),
-            ("GitHub sayfası", "upload", self.open_github),
         ]:
             action = button(title, icon)
             action.clicked.connect(callback)

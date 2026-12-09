@@ -35,3 +35,20 @@ def test_package_contains_the_texts(tmp_path, monkeypatch):
     for f in (ROOT / "LICENSE", *(ROOT / "docs" / "legal").iterdir()):
         (folder / f.name).write_bytes(f.read_bytes())
     assert "MIT License" in about.legal_text("terms") and "KVKK" in about.legal_text("privacy", "en")
+
+
+def test_github_card_opens_distinct_destinations(engine, monkeypatch):
+    from PyQt6.QtGui import QDesktopServices
+    from PyQt6.QtWidgets import QPushButton
+    from wms.ui.base import Context
+    from wms.ui.pages.settings import SettingsPage
+
+    opened = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()))
+    page = SettingsPage(Context(engine, {"username": "test", "full_name": "Test", "role": "ADMIN"}))
+    page.select_section("about")
+    buttons = {button.text(): button for button in page.findChildren(QPushButton)}
+    buttons["Proje deposu"].click()
+    buttons["GitHub profili"].click()
+    assert opened == ["https://github.com/lgcnrb/WarehouseManagement", "https://github.com/lgcnrb"]
+    page.close()

@@ -774,12 +774,13 @@ class _Handler(BaseHTTPRequestHandler):
     def api_get_about(self, _q):
         import platform
         from .. import about
-        from ..config import AUTHOR, AUTHOR_URL, VERSION
+        from ..config import AUTHOR, AUTHOR_URL, GITHUB_USERNAME, PROJECT_URL, VERSION
         from ..db import SCHEMA_VERSION
         from ..help import release_history
         self._administrator()
         self._act = "VIEW"
         self._send_json({"version": VERSION, "schema": SCHEMA_VERSION, "author": AUTHOR, "author_url": AUTHOR_URL,
+                         "github_username": GITHUB_USERNAME, "project_url": PROJECT_URL,
                          "release_history": list(release_history().items()),
                          "runtime": f"Python {platform.python_version()}",
                          "system": f"{platform.system()} {platform.release()} ({platform.machine()})",

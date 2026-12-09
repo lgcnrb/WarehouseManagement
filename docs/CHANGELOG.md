@@ -2,6 +2,38 @@
 
 Newest first. "Schema N" means the database is upgraded to version N automatically on the first start, after a backup.
 
+## 2.0.10
+
+- Refined the shared dark theme with more neutral graphite surfaces.
+- On Windows 11 the native main-window title bar matches the app toolbar in light and dark themes.
+
+## 2.0.9
+
+- Refreshed shared desktop and web styles and added a theme setting that follows the device's light or dark mode.
+- Stock by part uses the same filters on desktop and web, including category, brand, photo status and per-store minimum quantities. Each page contains up to 40 cards.
+- Mobile web tables can be sorted by column in ascending or descending order while displayed as cards.
+
+## 2.0.8
+
+- The web dashboard gives users quick access to the warehouse actions available to their role.
+- Stock by part supports part-name and stock-code search, warehouse filters, quantity sorting, pagination and direct access to product details.
+- About includes a GitHub card with links to the project repository and developer profile on desktop and web.
+
+## 2.0.7
+
+- Refined the desktop and web themes, including clearer headings, card layouts, keyboard focus and compact navigation.
+- The web dashboard preserves the selected period and warehouse during refreshes, ignores stale responses and keeps the last loaded data visible when the server is unreachable.
+- Web operations report when a write could not be confirmed so users can check the records before retrying.
+
+## 2.0.6
+
+- Stock by part uses a responsive card grid on desktop and web. Each card shows the part name, stock code, available quantities by store, and an existing product photo when available.
+
+## 2.0.5
+
+- Fixed the web dashboard category chart when stock data is present.
+- Added a read-only Stock by part page to the desktop and web menus. It shows each part name and separate available quantities for both stores.
+
 ## 2.0.4
 
 - The sidebar groups receiving, transfers and labels under Warehouse operations, area work and the field terminal under Field operations, and counting and reservations under Stock control.

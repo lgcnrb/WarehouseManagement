@@ -1,6 +1,38 @@
 # Sürüm notları
 
-**Sürüm 2.0.4**
+**Sürüm 2.0.10**
+
+## 2.0.10
+
+- Ortak koyu temanın yüzeyleri daha nötr antrasit tonlarına taşındı.
+- Windows 11’de ana pencerenin yerleşik başlık çubuğu açık ve koyu temada uygulama üst çubuğuyla aynı rengi kullanır.
+
+## 2.0.9
+
+- Web ve masaüstünün ortak renkleri, menüleri, kartları ve formları yenilendi. Sistem teması cihazın açık veya koyu modunu izler.
+- Parça stoklarında kategori, marka, fotoğraf kaydı ve her depo için en az miktar filtreleri iki uygulamada aynı çalışır. Sayfa başına en çok 40 kart gösterilir.
+- Mobil webde kart olarak görünen tablolar sütuna göre artan veya azalan sıralanabilir.
+
+## 2.0.8
+
+- Web ana panelinde kullanıcı yetkilerine uygun hızlı işlem kısayolları bulunur.
+- Parça stoklarında adla veya stok koduyla arama, depo filtresi, miktara göre sıralama ve sayfalama yapılabilir. Ürün bilgisi doğrudan karttan açılır.
+- Web ve masaüstündeki Hakkında ekranında proje deposunu ve geliştirici profilini açan bir GitHub kartı bulunur.
+
+## 2.0.7
+
+- Web ve masaüstü temalarında başlıklar, kartlar, menüler ve klavye odak göstergeleri iyileştirildi.
+- Web ana paneli yenilenirken dönem ve depo seçimi korunur. Bağlantı kesildiğinde son yüklenen bilgiler uyarıyla gösterilir.
+- Bir web kayıt işleminin sonucu doğrulanamazsa, yeniden denemeden önce kayıtların kontrol edilmesi istenir.
+
+## 2.0.6
+
+- **Parça stokları** kartlarında parça adı, stok kodu, varsa ürün fotoğrafı ve iki deponun kullanılabilir miktarları ayrı ayrı görünür.
+
+## 2.0.5
+
+- Stok verisi varken web ana panelinin açılmasını engelleyen kategori grafiği hatası giderildi.
+- Web ve masaüstüne **Parça stokları** sayfası eklendi. Parça adına göre arayın ve iki deponun kullanılabilir miktarını ayrı sütunlarda görün.
 
 ## 2.0.4
 

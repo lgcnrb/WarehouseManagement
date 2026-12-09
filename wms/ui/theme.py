@@ -3,36 +3,35 @@
 # SPDX-License-Identifier: MIT
 """Theme system: light / dark colour palettes and the global QSS."""
 import re
+import sys
 import tempfile
 from functools import lru_cache
 from pathlib import Path
-from PyQt6.QtCore import QObject, pyqtSignal
-from PyQt6.QtGui import QColor, QFontDatabase, QPalette
+from PyQt6.QtCore import QObject, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QFontDatabase, QGuiApplication, QPalette
 
-# Light / Dark follow the Windows 11 (Fluent) palette: neutral grey window ("Mica"), white / dark-grey cards, a
-# navigation pane in the window colour with a subtle selected item + accent indicator, and the default Windows
-# accent (#005FB8 on light, #60CDFF on dark — text on the dark accent is black, see on_color()).
+# Light and Dark share cool neutral surfaces and the saved Windows-style accent.
 # Sidebar tokens: sidebar (pane background), sidebar_hover, nav_active (selected item background), nav_active_text,
 # nav_indicator (accent bar of the selected item), sidebar_text (items), sidebar_strong (brand / user name),
 # sidebar_section (section headings).
 LIGHT = dict(
-    name="light", bg="#F3F3F3", surface="#FFFFFF", surface2="#F9F9F9", border="#E5E5E5", border2="#D1D1D1",
-    text="#1B1B1B", muted="#5F5F5F", faint="#8A8A8A", primary="#005FB8", primary_hover="#196EBF", primary_soft="#DCEBF8",
+    name="light", bg="#F1F5FA", surface="#FFFFFF", surface2="#F6F8FC", border="#DCE4EF", border2="#C5D0DF",
+    text="#152438", muted="#4C6075", faint="#62758B", primary="#005FB8", primary_hover="#196EBF", primary_soft="#DCEBF8",
     success="#0F7B0F", success_soft="#DFF6DD", warning="#9D5D00", warning_soft="#FFF4CE",
-    danger="#C42B1C", danger_soft="#FDE7E9", sidebar="#EEEEEE", sidebar_hover="#E3E3E3", sidebar_text="#3B3B3B",
-    sidebar_strong="#1B1B1B", sidebar_section="#6B6B6B", nav_active="#E0E0E0", nav_active_text="#1B1B1B",
+    danger="#C42B1C", danger_soft="#FDE7E9", sidebar="#E8EFF8", sidebar_hover="#DDE7F4", sidebar_text="#324963",
+    sidebar_strong="#152438", sidebar_section="#52677F", nav_active="#DCEBF8", nav_active_text="#152438",
     nav_indicator="#005FB8", on_primary="#FFFFFF",
-    grid="#EFEFEF", shadow="#000000",
+    grid="#E8EEF6", shadow="#152438",
     chart=["#0078D4", "#00B7C3", "#FFB900", "#E74856", "#8764B8", "#107C10", "#CA5010"],
 )
 DARK = dict(
-    name="dark", bg="#202020", surface="#2B2B2B", surface2="#323232", border="#3A3A3A", border2="#4A4A4A",
-    text="#FFFFFF", muted="#C5C5C5", faint="#8F8F8F", primary="#60CDFF", primary_hover="#5AB9E5", primary_soft="#24404F",
+    name="dark", bg="#171B23", surface="#202630", surface2="#282F3A", border="#343E4D", border2="#485569",
+    text="#F0F3F8", muted="#BEC8D6", faint="#9DAABB", primary="#60CDFF", primary_hover="#5AB9E5", primary_soft="#24404F",
     success="#6CCB5F", success_soft="#2A3A24", warning="#FCE100", warning_soft="#433519",
-    danger="#FF99A4", danger_soft="#442726", sidebar="#1C1C1C", sidebar_hover="#2D2D2D", sidebar_text="#E0E0E0",
-    sidebar_strong="#FFFFFF", sidebar_section="#9A9A9A", nav_active="#323232", nav_active_text="#FFFFFF",
+    danger="#FF99A4", danger_soft="#442726", sidebar="#151923", sidebar_hover="#252D39", sidebar_text="#D4DCE7",
+    sidebar_strong="#F0F3F8", sidebar_section="#A6B3C5", nav_active="#263847", nav_active_text="#F0F3F8",
     nav_indicator="#60CDFF", on_primary="#0B1220",
-    grid="#333333", shadow="#000000",
+    grid="#2A323F", shadow="#0A0D12",
     chart=["#60CDFF", "#4CE0C8", "#FFD54F", "#FF8A95", "#B4A0FF", "#6CCB5F", "#FF9C63"],
 )
 LIGHT["dark"], DARK["dark"] = False, True
@@ -69,6 +68,7 @@ PRESETS = {
         chart=["#569CD6", "#4EC9B0", "#DCDCAA", "#CE9178", "#C586C0", "#9CDCFE", "#B5CEA8"]),
 }
 THEMES = [("light", "Açık"), ("dark", "Koyu"), ("office", "Office"), ("vs_light", "VS Açık"), ("vs_dark", "VS Koyu")]
+THEME_CHOICES = [("system", "Sistem teması"), *THEMES]
 COUNTERPART = {"light": "dark", "dark": "light", "vs_light": "vs_dark", "vs_dark": "vs_light", "office": "vs_dark"}
 
 # Accent colours (Windows 11 accent palette): (light: main, hover, soft) · (dark: main, hover, soft).
@@ -81,33 +81,40 @@ ACCENTS = {
     "turuncu": ("Turuncu", ("#C04F00", "#CC5F12", "#FCEADB"), ("#FF9C63", "#E68C59", "#4A3122")),
 }
 DEFAULT_ACCENT = "mavi"
+DESIGN_SIZES = {"control_radius": "8px", "card_radius": "14px", "popup_radius": "12px", "toolbar_radius": "10px"}
 
 QSS = """
 QWidget { color: @text; }
 QMainWindow, QDialog { background: @bg; }
 QWidget#page, QWidget#scrollBody { background: @bg; }
 QScrollArea { border: none; background: @bg; }
-QToolTip { background: @surface; color: @text; border: 1px solid @border2; padding: 6px 8px; border-radius: 6px; }
+QToolTip { background: @surface; color: @text; border: 1px solid @border2; padding: 6px 8px; border-radius: @control_radius; }
 
 #sidebar { background: @sidebar; border-right: 1px solid @border; }
 #sidebar QLabel { color: @sidebar_text; background: transparent; }
 #brandTitle { color: @sidebar_strong; font-size: 15px; font-weight: 700; }
 #brandSub { color: @sidebar_section; font-size: 11px; }
-QPushButton[nav="true"] { text-align: left; padding: 3px 12px; min-height: 22px; border: none; border-left: 3px solid transparent; border-radius: 6px; color: @sidebar_text; background: transparent; font-weight: 500; }
+QPushButton[nav="true"] { text-align: left; padding: 3px 12px; min-height: 22px; border: none; border-left: 3px solid transparent; border-radius: @control_radius; color: @sidebar_text; background: transparent; font-weight: 500; }
 QPushButton[nav="true"]:hover { background: @sidebar_hover; color: @sidebar_strong; }
 QPushButton[nav="true"][active="true"] { background: @nav_active; color: @nav_active_text; font-weight: 600; border-left: 3px solid @nav_indicator; }
 QPushButton[nav="true"][mini="true"] { text-align: center; padding: 9px 0px; }
 #navScroll, #navBody { background: transparent; border: none; }
 #navScroll QScrollBar:vertical { width: 6px; }
-#sidebar QLabel#navSection { color: @sidebar_section; font-size: 10px; font-weight: 700; letter-spacing: 1px; padding: 5px 0px 1px 12px; }
+#sidebar QToolButton#navSection { color: @sidebar_section; background: transparent; border: 1px solid transparent; border-radius: 5px;
+    font-size: 10px; font-weight: 700; letter-spacing: 1px; padding: 5px 10px; text-align: left; }
+#sidebar QToolButton#navSection:hover { background: @sidebar_hover; color: @sidebar_strong; }
+#sidebar QToolButton#navSection:focus { border: 1px solid @focus; }
 #sidebar QLabel#navBadge { background: @primary; color: @on_primary; border-radius: 10px; font-size: 11px; font-weight: 700; padding: 0px 4px; }
 #sidebar QLabel#navBadge[dot="true"] { border-radius: 4px; padding: 0px; }
-#userChip { background: @sidebar_hover; border-radius: 8px; }
+#userChip { background: @sidebar_hover; border-radius: @popup_radius; }
 #userChip QLabel { color: @sidebar_strong; background: transparent; }
 #userRole { color: @sidebar_section; font-size: 11px; }
 
-#topbar { background: @bg; border-bottom: 1px solid @border; }
-#card { background: @surface; border: 1px solid @border; border-radius: 8px; }
+#topbar { background: @chrome; border-bottom: 1px solid @border; }
+#pageHeader { border-bottom: 1px solid @border; }
+#card { background: @surface; border: 1px solid @border; border-radius: @card_radius; }
+#partQuantity { background: @surface2; border-radius: 6px; }
+#partQuantity[inStock="true"] { background: @primary_soft; }
 #card[alertTone="danger"] { border-top: 2px solid @danger; }
 #card[alertTone="warning"] { border-top: 2px solid @warning; }
 #card[clickable="true"]:hover { background: @surface2; border-color: @primary; }
@@ -118,7 +125,7 @@ QPushButton[nav="true"][mini="true"] { text-align: center; padding: 9px 0px; }
 #cardTitle { font-size: 14px; font-weight: 600; background: transparent; }
 QLabel { background: transparent; }
 QLabel[muted="true"] { color: @muted; }
-QLabel[h1="true"] { font-size: 22px; font-weight: 600; }
+QLabel[h1="true"] { font-size: 25px; font-weight: 700; }
 QLabel[h2="true"] { font-size: 15px; font-weight: 600; }
 QLabel[kpi="true"] { font-size: 26px; font-weight: 600; }
 QLabel[error="true"] { color: @danger; }
@@ -126,8 +133,8 @@ QLabel#loginErr { background: @danger_soft; color: @danger; border: 1px solid @d
 QLabel#reportTotals { background: @surface2; border: 1px solid @border2; border-radius: 6px; padding: 8px 12px; font-weight: 600; color: @text; }
 #reportGuide { background: @surface2; border: 1px solid @border2; border-left: 3px solid @primary; border-radius: 8px; }
 
-QPushButton { background: @surface; border: 1px solid @border2; border-radius: 6px; padding: 7px 14px; font-weight: 500; }
-QPushButton:hover { background: @surface2; }
+QPushButton { background: @surface; border: 1px solid @border2; border-radius: @control_radius; padding: 7px 14px; font-weight: 500; }
+QPushButton:hover { background: @control_hover; }
 QPushButton:focus { border-color: @focus; }
 QPushButton:pressed { background: @grid; color: @muted; }
 QPushButton:disabled { color: @faint; background: @surface2; border-color: @border; }
@@ -140,20 +147,20 @@ QPushButton[variant="ghost"] { background: transparent; border: none; color: @mu
 QPushButton[variant="ghost"]:hover { background: @grid; color: @text; }
 QPushButton[variant="link"] { background: transparent; border: none; color: @primary; padding: 2px 4px; font-weight: 600; }
 QPushButton[variant="link"]:hover { color: @primary_hover; text-decoration: underline; }
-QPushButton[seg="true"] { background: @surface; border: 1px solid @border2; border-radius: 6px; padding: 7px 14px; color: @muted; font-weight: 500; }
+QPushButton[seg="true"] { background: @surface; border: 1px solid @border2; border-radius: @control_radius; padding: 7px 14px; color: @muted; font-weight: 500; }
 QPushButton[seg="true"]:hover { background: @surface2; color: @text; }
 QPushButton[seg="true"]:checked { background: @primary_soft; border: 1px solid @primary; color: @text; font-weight: 600; }
 QPushButton[seg="true"][group="true"] { padding: 8px 18px; font-weight: 600; }
 QPushButton[seg="true"][group="true"]:checked { background: @primary; border: 1px solid @primary; color: @on_primary; }
 QPushButton[variant="primary"]:focus:enabled, QPushButton[seg="true"][group="true"]:checked:focus {
     border: 2px solid @on_primary; padding: 6px 13px; }
-QPushButton[nav="true"]:focus { border-bottom: 1px solid @sidebar_section; }
+QPushButton[nav="true"]:focus { border-bottom: 1px solid @focus; }
 QPushButton[variant="ghost"]:focus, QPushButton[variant="link"]:focus { background: @primary_soft; }
 QPushButton[variant="danger"]:focus, QPushButton[seg="true"]:focus { border-color: @focus; }
 
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QPlainTextEdit, QTextEdit {
-    background: @surface; border: 1px solid @border2; border-bottom: 1px solid @faint; border-radius: 6px; padding: 7px 10px; selection-background-color: @primary; selection-color: @on_primary; }
-QLineEdit:hover, QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover, QDateEdit:hover, QPlainTextEdit:hover { background: @surface2; }
+    background: @surface; border: 1px solid @border2; border-bottom: 1px solid @faint; border-radius: @control_radius; padding: 7px 10px; selection-background-color: @primary; selection-color: @on_primary; }
+QLineEdit:hover, QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover, QDateEdit:hover, QPlainTextEdit:hover { background: @control_hover; }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QDateEdit:focus, QPlainTextEdit:focus, QTextEdit:focus {
     background: @surface; border: 1px solid @border2; border-bottom: 2px solid @primary; padding-bottom: 6px; }
 QSpinBox QLineEdit, QDoubleSpinBox QLineEdit, QComboBox QLineEdit, QDateEdit QLineEdit { border: none; background: transparent; padding: 0px 0px 0px 4px; }
@@ -176,16 +183,17 @@ QPlainTextEdit:disabled, QTextEdit:disabled { background: @surface2; color: @dis
 QLineEdit[search="true"] { padding-left: 34px; background-position: left center; }
 QComboBox::drop-down { border: none; width: 26px; }
 QComboBox::down-arrow { image: url(@chevron); width: 12px; height: 12px; }
-QComboBox QAbstractItemView { background: @surface; border: 1px solid @border2; border-radius: 8px; selection-background-color: @primary_soft; selection-color: @text; padding: 4px; outline: 0; }
+QComboBox QAbstractItemView { background: @surface; border: 1px solid @border2; border-radius: @popup_radius; selection-background-color: @primary_soft; selection-color: @text; padding: 4px; outline: 0; }
 QCheckBox { spacing: 8px; }
 QCheckBox::indicator { width: 18px; height: 18px; border-radius: 4px; border: 1px solid @faint; background: @surface; }
 QCheckBox::indicator:hover { background: @surface2; }
 QCheckBox::indicator:checked { background: @primary; border: 1px solid @primary; image: url(@check); }
 QCheckBox:focus { background: @primary_soft; border-radius: 4px; }
 
-QTableWidget, QListWidget { background: @surface; border: 1px solid @border; border-radius: 8px; gridline-color: transparent;
+QTableWidget, QListWidget { background: @surface; border: 1px solid @border; border-radius: @toolbar_radius; gridline-color: transparent;
     alternate-background-color: @surface2; selection-background-color: @primary_soft; selection-color: @text; outline: 0; }
 QTableWidget::item { padding: 4px 10px; border-bottom: 1px solid @grid; }
+QLabel#partCardPhoto { background: @surface2; border-radius: 6px; }
 QTableWidget::item:hover { background: @surface2; }
 QTableWidget#countTable::item:hover { background: transparent; }
 QTableWidget::item:selected { background: @selection; color: @text; border-bottom: 1px solid @selection_edge; }
@@ -194,7 +202,7 @@ QListWidget::item:hover { background: @surface2; }
 QListWidget::item:selected { background: @selection; color: @text; }
 QTableWidget:focus, QListWidget:focus { border-color: @focus; }
 QHeaderView { background: transparent; }
-QHeaderView::section { background: @surface2; color: @text; border: none; border-bottom: 1px solid @border2; padding: 10px 12px; font-weight: 600; font-size: 12px; }
+QHeaderView::section { background: @chrome; color: @text; border: none; border-bottom: 1px solid @border2; padding: 10px 12px; font-weight: 700; font-size: 12px; }
 QTableCornerButton::section { background: @surface; border: none; }
 
 QScrollBar:vertical { background: @bg; width: 10px; margin: 2px; }
@@ -208,7 +216,7 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 
 QProgressBar { background: @grid; border: none; border-radius: 3px; max-height: 6px; min-height: 6px; text-align: center; color: transparent; }
 QProgressBar::chunk { border-radius: 3px; background: @primary; }
-QMenu { background: @surface; border: 1px solid @border2; border-radius: 8px; padding: 4px; }
+QMenu { background: @surface; border: 1px solid @border2; border-radius: @popup_radius; padding: 4px; }
 QMenu::item { padding: 7px 18px; border-radius: 4px; }
 QMenu::item:selected { background: @grid; color: @text; }
 QMenu::separator { height: 1px; background: @border; margin: 4px 6px; }
@@ -221,8 +229,7 @@ QListWidget#settingsNav[flat="true"] { background: transparent; border: none; pa
 QListWidget#settingsNav::item { padding: 8px 12px; margin: 1px 0px; border-radius: 6px; border-left: 3px solid transparent; color: @text; }
 QListWidget#settingsNav::item:hover { background: @grid; color: @text; }
 QListWidget#settingsNav::item:selected { background: @grid; color: @text; font-weight: 700; border-left: 3px solid @primary; }
-#aboutHero { background: @surface; border: 1px solid @border; border-radius: 8px; }
-#productHero { background: @surface; border: 1px solid @border; border-radius: 10px; }
+#aboutHero, #productHero { background: @surface; border: 1px solid @border; border-radius: @card_radius; }
 #photoSlot { background: @surface2; border: 1px dashed @border2; border-radius: 8px; }
 #photoSlot[filled="true"] { background: @surface2; border: 1px solid @border2; }
 #photoSlot[filled="true"]:hover { border-color: @primary; }
@@ -246,6 +253,7 @@ class _Theme(QObject):
     def __init__(self):
         super().__init__()
         self.c = dict(LIGHT)
+        self.preference = "light"
 
     @property
     def name(self) -> str:
@@ -282,7 +290,7 @@ def build_qss(c: dict, body_points: float = 10.5) -> str:
     ink = c["on_primary"]
     check = _asset(f"check_{ink[1:]}.svg", f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{ink}" '
                                 'stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>')
-    tokens = {**{k: v for k, v in c.items() if isinstance(v, str) and k not in ("accent", "name")}, "chevron": chevron,
+    tokens = {**DESIGN_SIZES, **{k: v for k, v in c.items() if isinstance(v, str) and k not in ("accent", "name")}, "chevron": chevron,
               "check": check}
     # Typography uses the same body-size preference across navigation, headings and tables.
     out = re.sub(r"font-size: (\d+)px", lambda m: f"font-size: {int(m[1]) * body_points / 14:.2f}pt", QSS)
@@ -315,6 +323,16 @@ def apply_theme(app, name: str = "light", accent: str | None = None):
         from PyQt6.QtCore import QSettings
         from ..config import APP_ORG
         accent = str(QSettings(APP_ORG, "WMS").value("accent", DEFAULT_ACCENT))
+    name = name if name in dict(THEME_CHOICES) else "light"
+    hints = app.styleHints()
+    T.preference = name
+    if hasattr(hints, "colorSchemeChanged") and not getattr(app, "_wms_system_theme", False):
+        hints.colorSchemeChanged.connect(lambda _: apply_theme(app, "system", T.c.get("accent"))
+                                         if T.preference == "system" else None)
+        app._wms_system_theme = True
+    if name == "system":
+        scheme = getattr(hints, "colorScheme", None)
+        name = "dark" if scheme is not None and scheme() == Qt.ColorScheme.Dark else "light"
     T.c = palette_for(name, accent)
     f = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont)
     f.setFamilies(BASE_FONT_FAMILIES)
@@ -323,6 +341,35 @@ def apply_theme(app, name: str = "light", accent: str | None = None):
     app.setPalette(_qt_palette(T.c))
     app.setStyleSheet(build_qss(T.c, f.pointSizeF()))
     T.changed.emit()
+
+
+def apply_window_frame(window, palette: dict):
+    """Match a native Windows 11 caption to the app chrome."""
+    if (sys.platform != "win32" or sys.getwindowsversion().build < 22000
+            or QGuiApplication.platformName() != "windows" or window.windowHandle() is None):
+        return
+
+    from ctypes import POINTER, byref, sizeof, windll
+    from ctypes.wintypes import DWORD, HWND, LONG
+
+    def color_ref(name):
+        color = QColor(name)
+        return color.red() | (color.green() << 8) | (color.blue() << 16)
+
+    try:
+        set_attribute = windll.dwmapi.DwmSetWindowAttribute
+    except (AttributeError, OSError):
+        return
+    set_attribute.argtypes = (HWND, DWORD, POINTER(DWORD), DWORD)
+    set_attribute.restype = LONG
+    handle = int(window.winId())
+    immersive_dark_mode, caption_color, text_color = 20, 35, 36  # DWMWINDOWATTRIBUTE
+    value = DWORD(bool(palette["dark"]))
+    set_attribute(handle, immersive_dark_mode, byref(value), sizeof(value))
+    value = DWORD(color_ref(palette["chrome"]))
+    if set_attribute(handle, caption_color, byref(value), sizeof(value)) == 0:
+        value = DWORD(color_ref(palette["text"]))
+        set_attribute(handle, text_color, byref(value), sizeof(value))
 
 
 def palette_for(name: str, accent: str = DEFAULT_ACCENT) -> dict:
@@ -336,6 +383,9 @@ def palette_for(name: str, accent: str = DEFAULT_ACCENT) -> dict:
     c.setdefault("nav_active", c["primary"])
     c.setdefault("nav_active_text", on_color(c["nav_active"]))
     c["nav_indicator"] = c["primary"] if name in ("light", "dark") else c.get("nav_indicator", c["primary"])
+    if name in ("light", "dark"):
+        c["nav_active"] = _mix(c["sidebar"], c["primary"], 0.15 if c["dark"] else 0.12)
+        c["nav_active_text"] = _readable(c["text"], on_color(c["nav_active"]), (c["nav_active"],), 4.5)
     c.setdefault("sidebar_section", c["sidebar_text"])
     c.setdefault("sidebar_strong", "#FFFFFF")
     return c
@@ -385,6 +435,9 @@ def _desktop_colors(c: dict):
     c["selection"] = _mix(c["surface"], c["primary"], 0.21)
     c["selection_edge"] = _mix(c["surface"], c["primary"], 0.50)
     c["disabled_text"] = _readable(c["faint"], c["text"], (c["surface2"],), 4.5)
+    c["chrome"] = _mix(c["surface2"], c["surface"], 0.45)
+    c["control_hover"] = _mix(c["surface"], c["primary"], 0.07)
+    c["on_danger"] = max(("#000000", "#FFFFFF"), key=lambda ink: contrast(ink, c["danger"]))
 
 
 def _qt_palette(c: dict) -> QPalette:

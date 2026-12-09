@@ -2,12 +2,17 @@
 # Depo Yönetimi (WarehouseManagement): https://github.com/lgcnrb — see LICENSE.
 # SPDX-License-Identifier: MIT
 """Stock view by location."""
-from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QWidget
+from PyQt6.QtCore import QSignalBlocker, QSize, Qt
+from PyQt6.QtGui import QImageReader, QPixmap
+from PyQt6.QtWidgets import QComboBox, QFileDialog, QFrame, QHBoxLayout, QVBoxLayout, QWidget
 
-from ...services import importer, stock
+from ...i18n import t
+from ...services import importer, maintenance, stock
 from ...units import fmt
+from .. import icons
 from ..base import Cell, Page, key_at, make_table, selected_key, set_rows
-from ..widgets import Card, MultiFilterButton, Segmented, button, flow_host, label, search_edit
+from ..theme import T
+from ..widgets import Card, ElideLabel, MultiFilterButton, QtySpin, Segmented, TileRow, button, flow_host, label, scroll_column, search_edit
 
 
 class StockPage(Page):
@@ -153,21 +158,209 @@ class StockPage(Page):
 
 class PartQuantitiesPage(Page):
     title = "Parça stokları"
+    PAGE_SIZE = stock.PART_STOCK_PAGE_SIZE
 
     def __init__(self, ctx):
         super().__init__(ctx)
-        self.search = search_edit("Parça adına göre ara…")
-        self.search.changed.connect(self.refresh)
-        self.body.addWidget(self.search)
-        card = Card()
-        self.table = make_table(["Parça adı", "Ana depo", "Küçük depo"], stretch=[0], keep=[1, 2])
-        self.table.empty_text = "Aramaya uyan parça yok."
-        card.body.addWidget(self.table)
-        self.body.addWidget(card, 1)
+        self.h_sub.hide()
+        self.layout().setSpacing(10)
+        self._page = 0
+        self._total = 0
+        self._parts = []
+        self.search = search_edit("Parça adı veya stok kodu ara…")
+        self.search.setMinimumWidth(168)
+        self.search.setProperty("flowFill", True)
+        self.warehouse = self._combo(stock.PART_STOCK_WAREHOUSES)
+        self.sort = self._combo(stock.PART_STOCK_SORTS)
+        self.category = self._combo([(None, "Tüm kategoriler")])
+        self.brand = self._combo([("", "Tüm markalar")])
+        self.photo = self._combo(stock.PART_STOCK_PHOTOS)
+        self.min_main, self.min_small = QtySpin(), QtySpin()
+        for spin in (self.min_main, self.min_small):
+            spin.setRange(0, 1e12)
+            spin.setDecimals(3)
+            spin.setKeyboardTracking(False)
+            spin.valueChanged.connect(self._filter_changed)
+        for combo in (self.warehouse, self.sort, self.category, self.brand, self.photo):
+            combo.currentIndexChanged.connect(self._filter_changed)
+        self.search.changed.connect(self._filter_changed)
+
+        panel = Card()
+        primary = flow_host(8)
+        primary.layout().addWidget(self.search)
+        for title, control in (("Stok filtresi", self.warehouse), ("Sıralama", self.sort)):
+            primary.layout().addWidget(self._field(title, control))
+        toggle = button("Gelişmiş filtreler", "sliders")
+        toggle.setCheckable(True)
+        reset = button("Sıfırla", "refresh", variant="ghost")
+        reset.clicked.connect(self._reset_filters)
+        primary.layout().addWidget(toggle)
+        primary.layout().addWidget(reset)
+        panel.body.addWidget(primary)
+        advanced = flow_host(8)
+        for title, control in (("Kategori", self.category), ("Marka", self.brand), ("Fotoğraf durumu", self.photo),
+                               ("Ana depo en az", self.min_main), ("Küçük depo en az", self.min_small)):
+            advanced.layout().addWidget(self._field(title, control))
+        advanced.hide()
+        toggle.toggled.connect(advanced.setVisible)
+        panel.body.addWidget(advanced)
+        self.body.addWidget(panel)
+        self._scroll, self._content = scroll_column()
+        self.body.addWidget(self._scroll, 1)
+        footer = QHBoxLayout()
+        self._position = label(muted=True)
+        self._prev = button("Önceki sayfa")
+        self._next = button("Sonraki sayfa")
+        self._prev.clicked.connect(lambda: self._move_page(-1))
+        self._next.clicked.connect(lambda: self._move_page(1))
+        footer.addWidget(self._position, 1)
+        for widget in (self._prev, self._next):
+            footer.addWidget(widget)
+        self.body.addLayout(footer)
+
+    @staticmethod
+    def _combo(options):
+        combo = QComboBox()
+        combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        combo.setMinimumContentsLength(16)
+        for value, title in options:
+            combo.addItem(t(title), value)
+        return combo
+
+    @staticmethod
+    def _field(title, control):
+        field = QWidget()
+        layout = QVBoxLayout(field)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(3)
+        caption = label(title, muted=True)
+        caption.setBuddy(control)
+        control.setAccessibleName(t(title))
+        layout.addWidget(caption)
+        layout.addWidget(control)
+        return field
+
+    @staticmethod
+    def _sync_options(combo, options):
+        old = combo.currentData()
+        if old not in {value for value, _ in options}:
+            options.append((old, combo.currentText()))
+        if options == [(combo.itemData(i), combo.itemText(i)) for i in range(combo.count())]:
+            return
+        with QSignalBlocker(combo):
+            combo.clear()
+            for value, title in options:
+                combo.addItem(title, value)
+            combo.setCurrentIndex(tuple(value for value, _ in options).index(old))
 
     def refresh(self, *_):
         super().refresh()
         with self.ctx.scope() as s:
-            parts = stock.part_quantities(s, self.search.text())
-        set_rows(self.table, [[p["name"] or "—", p["main_qty"], p["small_qty"]] for p in parts],
-                 [p["id"] for p in parts])
+            result = stock.part_stock_catalog(s, text=self.search.text(), warehouse=self.warehouse.currentData(),
+                                              sort=self.sort.currentData(), category=self.category.currentData(),
+                                              brand=self.brand.currentData(), photo=self.photo.currentData(),
+                                              min_main=self.min_main.value(), min_small=self.min_small.value(),
+                                              page=self._page)
+        self._page, self._total, self._parts = result["page"], result["total"], result["rows"]
+        self._sync_options(self.category, [(None, t("Tüm kategoriler")), *result["categories"]])
+        self._sync_options(self.brand, [("", t("Tüm markalar")), *((value, value) for value in result["brands"])])
+        self._render_cards()
+
+    def _filter_changed(self, *_):
+        self._page = 0
+        self.refresh()
+        self._scroll.verticalScrollBar().setValue(0)
+
+    def _reset_filters(self):
+        with QSignalBlocker(self.search):
+            self.search.clear()
+            self.search.apply_search()
+        for combo in (self.warehouse, self.sort, self.category, self.brand, self.photo):
+            with QSignalBlocker(combo):
+                combo.setCurrentIndex(0)
+        for spin in (self.min_main, self.min_small):
+            with QSignalBlocker(spin):
+                spin.setValue(0)
+        self._filter_changed()
+
+    def _move_page(self, offset):
+        self._page += offset
+        self.refresh()
+        self._scroll.verticalScrollBar().setValue(0)
+
+    def _render_cards(self):
+        while self._content.count():
+            item = self._content.takeAt(0)
+            if item.widget() is not None:
+                item.widget().hide()
+                item.widget().deleteLater()
+        start = self._page * self.PAGE_SIZE
+        if self._parts:
+            tiles = [self._card(part) for part in self._parts]
+            self._content.addWidget(TileRow(tiles, min_w=190, spacing=10))
+        else:
+            self._content.addWidget(label("Aramaya uyan parça yok.", muted=True))
+        self._content.addStretch(1)
+        self._prev.setEnabled(self._page > 0)
+        end = start + len(self._parts)
+        self._next.setEnabled(end < self._total)
+        position = f"{fmt(start + 1)}–{fmt(end)} / {fmt(self._total)}" if self._total else "0"
+        self._position.setText(f"{position} {t('kayıt')}")
+
+    def _card(self, part):
+        card = QFrame()
+        card.setObjectName("card")
+        content = QVBoxLayout(card)
+        content.setContentsMargins(10, 10, 10, 10)
+        content.setSpacing(5)
+        preview = label()
+        preview.setObjectName("partCardPhoto")
+        preview.setFixedHeight(88)
+        preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        preview.setAccessibleName(t("Ürün fotoğrafı"))
+        preview.setPixmap(icons.pixmap("box", T.c["muted"], 28))
+        for slot, name in enumerate(part["photos"], 1):
+            path = maintenance.photo_path({maintenance.PHOTO_FIELDS[slot]: name}, slot)
+            if path is None:
+                continue
+            reader = QImageReader(str(path))
+            reader.setAutoTransform(True)
+            size = reader.size()
+            if size.isValid():
+                reader.setScaledSize(size.scaled(QSize(190, 84), Qt.AspectRatioMode.KeepAspectRatio))
+            image = reader.read()
+            if not image.isNull():
+                preview.setPixmap(QPixmap.fromImage(image))
+                break
+        name = ElideLabel(part["name"] or "—")
+        name.setObjectName("cardTitle")
+        info = button("", "info", variant="ghost", tip=t("Ürün bilgisi"), size=14)
+        info.setAccessibleName(t("Ürün bilgisi"))
+        info.clicked.connect(lambda: self._open_part(part["id"]))
+        title_row = QHBoxLayout()
+        title_row.setSpacing(4)
+        title_row.addWidget(name, 1)
+        title_row.addWidget(info)
+        code = ElideLabel(part["sku"] or "—")
+        code.setProperty("muted", True)
+        content.addWidget(preview)
+        content.addLayout(title_row)
+        content.addWidget(code)
+        counts = QHBoxLayout()
+        for title, quantity in (("Ana depo", part["main_qty"]), ("Küçük depo", part["small_qty"])):
+            cell = QFrame()
+            cell.setObjectName("partQuantity")
+            cell.setProperty("inStock", quantity > 0)
+            col = QVBoxLayout(cell)
+            col.setContentsMargins(6, 4, 6, 4)
+            col.setSpacing(2)
+            col.addWidget(label(title, muted=True))
+            col.addWidget(label(fmt(quantity), h2=True))
+            counts.addWidget(cell, 1)
+        content.addLayout(counts)
+        return card
+
+    def _open_part(self, pid):
+        from ..product_info import ProductInfoDialog
+
+        ProductInfoDialog(self.ctx, pid, self).exec()

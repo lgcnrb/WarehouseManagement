@@ -12,6 +12,7 @@ async function boot() {
   ]);
   if (locale.status === "fulfilled") {
     LANG = locale.value.lang; TR = locale.value.map; document.documentElement.lang = LANG;
+    applyTheme(document.documentElement.dataset.themePreference);
   }
   $("skip-nav").textContent = t("skipNavigation");
   $("menu-close").setAttribute("aria-label", t("closeMenu"));

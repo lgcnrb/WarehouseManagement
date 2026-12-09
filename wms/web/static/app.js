@@ -12,6 +12,7 @@ const L = {
   expiryTracked: "SKT var", expiryFree: "SKT'siz", expiryTracking: "SKT takibi",
   firstPhoto: "Ana fotoğraf", secondPhoto: "Ürün etiketi", thirdPhoto: "Tedarikçi etiketi",
   shortcuts: "Klavye kısayolları", refresh: "Yenile",
+  tableSort: "Tabloyu sırala", defaultOrder: "Varsayılan sıra", sortAscending: "Artan", sortDescending: "Azalan",
   app: "Depo Yönetimi", user: "Kullanıcı adı", pass: "Parola", signIn: "Giriş yap", signOut: "Çıkış",
   changePass: "Parolamı değiştir", oldPass: "Mevcut parola", newPass: "Yeni parola", confirmPass: "Yeni parola (tekrar)",
   passMismatch: "Yeni parolalar eşleşmiyor", passChanged: "Parola değiştirildi",
@@ -25,6 +26,10 @@ const L = {
   transferBtn: "Transfer et", shortage: "Eksik listesi", hideToday: "Bugün gizle", help: "Bu sayfa nasıl kullanılır?",
   close: "Kapat", ok: "Tamam", cancel: "Vazgeç", sure: "Emin misiniz?", save: "Kaydet", loading: "Yükleniyor…",
   noResults: "Sonuç yok", conn: "Bağlantı hatası — sunucuya ulaşılamıyor", pages: "Sayfalar", products: "Ürünler",
+  offline: "Sunucuya ulaşılamıyor. Ekrandaki bilgiler güncel olmayabilir.",
+  dashboardStale: "Panel güncellenemedi. Son yüklenen bilgiler gösteriliyor.",
+  invalidResponse: "Sunucudan geçerli bir yanıt alınamadı.",
+  unconfirmedSave: "İşlemin sonucu doğrulanamadı. Tekrar denemeden önce kayıtları kontrol edin.",
   camera: "Kamera", camNo: "Bu tarayıcı kamerayla okumayı desteklemiyor — Chrome / Edge kullanın veya el okuyucu ile okutun.",
   camInsecure: "Kamera için güvenli bağlantı gerekli: bu cihaza sertifikayı bir kez kurun (giriş ekranındaki bağlantı ya da /ca) ve adresi https:// ile açın.",
   camHint: "Etiketi çerçeveye getirin", camRead: "Okundu: {x}",
@@ -46,26 +51,46 @@ L.desktopOnly = "Bu sayfa şimdilik yalnızca masaüstü uygulamasında kullanı
 let TR = {}, LANG = "tr";
 // Live sync: the open page registers how to reload its data (live(fn)); every 5 s the data version is checked and,
 // when something was saved elsewhere (desktop, another browser), the shell and that page are refreshed.
-let LIVE = null, SEEN = null, STEP_BADGE = null;
+let LIVE = null, SEEN = null, STEP_BADGE = null, VERSION_OWNER = null;
+let RECONNECT_REFRESH = false;
 function live(fn) { LIVE = fn; }
 // The user is in the middle of something: a dialog, the camera, or typing in a field — a redraw now would lose it.
-const busy = () => !!document.querySelector(".dlg,.cam") ||
+const busy = () => !!document.querySelector(".dlg,.cam,.pop,#gres:not([hidden])") ||
   (document.activeElement && document.activeElement.matches("#app input, #app textarea, #app select"));
 async function checkVersion() {
-  if (document.hidden || !ME) return;
+  const owner = ME;
+  if (document.hidden || !owner || VERSION_OWNER === owner) return;
+  VERSION_OWNER = owner;
   try {
     const r = await api("version");
-    if (SEEN !== null && r.v !== SEEN) {
-      if (busy()) return;                          // not now: SEEN stays, so it is done on a later check
+    if (ME !== owner) return;
+    if (!Number.isSafeInteger(r.v)) throw Object.assign(new Error(t("invalidResponse")), { kind: "response" });
+    connectionStatus(false);
+    if (RECONNECT_REFRESH || (SEEN !== null && r.v !== SEEN)) {
+      if (document.hidden || busy()) return;
       refreshShell();
-      if (typeof LIVE === "function") {
-        const y = $("app").scrollTop;
-        await LIVE();
-        requestAnimationFrame(() => { $("app").scrollTop = y; });   // the page stays where it was (#app scrolls, not the window)
+      if (LIVE) {
+        const root = $("app");
+        if ((await LIVE()) === false || ME !== owner || !root.isConnected) return;
       }
     }
     SEEN = r.v;
-  } catch (e) { /* offline for a moment: try again next time */ }
+    RECONNECT_REFRESH = false;
+  } catch (e) {
+    if (ME === owner && (e.kind === "network" || e.kind === "response" || e.status >= 500)) {
+      RECONNECT_REFRESH = true;
+      connectionStatus(true);
+    }
+  } finally {
+    if (VERSION_OWNER === owner) VERSION_OWNER = null;
+  }
+}
+function connectionStatus(unavailable) {
+  const banner = $("connection-status");
+  if (banner.hidden !== !unavailable) {
+    banner.hidden = !unavailable;
+    banner.textContent = unavailable ? t("offline") : "";
+  }
 }
 const t = k => TR[L[k]] || L[k] || k;          // UI text by key
 const tr = s => (s && TR[s]) || s;             // a Turkish data word (status, warehouse, movement…)
@@ -114,34 +139,52 @@ const dts = s => s ? new Date(s).toLocaleString(loc(), { day: "2-digit", month: 
 const day = s => s ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? s + "T00:00:00" : s).toLocaleDateString(loc()) : "—";
 const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const u = x => tr(x);
+const searchFold = text => String(text ?? "").toLocaleLowerCase("tr").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i");
 function debounce(fn, ms = 250) { let tm; return (...a) => { clearTimeout(tm); tm = setTimeout(() => fn(...a), ms); }; }
 const isObj = c => c !== null && typeof c === "object" && !(c instanceof Node);
 
 async function api(path, data) {
   const owner = ME;
+  const read = data === undefined || path === "i18n" || path === "scan";
+  const write = !read && path !== "login" && path !== "logout";
   const opt = data === undefined ? { credentials: "same-origin" } : {
     method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-WMS": "1" }, body: JSON.stringify(data) };
-  const controller = data === undefined || path === "i18n" ? new AbortController() : null;
+  const controller = read ? new AbortController() : null;
   const timeout = controller ? setTimeout(() => controller.abort(), 15000) : null;
   if (controller) opt.signal = controller.signal;
-  let r, j;
+  let r, j, invalid = false;
   try {
     r = await fetch("/api/" + path, opt);
-    j = await r.json();
-  } catch (e) { throw new Error(t("conn")); }
+    try { j = await r.json(); }
+    catch (e) {
+      if (!(e instanceof SyntaxError)) throw e;
+      invalid = true;
+    }
+  } catch (e) {
+    throw Object.assign(new Error(t(write ? "unconfirmedSave" : "conn")), { kind: "network", status: r?.status });
+  }
   finally { if (timeout !== null) clearTimeout(timeout); }
   if (r.status === 401 && path !== "login" && ME === owner && owner) {
     ME = null;
-    showLogin(j.error);
+    showLogin(j?.error);
   }
-  if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { status: r.status });
+  if (!r.ok) {
+    const detail = write && r.status >= 500 ? t("unconfirmedSave") : j?.error || r.statusText || t("invalidResponse");
+    throw Object.assign(new Error(detail), { status: r.status });
+  }
+  if (invalid || j === null || typeof j !== "object") {
+    throw Object.assign(new Error(t(write ? "unconfirmedSave" : "invalidResponse")), { kind: "response" });
+  }
   return j;
 }
 const rd = (name, params = {}) => api("r/" + name + "?" + new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null)));
 async function act(name, data) {
+  const owner = ME;
   const r = await api("w/" + name, data || {});
-  if (r && r.text) toast(r.text, "ok");
-  refreshShell();
+  if (ME === owner) {
+    if (r.text) toast(r.text, "ok");
+    refreshShell();
+  }
   return r;
 }
 const can = p => !!(ME && ME.can && ME.can[p]);
@@ -163,7 +206,8 @@ function retryState(title, detail, retry) {
 
 // ---------------------------------------------------------------- desktop widgets
 function btn(text, icon, variant, onclick, tip) {
-  return h("button", { class: "btn " + (variant || "") + (text ? "" : " icon"), type: "button", title: tip, onclick }, icon ? ic(icon) : null, text || null);
+  return h("button", { class: "btn " + (variant || "") + (text ? "" : " icon"), type: "button",
+    title: tip, "aria-label": text ? null : tip, onclick }, icon ? ic(icon) : null, text || null);
 }
 function linkBtn(text, icon, href, variant) { return h("a", { class: "btn " + (variant || ""), href }, icon ? ic(icon) : null, text); }
 function seg(options, current, onChange, group) {       // Segmented (separate rounded buttons, like the desktop)
@@ -288,18 +332,36 @@ function table(cols, rows, opts = {}) {
     tb.replaceChildren(fragment);
   };
   const ths = cols.map((c, i) => {
-    const sort = () => { asc = sortCol === i ? !asc : true; sortCol = i; sortedRows = undefined; mark(); draw(); };
+    const sort = () => setSort(i, sortCol === i ? !asc : true);
     return h("th", { text: c.t, scope: "col", tabindex: c.t ? 0 : null, onclick: sort, onkeydown: e => {
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sort(); }
     } });
   });
-  const mark = () => ths.forEach((x, j) => {
-    x.classList.toggle("sorted", j === sortCol); x.classList.toggle("desc", j === sortCol && !asc);
-    if (j === sortCol) x.setAttribute("aria-sort", asc ? "ascending" : "descending");
-    else x.removeAttribute("aria-sort");
-  });
+  const sortOptions = cols.flatMap((c, i) => c.t ? [[String(i), c.t]] : []);
+  const mobileSort = sel([["-1", t("defaultOrder")], ...sortOptions], sortCol,
+    { "aria-label": t("tableSort"), onchange: () => setSort(Number(mobileSort.value), true) });
+  const direction = btn(t("sortAscending"), null, "", () => setSort(sortCol, !asc));
+  function mark() {
+    ths.forEach((x, j) => {
+      x.classList.toggle("sorted", j === sortCol); x.classList.toggle("desc", j === sortCol && !asc);
+      if (j === sortCol) x.setAttribute("aria-sort", asc ? "ascending" : "descending");
+      else x.removeAttribute("aria-sort");
+    });
+    mobileSort.value = sortOptions.some(([index]) => Number(index) === sortCol) ? String(sortCol) : "-1";
+    direction.disabled = mobileSort.value === "-1";
+    direction.textContent = t(asc ? "sortAscending" : "sortDescending");
+  }
+  function setSort(column, ascending) {
+    sortCol = column;
+    asc = ascending;
+    sortedRows = undefined;
+    mark();
+    draw();
+  }
   mark();
   const foot = opts.foot ? h("tfoot", {}, h("tr", {}, opts.foot.map((c, i) => h("td", { class: cols[i] && cols[i].n ? "n" : "", text: c ?? "", "data-label": (cols[i] && cols[i].t) || "" })))) : null;
+  if (sortOptions.length > 1) wrap.append(h("div", { class: "mobile-table-sort", role: "group", "aria-label": t("tableSort") },
+    mobileSort, direction));
   wrap.append(h("table", {}, h("thead", {}, h("tr", {}, ths)), tb, foot));
   Object.assign(api_, {
     el: wrap,
@@ -382,6 +444,8 @@ const ROUTES = {};
 const ALIAS = { product: "products", count: "stock_adjust", machine: "machines", op: "operations", report: "reports" };
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener("hashchange", () => render());
+window.addEventListener("online", checkVersion);
+document.addEventListener("visibilitychange", checkVersion);
 let CUR = "";
 function render() {
   if (!ME) return showLogin();
@@ -398,7 +462,10 @@ function render() {
   const k = allowed.includes(key) ? key : "dashboard";
   document.querySelectorAll("nav a").forEach(a => {
     a.classList.toggle("on", a.dataset.key === k);
-    if (a.dataset.key === k) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    if (a.dataset.key === k) {
+      a.setAttribute("aria-current", "page");
+      if (CUR !== k) setNavGroup(a.closest(".nav-group"), true);
+    } else a.removeAttribute("aria-current");
   });
   const m = META.pages[k] || {}, nav = ME.nav.find(n => n.key === k) || {};
   $("crumb-group").textContent = nav.group || ""; $("title").textContent = nav.title || tr(m.menu) || "";
@@ -421,13 +488,18 @@ function header(root, key, actions, title, subtitle) {
   const m = META.pages[key] || {};
   const help = m.help && m.help.length ? btn("", "info", "ghost", () => info(tr(m.title),
     h("div", {}, m.help.map(([a, b]) => h("p", {}, h("b", { text: tr(a) + ": " }), tr(b)))))) : null;
-  if (help) { help.title = t("help"); help.classList.add("help"); }
+  if (help) { help.title = t("help"); help.setAttribute("aria-label", help.title); help.classList.add("help"); }
   const el = h("div", { class: "ph" }, h("div", { class: "tt" }, h("h1", { text: title || tr(m.title) }),
     h("div", { class: "sub", text: subtitle ?? tr(m.subtitle) })), h("div", { class: "acts" }, help, ...(actions || []).filter(Boolean)));
   root.append(el);
   return el;
 }
+function setNavGroup(group, expanded) {
+  group.firstElementChild.setAttribute("aria-expanded", String(expanded));
+  group.lastElementChild.classList.toggle("closed", !expanded);
+}
 function buildShell() {
+  SEEN = null; RECONNECT_REFRESH = false; connectionStatus(false);
   $("side").hidden = false; $("top").hidden = false;
   $("brand").textContent = t("app"); document.title = t("app");
   $("company").textContent = ME.company || "";
@@ -439,11 +511,22 @@ function buildShell() {
   $("search-open").setAttribute("aria-label", t("searchPh"));
   $("today").textContent = new Date().toLocaleDateString(loc(), { day: "numeric", month: "long", year: "numeric", weekday: "long" });
   const nav = $("nav"); nav.replaceChildren();
-  let grp = "";
+  CUR = "";
+  const openSections = new Set(META.openSidebarSections.map(section => tr(section)));
+  let title = null, links;
   for (const n of ME.nav) {
-    if (n.group !== grp) { grp = n.group; nav.append(h("div", { class: "sec", text: grp })); }
+    if (n.group !== title) {
+      title = n.group;
+      const id = "nav-group-" + n.key;
+      const toggle = h("button", { type: "button", class: "sec", "aria-controls": id, text: title,
+        onclick: () => setNavGroup(group, toggle.getAttribute("aria-expanded") === "false") });
+      const group = h("div", { class: "nav-group" }, toggle, h("div", { id, class: "nav-group-links" }));
+      links = group.lastElementChild;
+      setNavGroup(group, openSections.has(title));
+      nav.append(group);
+    }
     const m = META.pages[n.key] || {};
-    nav.append(h("a", { href: "#/" + n.key, "data-key": n.key, title: n.title }, ic(m.icon || "box"), h("span", { class: "lbl", text: n.title }),
+    links.append(h("a", { href: "#/" + n.key, "data-key": n.key, title: n.title }, ic(m.icon || "box"), h("span", { class: "lbl", text: n.title }),
       h("span", { class: "badge", hidden: true, "data-badge": n.key })));
   }
   let mini = false;
@@ -452,6 +535,7 @@ function buildShell() {
   refreshShell();
   clearInterval(buildShell.tm); buildShell.tm = setInterval(refreshShell, 60000);
   clearInterval(buildShell.vt); buildShell.vt = setInterval(checkVersion, 5000);
+  checkVersion();
 }
 function setMini(on) {
   $("side").classList.toggle("mini", on);
@@ -459,12 +543,14 @@ function setMini(on) {
   try { localStorage.setItem("wms-mini", on ? "1" : "0"); } catch (e) { /* private mode */ }
 }
 const hideKey = k => { try { return localStorage.getItem("wms-hide-" + k); } catch (e) { return null; } };
+let shellRequest = 0;
 async function refreshShell() {
   if (!ME) return;
   const owner = ME;
+  const request = ++shellRequest;
   let current;
   try { current = await rd("shell"); } catch (e) { return; }
-  if (ME !== owner) return;
+  if (ME !== owner || request !== shellRequest) return;
   SHELL = current;
   if (typeof STEP_BADGE === "function") STEP_BADGE(SHELL.badges.operations || 0);
   for (const [k, n] of Object.entries(SHELL.badges)) {
@@ -506,15 +592,21 @@ function popup(anchor, ...items) {
   setTimeout(() => document.addEventListener("mousedown", function off(e) { if (!p.contains(e.target)) { p.remove(); document.removeEventListener("mousedown", off); } }), 0);
   return p;
 }
-// theme: the desktop's light / dark palettes; remembered per browser, the device's setting by default
+// The selected preference and the visible palette are separate when following the device.
+const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 function applyTheme(name, accent = document.documentElement.dataset.accent || "mavi", remember = false) {
-  if (!META.themes.some(([id]) => id === name)) name = "light";
+  if (!META.themes.some(([id]) => id === name)) name = "system";
   if (!META.accents.some(([id]) => id === accent)) accent = "mavi";
-  const dark = name === "dark" || name === "vs_dark";
-  document.documentElement.dataset.theme = name;
+  const palette = name === "system" ? (systemTheme.matches ? "dark" : "light") : name;
+  const dark = palette === "dark" || palette === "vs_dark";
+  document.documentElement.dataset.theme = palette;
+  document.documentElement.dataset.themePreference = name;
   document.documentElement.dataset.accent = accent;
+  const browserTheme = document.querySelector('meta[name="theme-color"]');
+  if (browserTheme) browserTheme.content = getComputedStyle(document.documentElement).getPropertyValue("--chrome").trim();
   $("theme").replaceChildren(ic(dark ? "sun" : "moon"));
   $("theme").title = t(dark ? "themeLight" : "themeDark");
+  $("theme").setAttribute("aria-label", $("theme").title);
   if (remember) {
     try { localStorage.setItem("wms-theme", name); localStorage.setItem("wms-accent", accent); } catch (e) { /* private mode */ }
   }
@@ -523,8 +615,11 @@ function applyTheme(name, accent = document.documentElement.dataset.accent || "m
 function initTheme() {
   let th = null, accent = null;
   try { th = localStorage.getItem("wms-theme"); accent = localStorage.getItem("wms-accent"); } catch (e) { /* ignore */ }
-  applyTheme(th || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"), accent);
+  applyTheme(th || "system", accent);
 }
+systemTheme.addEventListener("change", () => {
+  if (document.documentElement.dataset.themePreference === "system") applyTheme("system");
+});
 $("theme").addEventListener("click", () => {
   applyTheme(META.counterpart[document.documentElement.dataset.theme], undefined, true);
 });
@@ -573,15 +668,14 @@ $("bell").addEventListener("click", e => {
     res.replaceChildren(...items.map((x, i) => h("a", { href: x.href, class: i === idx ? "sel" : "", onclick: () => { res.hidden = true; box.value = ""; } },
       ic(x.icon), h("span", { text: x.text }), h("span", { class: "k", text: x.kind }))));
   };
-  const fold = text => text.toLocaleLowerCase("tr").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i");
   const run = debounce(async input => {
     const owner = ME;
     if (!owner) return;
-    const q = fold(input.trim());
+    const q = searchFold(input.trim());
     const commands = META.commands.filter(c => (!c.perm || can(c.perm)) && (owner.nav.some(n => n.key === c.page) || (owner.hosted || {})[c.page])
-      && (q ? fold([c.title, tr(c.title), tr(c.desc), c.keywords || ""].join(" ")).includes(q) : c.quick))
+      && (q ? searchFold([c.title, tr(c.title), tr(c.desc), c.keywords || ""].join(" ")).includes(q) : c.quick))
       .map(c => ({ href: c.href, text: tr(c.title), icon: c.icon, kind: tr(META.pages[c.page].menu) }));
-    const pages = owner.nav.filter(n => q && fold(n.title + " " + (META.pageWords[n.key] || "")).includes(q))
+    const pages = owner.nav.filter(n => q && searchFold(n.title + " " + (META.pageWords[n.key] || "")).includes(q))
       .map(n => ({ href: "#/" + n.key, text: n.title, icon: (META.pages[n.key] || {}).icon || "box", kind: t("pages") }));
     let prods = [];
     let addresses = [];
@@ -619,12 +713,17 @@ $("bell").addEventListener("click", e => {
 
 // ---------------------------------------------------------------- sign in
 function showLogin(error) {
-  clearInterval(buildShell.tm); SHELL = null;
+  clearInterval(buildShell.tm); clearInterval(buildShell.vt);
+  SHELL = null; SEEN = null; LIVE = null; STEP_BADGE = null;
+  connectionStatus(false);
+  $("toast").hidden = true;
   document.querySelectorAll(".dlg,.cam").forEach(x => x.dispatchEvent(new Event("dismiss")));
   document.querySelectorAll(".pop").forEach(el => el.remove());
   $("gres").hidden = true; $("gsearch").value = ""; setDrawer(false);
   $("side").hidden = true; $("top").hidden = true; $("alerts").replaceChildren();
-  const root = $("app"); root.replaceChildren();
+  const root = $("app").cloneNode(false);
+  $("app").replaceWith(root);
+  root.removeAttribute("aria-busy");
   const user = inp("text", "", { id: "login-user", autocomplete: "username", autocapitalize: "none", required: true });
   const pass = inp("password", "", { id: "login-pass", autocomplete: "current-password", required: true });
   const toggle = btn(t("showShort"), null, "ghost", () => {
@@ -804,8 +903,11 @@ function pickProduct(onPick, title) {                    // product chooser dial
 
 // ---------------------------------------------------------------- product info (desktop: ProductInfoDialog)
 async function productInfo(id) {
+  const root = $("app"), owner = ME;
   let d;
-  try { d = await api("product?id=" + encodeURIComponent(id)); } catch (e) { return fail(e); }
+  try { d = await api("product?id=" + encodeURIComponent(id)); }
+  catch (e) { if (root.isConnected && ME === owner) fail(e); return; }
+  if (!root.isConnected || ME !== owner) return;
   const p = d.product, tot = d.totals, unit = tr(p.unit);
   const rule = wh => { const r = d.rules[wh]; if (!r) return [`${unit} · ${t("ruleNone")}`, "muted"];
     if (tot[wh] <= r.min) return [`${unit} · ${t("min")} ${fmt(r.min)} — ${t("critical")}`, "danger"];

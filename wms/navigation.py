@@ -33,13 +33,12 @@ NAV = [
 # Sidebar sections (same order as NAV); the title also appears in the top bar as "Section › Page"
 SECTIONS = [
     ("Genel", ["dashboard", "stock", "part_quantities"]),
-    ("Depo işlemleri", ["operations", "labels", "addr_transfer"]),
-    ("Saha işlemleri", ["area_ops", "terminal"]),
-    ("Stok kontrolü", ["stock_adjust", "reservations"]),
+    ("Depo işlemleri", ["operations", "labels", "addr_transfer", "area_ops", "terminal", "stock_adjust", "reservations"]),
     ("Kayıtlar", ["movements", "reports", "equipment", "audit_log"]),
     ("Tanımlar", ["products", "rules", "locations", "machines", "picklists"]),
     ("Sistem", ["users", "settings"]),
 ]
+OPEN_SIDEBAR_SECTIONS = ("Genel", "Depo işlemleri")
 # Pages shown inside another page instead of the sidebar when the user can open both (otherwise they stay in the
 # menu): page → (host page, the host's parameters, web address). Links to them open the host.
 HOSTED = {"addr_transfer": ("operations", {"op": "addr"}, "#/operations/addr"),

@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
 from PyQt6.QtGui import QBrush
-from PyQt6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QTableView, QTableWidget, QTableWidgetItem,
+from PyQt6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QTableView, QTableWidget, QTableWidgetItem,
                              QVBoxLayout, QWidget)
 
 from .. import log as applog, units
@@ -97,7 +97,10 @@ class Page(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(28, 22, 28, 22)
         root.setSpacing(16)
-        head = QHBoxLayout()
+        self._page_header = QFrame()
+        self._page_header.setObjectName("pageHeader")
+        head = QHBoxLayout(self._page_header)
+        head.setContentsMargins(0, 0, 0, 8)
         box = QVBoxLayout()
         box.setSpacing(2)
         self.h1 = label(self.title, h1=True)
@@ -119,7 +122,7 @@ class Page(QWidget):
         act_host = flow_host(8)                         # a narrow window: the buttons go on below instead of being cut
         self.actions = act_host.layout()
         head.addWidget(act_host)
-        root.addLayout(head)
+        root.addWidget(self._page_header)
         self.body = QVBoxLayout()
         self.body.setSpacing(14)
         root.addLayout(self.body, 1)
@@ -145,6 +148,8 @@ class Page(QWidget):
         for w in (self.h1, self.h_sub, self.help_btn):
             if w is not None:
                 w.hide()
+        self._page_header.setObjectName("")
+        self._page_header.layout().setContentsMargins(0, 0, 0, 0)
         self.layout().setContentsMargins(0, 0, 0, 0)
 
     def show_help(self):

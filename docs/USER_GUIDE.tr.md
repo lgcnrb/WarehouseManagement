@@ -1,6 +1,6 @@
 # Depo Yönetimi — Resimli Kullanım Kılavuzu
 
-**Sürüm 2.0.4** · Bakım / yedek parça deposu için stok, adres, kullanım ve sayım takibi
+**Sürüm 2.0.10** · Bakım / yedek parça deposu için stok, adres, kullanım ve sayım takibi
 
 > Ekran görüntüleri örnek fabrika verisiyle alınmıştır (otomotiv yan sanayi: pres, kaynak, boyahane, montaj,
 > talaşlı imalat, plastik enjeksiyon). Sizin ekranınızda kendi ürün, raf ve makine adlarınız görünür.
@@ -97,11 +97,11 @@ mühendis onaylar.
 | Min / max (kritik stok) | **Tanımlar → Stok kuralları** |
 | Gelen malı almak | **Depo işlemleri → İşlemler → 1 · Mal geldi** |
 | Paketi rafa koymak | **İşlemler → 2 · Rafa koy** |
-| Parçayı alana vermek, tüketmek veya iade etmek | **Saha işlemleri → Alana ver** |
+| Parçayı alana vermek, tüketmek veya iade etmek | **Depo işlemleri → Alana ver** |
 | Ana depodan küçük depoya taşımak | **İşlemler → 3 · Küçük depoya gönder** |
 | Etiket basmak | **Depo işlemleri → Etiketler** |
-| Barkodla saha işlemi yapmak | **Saha işlemleri → Saha terminali** |
-| Sayım veya rezervasyon | **Stok kontrolü → Sayım / Rezervasyonlar** |
+| Barkodla saha işlemi yapmak | **Depo işlemleri → Saha terminali** |
+| Sayım veya rezervasyon | **Depo işlemleri → Sayım / Rezervasyonlar** |
 | Bir rafı toplu boşaltmak / düzenlemek | **İşlemler → Adres transferi** |
 | Ekipman: kimde, nerede, kalibrasyon | **Kayıtlar → Ekipman** |
 | Listeler (marka, tedarikçi, teknik değer, kişi…) | **Tanımlar → Listeler** |
@@ -215,7 +215,8 @@ Yetkiniz olmayan menü ve düğmeler size hiç görünmez ya da soluk görünür
 
 ![Ürün bilgisi ve internet araştırması](guide/tr/26_product_info.png)
 
-- **Sol menü** iş akışı sırasıyla dizilmiştir: *Genel → Depo işlemleri → Kayıtlar → Tanımlar → Sistem*. Menüdeki
+- **Sol menü** başlıklarına tıklayarak grupları açıp kapatın. Başlangıçta **Genel** ve **Depo işlemleri** açıktır.
+  Aramadan bir sayfaya gittiğinizde ilgili grup açılır. Menüdeki
   sayı rozetleri bekleyen işi gösterir (ör. adreslenmeyi bekleyen paket sayısı). En alttaki **Menüyü daralt**
   (Ctrl+B) ile yalnız simgeler kalır. Bazı sayfalar ilgili sayfanın içinde bir sekmedir: **Adres transferi** →
   *İşlemler*, **Denetim kaydı** → *Kullanıcılar*, **Web sunucusu** → *Ayarlar* (o sayfayı açamayan kullanıcıda menüde
@@ -312,7 +313,7 @@ bunu söyler.
 
 **Ne zaman:** bakımcı bir makine için parça istediğinde.
 
-1. **Saha işlemleri → Alana ver → 1 · Alana ver** sekmesini açın.
+1. **Depo işlemleri → Alana ver → 1 · Alana ver** sekmesini açın.
 2. Paketin etiketini okutun veya soldaki **Küçük depodaki stok** listesinden ürünü seçin. **Hangi alana** verildiğini kontrol edin ve miktarı yazın (`2`). Makineyi *Kullanıldı* adımında seçersiniz.
 3. **İşlemi kaydet**.
 
@@ -534,7 +535,7 @@ Ana depo ──Gönder──► Küçük depo ──Alana ver──► Ekipman a
                        └──────────Kullanıldı (doğrudan)──────────────► stoktan düşer
 ```
 
-**Saha işlemleri → Alana ver** ekranında ürün listesi solda, işlem formu ve ürün bilgisi sağdadır. Listeyi stok kodu, ürün adı, marka veya üretici koduyla arayın. **Kategori** ve **Marka** filtrelerinden birden fazla değer seçebilirsiniz. **Temizle** aramayı ve filtreleri sıfırlar. Parti etiketini formdaki okutma kutusunda kullanın.
+**Depo işlemleri → Alana ver** ekranında ürün listesi solda, işlem formu ve ürün bilgisi sağdadır. Listeyi stok kodu, ürün adı, marka veya üretici koduyla arayın. **Kategori** ve **Marka** filtrelerinden birden fazla değer seçebilirsiniz. **Temizle** aramayı ve filtreleri sıfırlar. Parti etiketini formdaki okutma kutusunda kullanın.
 
 Alana yalnızca **küçük depodan** verilir. Parça ana depodaysa önce **Depo işlemleri → İşlemler → 3 · Küçük depoya gönder** ile
 gönderin. Ana depodan doğrudan **Kullanıldı** yapılabilir (ör. hemen takılıp bitecek parça).
@@ -687,7 +688,7 @@ göre düzenlenir, PC tarayıcısında da çalışır; telefonun açık / koyu t
    açılışta Windows güvenlik duvarı izin isterse **Özel ağlar** için izin verin.
 2. **Kullanıcılar → Düzenle:** web'den girecek kişilere **Web arayüzüne girebilir** işaretini koyun. Web'de herkes
    kendi kullanıcı adı, parolası ve **aynı yetkileriyle** çalışır; izin kaldırılınca oturum hemen kapanır.
-3. Telefonda ayarlardaki adresi açın veya **QR'ı okutun** (ör. `https://192.168.1.44:8443`). İlk bağlantıda tarayıcı
+3. Telefonda ayarlardaki adresi açın veya **QR'ı okutun** (ör. `https://192.168.50.20:8443`). İlk bağlantıda tarayıcı
    *bağlantı gizli değil* der: bu bilgisayarın kendi sertifikasıdır, **Gelişmiş → Devam et** ile geçin (parmak izi
    ayarlarda yazar).
 
@@ -698,9 +699,7 @@ vardır (görünüm, firma adı, eşikler, yedek, **Web sunucusu**); diğer büt
 | Menü | Web'de |
 |---|---|
 | **Genel** | Gösterge paneli (kartlar, giriş / çıkış grafiği, kritik ürünler, transfer önerisi, son hareketler); Stok durumu (arama, depo süzgeci, Excel'e aktar). |
-| **Depo işlemleri** | İşlemler (*Mal geldi*, *Rafa koy*, *Küçük depoya gönder*, *Adres transferi*) ve Etiketler. |
-| **Saha işlemleri** | Alana ver (*Alana ver*, *Kullanıldı*, *Kullanılmayanı geri getir*) ve Saha terminali. |
-| **Stok kontrolü** | Sayım ve Rezervasyonlar. |
+| **Depo işlemleri** | İşlemler, Etiketler, Alana ver, Saha terminali, Sayım ve Rezervasyonlar. |
 | **Kayıtlar** | Hareketler (neden seçerek **Geri al**, Excel). Raporlar (11 rapor, Excel indir). Ekipman (liste, ayrıntı, fotoğraflar). Denetim kaydı. |
 | **Tanımlar** | Ürünler (yeni / düzenle: kategori alanları, tanımlı adresler, min / hedef, barkod, muadil, raf ömrü, **fotoğraf yükleme**, pasife alma; Kategoriler; Excel'den aktar / Excel'e aktar). Stok kuralları (düzenle, kullanıma göre öneri). Adresler (ekle, toplu oluştur). Makineler (yeni / düzenle, uyan parçalar). Listeler. |
 | **Sistem** | Kullanıcılar (yeni, düzenle, web izni, parola sıfırla, kilit aç, sil, son etkinlik, rol yetkileri, denetim kaydı). Ayarlar (görünüm, eşikler, yedek, **Web sunucusu**). |
@@ -780,6 +779,8 @@ Hemen geri almada neden sorulmaz; kayda *"Hemen geri alındı (yanlış giriş)"
 ## 16. Kayıtlar: Stok, Hareketler, Raporlar, Denetim
 
 ### Stok durumu
+
+**Genel → Parça stokları** sayfasında her kartta parça adı, stok kodu, varsa ürün fotoğrafı ve iki deponun kullanılabilir miktarları ayrı ayrı görünür. Arama parça adına göre çalışır.
 
 ![Stok durumu](guide/tr/02_stock.png)
 

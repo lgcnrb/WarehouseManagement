@@ -103,7 +103,7 @@ def run(db_url: str | None = None, demo: bool = False, tray: bool = False) -> in
             paths.migration_notes.append("start-up entry DepoYonetimi → WarehouseManagement")
     for note in paths.migration_notes:           # one-time move to the English data folder names (paths.py)
         log.info("DATA FOLDER MIGRATION | %s", note)
-    apply_theme(app, QSettings(APP_ORG, "WMS").value("theme", "light"))
+    apply_theme(app, QSettings(APP_ORG, "WMS").value("theme", "system"))
     engine = make_engine(db_url)
     from .config import VERSION
     log.info("APP STARTED | version=%s | database=%s%s", VERSION, engine.url.database,

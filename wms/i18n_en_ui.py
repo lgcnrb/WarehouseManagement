@@ -334,8 +334,28 @@ Makineler || Machines
 Depo işlemleri || Warehouse operations
 Saha işlemleri || Field operations
 Parça stokları || Stock by part
+Önceki sayfa || Previous page
+Sonraki sayfa || Next page
 Parça adına göre ara… || Search by part name…
+Parça adı veya stok kodu ara… || Search by part name or stock code…
+Stok filtresi || Stock filter
+Gelişmiş filtreler || Advanced filters
+Tüm markalar || All brands
+Fotoğraf durumu || Photo status
+Fotoğraf kaydı var || Has a photo record
+Fotoğraf kaydı yok || No photo record
+Ana depo en az || Main store minimum
+Küçük depo en az || Line-side store minimum
+Ana depoda stok var || In stock in the main store
+Küçük depoda stok var || In stock in the line-side store
+İki depoda da stok var || In stock in both stores
+İki depoda da stok yok || Out of stock in both stores
+Ana depo: çoktan aza || Main store: highest quantity first
+Küçük depo: çoktan aza || Line-side store: highest quantity first
+Parça adına göre || By part name
+Parça stokları güncellenemedi. Son yüklenen miktarlar gösteriliyor. || Stock by part could not be refreshed. Showing the last loaded quantities.
 Parça adı || Part name
+Parça kodu || Part code
 Aramaya uyan parça yok. || No matching parts.
 Depo akışı || Warehouse flow
 Mal geldi ile ürünü kabul edin. Rafa koy ile ana depodaki rafa yerleştirin. Küçük depoya gönder ile depolar arasında taşıyın. Adres transferi ile raflar arasında birden çok kalem taşıyabilirsiniz. || Use Goods arrived to receive the product. Use Put on shelf to put it away in the main warehouse. Use Send to line-side store to move it between warehouses. Address transfer can move multiple items between shelves.
@@ -1600,6 +1620,10 @@ En yoğun || Most requests
 En yavaş ortalama || Highest average latency
 En uzun yanıt || Longest response
 Sıralama || Sort
+Tabloyu sırala || Sort table
+Varsayılan sıra || Default order
+Artan || Ascending
+Azalan || Descending
 Bu seçim için istek kaydı yok. || No requests match this selection.
 Uç nokta || Endpoint
 Ort. || Avg.
@@ -1693,6 +1717,7 @@ depolar arası transfer ({dir}) || transfer between warehouses ({dir})
 Adresi seçin / okutun, taşınacak satırları işaretleyin, miktarı gerekirse değiştirin || Choose / scan the location, tick the rows to move, change the quantity if needed
 Açık tema || Light theme
 Koyu tema || Dark theme
+Sistem teması || System theme
 Bugün gizle || Hide for today
 Diğer || Other
 Elle eklenen ve kullanımdan öğrenilen parçalar || Parts added by hand and learned from usage
@@ -1949,6 +1974,11 @@ Bu tarayıcı kamerayla okumayı desteklemiyor — Chrome / Edge kullanın veya 
 Kamera için güvenli bağlantı (https) gerekli. || The camera needs a secure (https) connection.
 Etiketi çerçeveye getirin || Bring the label into the frame
 Bağlantı hatası — sunucuya ulaşılamıyor || Connection error — the server cannot be reached
+Sunucuya ulaşılamıyor. Ekrandaki bilgiler güncel olmayabilir. || The server is unavailable. The information on this screen may be out of date.
+Panel güncellenemedi. Son yüklenen bilgiler gösteriliyor. || The dashboard could not be refreshed. Showing the last loaded data.
+Sunucudan geçerli bir yanıt alınamadı. || The server did not return a valid response.
+İşlemin sonucu doğrulanamadı. Tekrar denemeden önce kayıtları kontrol edin. || The outcome could not be confirmed. Check the records before retrying.
+Tekrar dene || Try again
 Hedefi seçin || Choose the target
 Alana yalnızca küçük depodan verilir. || Items are issued to an area only from the line-side store.
 Yükleniyor… || Loading…
@@ -2349,6 +2379,8 @@ Sık karşılaşılanlar || Common issues
 Sürüm {} || Version {}
 Şema {} || Schema {}
 GitHub sayfası || GitHub page
+GitHub profili || GitHub profile
+Proje deposu || Project repository
 Güncelleme || Update
 Ağ klasöründeki yeni sürüm arka planda kontrol edilir; internet gerekmez || New versions in the network folder are checked in the background; no internet needed
 Güncelleme klasörü (ör. \\sunucu\paylasim\WarehouseManagement) || Update folder (e.g. \\server\share\WarehouseManagement)

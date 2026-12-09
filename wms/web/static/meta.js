@@ -321,6 +321,10 @@ const META = {
   "TRANSFER_OUT": "warning",
   "TRANSIT_SPLIT": "muted"
  },
+ "openSidebarSections": [
+  "Genel",
+  "Depo işlemleri"
+ ],
  "pageWords": {
   "addr_transfer": "adres transfer raf bosalt tasima",
   "area_ops": "alana ver cikis makine hat kullanim ekipman alani iade",
@@ -787,6 +791,10 @@ const META = {
  },
  "themes": [
   [
+   "system",
+   "Sistem teması"
+  ],
+  [
    "light",
    "Açık"
   ],
@@ -827,6 +835,7 @@ const META = {
   "Bulunamadı",
   "Demo verisi yüklendi",
   "Denetim kaydı",
+  "Depo işlemleri",
   "Depo işlemleri (stok ekle, adresleme, çıkış, transfer, iade)",
   "Değişim sıklığı",
   "Dil dosyası",
@@ -842,6 +851,7 @@ const META = {
   "Fotoğraf",
   "GECİKTİ",
   "Gelen ürünü giriş alanına al, parti etiketini bas",
+  "Genel",
   "Geri al",
   "Geri alma",
   "Geri alma nedenleri",
@@ -953,6 +963,7 @@ const META = {
   "Sayım satırları",
   "Sayımda fazla / eksik çıkan parçalar",
   "Sipariş, rezervasyon, sayım planı",
+  "Sistem teması",
   "Son kullanma",
   "Stok durumu",
   "Stok ekle, adresleme, çıkış, transfer, alan işlemleri, kör sayım, etiket basma; yalnız kendi bugünkü işlemlerini iptal eder. Büyük sayım farkları mühendis onayına gider.",

@@ -3,12 +3,67 @@
 # SPDX-License-Identifier: MIT
 """Web UI robustness: a client that goes away is not a server error; null is never printed on a page."""
 import re
+import shutil
+import subprocess
 from types import SimpleNamespace
 from urllib.parse import urlparse
 
 import pytest
 
 from wms.web import server
+
+
+def test_web_version_checks_do_not_overlap_and_report_connection_loss():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js is needed for the browser synchronization regression")
+    script = r"""
+const assert = require("node:assert/strict");
+const source = require("node:fs").readFileSync(process.argv[1], "utf8");
+const sync = source.slice(source.indexOf("let LIVE"), source.indexOf("const t ="));
+const transport = source.slice(source.indexOf("async function api"), source.indexOf("const rd ="));
+let busy = false, checkout, calls = 0, reloads = 0;
+const status = { hidden: true }, root = { isConnected: true };
+const document = { hidden: false, querySelector: () => busy };
+const t = key => key, $ = id => id === "app" ? root : status, refreshShell = () => {};
+const showLogin = () => {};
+const fetch = () => { calls++; return new Promise((resolve, reject) => { checkout = { resolve, reject }; }); };
+const { checkVersion, api, live } = new Function("document", "$", "t", "fetch", "refreshShell", "showLogin", "owner",
+  "let ME = owner; " + sync + transport + "return {checkVersion, api, live};")(
+    document, $, t, fetch, refreshShell, showLogin, {});
+const respond = (v, pending = checkout) => pending.resolve(new Response(JSON.stringify({ v })));
+live(() => { reloads++; });
+(async () => {
+  const first = checkVersion();
+  await checkVersion();
+  assert.equal(calls, 1);
+  respond(1);
+  await first;
+  const offline = checkVersion();
+  checkout.reject(new TypeError("disconnected"));
+  await offline;
+  assert.equal(status.hidden, false);
+  busy = true;
+  const editing = checkVersion();
+  respond(1);
+  await editing;
+  assert.equal(reloads, 0);
+  assert.equal(status.hidden, true);
+  busy = false;
+  const recovered = checkVersion();
+  respond(1);
+  await recovered;
+  assert.equal(reloads, 1);
+  const unavailable = api("version");
+  checkout.resolve(new Response("<html>Unavailable</html>", { status: 503 }));
+  await assert.rejects(unavailable, { status: 503 });
+  const interruptedWrite = api("op", {});
+  checkout.reject(new TypeError("disconnected"));
+  await assert.rejects(interruptedWrite, { kind: "network", message: "unconfirmedSave" });
+  assert.equal(calls, 6);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    subprocess.run([node, "-e", script, str(server.static_dir() / "app.js")], check=True, timeout=15)
 
 
 @pytest.mark.parametrize("error", [ConnectionAbortedError(10053, "aborted"), ConnectionResetError(), BrokenPipeError()])
@@ -90,8 +145,8 @@ def _fake_udp(routes: dict):
 
 def test_lan_address_is_the_card_with_the_route(monkeypatch):
     from wms.web import tls
-    monkeypatch.setattr(tls.socket, "socket", _fake_udp({"192.0.2.1": "192.168.1.44", "172.31.255.254": "172.18.112.1"}))
-    assert tls.lan_address() == "192.168.1.44"
+    monkeypatch.setattr(tls.socket, "socket", _fake_udp({"192.0.2.1": "192.168.50.20", "172.31.255.254": "172.18.112.1"}))
+    assert tls.lan_address() == "192.168.50.20"
     monkeypatch.setattr(tls.socket, "socket", _fake_udp({"192.0.2.1": "169.254.3.4", "10.255.255.254": "10.0.0.7"}))
     assert tls.lan_address() == "10.0.0.7"                  # isolated network: a private range is used
     monkeypatch.setattr(tls.socket, "socket", _fake_udp({}))
@@ -99,15 +154,15 @@ def test_lan_address_is_the_card_with_the_route(monkeypatch):
 
 
 @pytest.mark.parametrize("main, urls, other", [
-    ("192.168.1.44", ["192.168.1.44", "PC"], ["172.18.112.1", "192.168.22.1"]),     # QR = the reachable address
-    ("", ["172.18.112.1", "192.168.1.44", "192.168.22.1", "PC"], []),               # unknown: all of them
+    ("192.168.50.20", ["192.168.50.20", "PC"], ["172.18.112.1", "192.168.22.1"]),     # QR = the reachable address
+    ("", ["172.18.112.1", "192.168.50.20", "192.168.22.1", "PC"], []),               # unknown: all of them
 ])
 def test_phone_address_comes_first(tmp_path, monkeypatch, main, urls, other):
     from wms.db import init_db, make_engine
     from wms.web import tls
     engine = make_engine(f"sqlite:///{tmp_path / 'a.db'}")
     init_db(engine)
-    cards = ["172.18.112.1", "192.168.1.44", "192.168.22.1", "169.254.9.9", "127.0.0.1"]
+    cards = ["172.18.112.1", "192.168.50.20", "192.168.22.1", "169.254.9.9", "127.0.0.1"]
     monkeypatch.setattr(tls, "local_names", lambda: ("PC", ["PC", "localhost", "pc"], cards))
     monkeypatch.setattr(tls, "lan_address", lambda: main)
     srv = server.WebServer(engine, tmp_path, port=0, host="127.0.0.1")

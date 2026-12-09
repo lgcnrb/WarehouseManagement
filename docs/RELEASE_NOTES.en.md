@@ -1,6 +1,38 @@
 # Release notes
 
-**Version 2.0.4**
+**Version 2.0.10**
+
+## 2.0.10
+
+- Refined the shared dark theme with more neutral graphite surfaces.
+- On Windows 11 the native main-window title bar matches the app toolbar in light and dark themes.
+
+## 2.0.9
+
+- Refreshed the shared desktop and web styles. System theme follows the device's light or dark mode.
+- Stock by part uses the same category, brand, photo status and per-store minimum quantity filters on desktop and web, with up to 40 cards per page.
+- Mobile web tables support ascending and descending column sorting while displayed as cards.
+
+## 2.0.8
+
+- The web dashboard offers quick links to the warehouse actions available to each user.
+- Stock by part adds name and stock-code search, warehouse filters, quantity sorting and pagination. Open product details directly from a card.
+- The desktop and web About screens include a GitHub card with links to the project repository and developer profile.
+
+## 2.0.7
+
+- Improved headings, cards, navigation and keyboard focus in the desktop and web themes.
+- Dashboard refreshes preserve the selected period and warehouse. The last loaded data stays visible with a warning when the server is unavailable.
+- If a web write cannot be confirmed, the app asks the user to check the records before retrying.
+
+## 2.0.6
+
+- **Stock by part** now shows a grid of cards with part names, stock codes, product photos, and separate quantities for the main and line-side stores.
+
+## 2.0.5
+
+- Fixed a category chart error that prevented the web dashboard from loading with stock data.
+- Added **Stock by part** to the desktop and web menus. Search by part name and see the main and line-side store quantities separately.
 
 ## 2.0.4
 
