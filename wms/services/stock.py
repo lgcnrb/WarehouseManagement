@@ -650,6 +650,7 @@ PART_STOCK_PHOTOS = (("", "Tümü"), ("yes", "Fotoğraf kaydı var"), ("no", "Fo
 
 
 def _part_stock_rows(s: Session) -> list[dict]:
+    from .catalog import real_model
     from .reports import tr_lower
 
     warehouses = dict(s.execute(select(Warehouse.code, Warehouse.id)).all())
@@ -661,7 +662,7 @@ def _part_stock_rows(s: Session) -> list[dict]:
                 .where(Product.active.is_(True)).order_by(Product.id))
     rows = [{"id": pid, "name": name, "sku": sku or code, "main_qty": quantities.get((pid, main), 0),
              "small_qty": quantities.get((pid, small), 0), "photos": (photo, photo2, photo3),
-             "category_id": cid, "category": category, "brand": brand}
+             "category_id": cid, "category": category, "brand": brand, "model": real_model(code, sku)}
             for pid, name, sku, code, photo, photo2, photo3, cid, category, brand in s.execute(products)]
     return sorted(rows, key=lambda row: tr_lower(row["name"]))
 

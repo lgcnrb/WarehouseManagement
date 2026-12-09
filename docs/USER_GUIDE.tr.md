@@ -1,6 +1,6 @@
 # Depo Yönetimi — Resimli Kullanım Kılavuzu
 
-**Sürüm 2.0.12** · Bakım / yedek parça deposu için stok, adres, kullanım ve sayım takibi
+**Sürüm 2.0.13** · Bakım / yedek parça deposu için stok, adres, kullanım ve sayım takibi
 
 > Ekran görüntüleri örnek fabrika verisiyle alınmıştır (otomotiv yan sanayi: pres, kaynak, boyahane, montaj,
 > talaşlı imalat, plastik enjeksiyon). Sizin ekranınızda kendi ürün, raf ve makine adlarınız görünür.
@@ -780,7 +780,7 @@ Hemen geri almada neden sorulmaz; kayda *"Hemen geri alındı (yanlış giriş)"
 
 ### Stok durumu
 
-**Genel → Parça stokları** sayfasında her kartta parça adı, stok kodu, varsa ürün fotoğrafı ve iki deponun kullanılabilir miktarları ayrı ayrı görünür. Arama parça adına göre çalışır.
+**Genel → Parça stokları** sayfasında her kartta parça adı, stok kodu, varsa ürün fotoğrafı ve iki deponun kullanılabilir miktarları ayrı ayrı görünür. Parça adı veya stok koduyla arayın. Sağ üstte **Sütun sayısı** ile ızgarayı, **Fotoğraf boyutu** ile görselin büyüklüğünü ayarlayın. Dar pencerede sığan sütun sayısı kullanılır.
 
 ![Stok durumu](guide/tr/02_stock.png)
 
@@ -910,11 +910,10 @@ Menüde en sık kullanılan *Ürünler* en üsttedir. İlk kurulumda ise önce a
   - **Benzer üründen doldur…** kategori, marka, birim ve özellikleri başka üründen alır. **Kaydet ve yeni** aynı
     marka, kategori ve birimle sıradaki ürünü açar.
   - **Depo ve stok**, **Tedarik ve kullanım** ve **Fotoğraflar** sekmelerinden ilgili alanları doldurun.
-- **İnternetten araştır:** kayıtlı kartta **Ürün bilgisi → Temel bilgiler** bölümündedir. Marka ve tam model koduyla
-  varsayılan tarayıcıda teknik belge arar. Modeli yoksa ürün adını kullanır. Üreticinin belgesinde model ekini ve etiket
-  fotoğrafını karşılaştırın. Doğruladığınız alanları **Düzenle** ile kaydedin.
+- **Tarayıcıda ara:** ürün formunda model alanının yanında, **Ürün bilgisi** ekranında ve **Parça stokları** kartlarında
+  bulunur. Üretici sayfasını veya marka ve model aramasını doğrudan açar. Kayıtlı ürünün modeli boşsa ürün adını
+  kullanır. Üretici belgesini kontrol ettikten sonra doğruladığınız alanları **Düzenle** ile kaydedin.
 - **Kategori önerisi:** Yeni ürün adındaki açık bir eşleşme varsa önerilen kategori düğmesini seçebilirsiniz.
-  Modeli girerken **İnternetten bilgi getir** düğmesi ifm kataloğundan doğrulanmış ürün adını önizler.
 - **IFS kodu (isteğe bağlı):** herkese görünür. Yönetici dışında biri yazarsa ya da Excel'den gelirse kod
   **yönetici onayı** bekler; yönetici **Ürünler → IFS onayı**'ndan onaylar veya reddeder. IFS kodu olmayan ürünün
   hücresi talep listesinde sarı görünür. **Yalnız yönetici** Gösterge paneli'nin en üstünde eksik ve

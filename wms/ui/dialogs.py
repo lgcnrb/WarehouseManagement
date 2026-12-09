@@ -163,15 +163,15 @@ class ProductDialog(QDialog):
         for w in (self.name, self.code, self.category, self.unit, self.ifs):
             w.setMinimumHeight(36)
         model_field = self.code
-        if not product_id and not self.read_only:
-            from .catalog_lookup import lookup
+        if not self.read_only:
+            from .catalog_lookup import open_search, search_url
             model_field = QHBoxLayout()
             model_field.addWidget(self.code, 1)
-            fetch = button("İnternetten bilgi getir", "search", tip="Deneme: ifm üretici kataloğunda model kodunu ara")
-            fetch.setEnabled(bool(self.code.text().strip()))
-            self.code.textChanged.connect(lambda value: fetch.setEnabled(bool(value.strip())))
-            fetch.clicked.connect(lambda: lookup(self))
-            model_field.addWidget(fetch)
+            browse = button("Tarayıcıda ara", "search")
+            browse.setEnabled(bool(self.code.text().strip()))
+            self.code.textChanged.connect(lambda value: browse.setEnabled(bool(value.strip())))
+            browse.clicked.connect(lambda: open_search(search_url(self.brand.value(), self.code.text()), self.ctx))
+            model_field.addWidget(browse)
         for title, w in (("Marka", self.brand), ("Model / üretici kodu", model_field), ("Birim", self.unit),
                          ("Sarf malzeme türü", self.consumable), ("IFS kodu", self.ifs)):
             lb = label(title)

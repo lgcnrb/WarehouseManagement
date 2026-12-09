@@ -1,6 +1,11 @@
 # Sürüm notları
 
-**Sürüm 2.0.12**
+**Sürüm 2.0.13**
+
+## 2.0.13
+
+- Parça stokları filtreleri hizalandı. Sütun sayısı ve fotoğraf boyutu ayarlanabiliyor.
+- Ürün formu, ürün bilgisi ve parça kartındaki model araması doğrudan tarayıcıda açılıyor.
 
 ## 2.0.12
 

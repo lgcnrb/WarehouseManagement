@@ -3520,7 +3520,15 @@ Ad, önek veya özellik ara || Search name, prefix or property
 Kolay ürün bulma || Find products
 Soldaki geniş listeden arama, çoktan seçmeli Kategori ve Marka filtreleriyle ürünü hızlıca bulup satıra tıklayın; sağdaki form otomatik dolar. || Search or use the multi-select Category and Brand filters. Select a product on the left to fill the form on the right.
 İnternetten araştır || Search online
-İnternetten bilgi getir || Look up model online
+Tarayıcıda ara || Search in browser
+Otomatik || Auto
+Sütun sayısı || Columns
+Fotoğraf boyutu || Photo size
+Izgaraya göre || Fit to grid
+Küçük fotoğraf || Small photo
+Orta fotoğraf || Medium photo
+Büyük fotoğraf || Large photo
+Varsayılan tarayıcı açılamadı. || Could not open the default browser.
 Stok düzelt || Correct stock
 Stok düzeltme || Stock correction
 Düzeltmeyi kaydet || Save correction

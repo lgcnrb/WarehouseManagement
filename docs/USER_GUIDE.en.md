@@ -1,6 +1,6 @@
 # Warehouse Management — Illustrated User Guide
 
-**Version 2.0.12** · Stock, location, usage and cycle-count tracking for a maintenance / spare-parts store
+**Version 2.0.13** · Stock, location, usage and cycle-count tracking for a maintenance / spare-parts store
 
 > The screenshots were taken with the sample factory dataset (automotive supplier: press, welding, paint shop,
 > assembly, machining, plastic injection). Your screens show your own product, shelf and machine names.
@@ -781,7 +781,7 @@ Duplicate entry, Not carried out (cancelled), Other.* Reasons are collected in *
 
 ### Stock status
 
-**General → Stock by part** shows one card per part with its name, stock code, photo when available, and the available quantity in each store. Search by part name.
+**General → Stock by part** shows one card per part with its name, stock code, photo when available, and the available quantity in each store. Search by name or stock code. Use **Columns** and **Photo size** in the upper right to change the layout. Narrow windows display as many columns as fit.
 
 ![Stock status](guide/en/02_stock.png)
 
@@ -914,10 +914,10 @@ The most used page, *Products*, is at the top of the menu. During initial setup 
   - **Fill in from a similar product…** takes the category, brand, unit and properties from another product. **Save
     and new** opens the next product with the same brand, category and unit.
   - Use the **Stock and storage**, **Supply and use**, and **Photos** tabs for the related fields.
-- **Search online:** in **Product info → Basic information**, opens a technical document search for the brand and
-  exact model. It uses the product name if the model is blank. Compare the suffix and label before editing the card.
-- **Category suggestions:** for new products, you can accept a category when the name clearly matches. The model
-  lookup in the new-product form previews verified names from the ifm catalogue.
+- **Search in browser:** beside the model field, in **Product info**, and on **Stock by part** cards. It opens the
+  manufacturer page or a search for the brand and exact model. If a saved product has no model, it uses the product
+  name. Check the manufacturer's documentation before editing the card.
+- **Category suggestions:** for new products, you can accept a category when the name clearly matches.
 
 - **IFS code (optional):** everyone sees it. A code entered by anyone but the administrator, or coming from an Excel
   file, waits for the **administrator's approval** in **Products → IFS approval**. On the order list the cell of a

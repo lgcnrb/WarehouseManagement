@@ -8,6 +8,9 @@ Object.assign(L, {
   partAdvanced: "Gelişmiş filtreler", partReset: "Sıfırla", partCategory: "Kategori", partBrand: "Marka",
   partAllCategories: "Tüm kategoriler", partAllBrands: "Tüm markalar", partPhoto: "Fotoğraf durumu", partAnyPhoto: "Tümü",
   partMinMain: "Ana depo en az", partMinSmall: "Küçük depo en az",
+  partColumns: "Sütun sayısı", partAutoColumns: "Otomatik", partPhotoSize: "Fotoğraf boyutu",
+  partPhotoAuto: "Izgaraya göre", partPhotoSmall: "Küçük fotoğraf", partPhotoMedium: "Orta fotoğraf",
+  partPhotoLarge: "Büyük fotoğraf",
   partPrev: "Önceki sayfa", partNext: "Sonraki sayfa",
   partStale: "Parça stokları güncellenemedi. Son yüklenen miktarlar gösteriliyor.",
   quickActions: "Hızlı işlemler", partsShortcut: "Parça stokları",
@@ -319,6 +322,27 @@ ROUTES.part_quantities = async root => {
   const minMain = inp("number", "", { min: 0, max: 1e12, step: 0.001, placeholder: "0", onchange: resetPage });
   const minSmall = inp("number", "", { min: 0, max: 1e12, step: 0.001, placeholder: "0", onchange: resetPage });
   const grid = h("div", { class: "part-quantities-grid", tabindex: "-1" });
+  const photoRatios = { auto: 1.8, small: 2.6, medium: 1.55, large: 1.15 };
+  const columnOptions = [["0", t("partAutoColumns")], ...Array.from({ length: 6 }, (_, i) => [String(i + 1), String(i + 1)])];
+  const photoOptions = [["auto", t("partPhotoAuto")], ["small", t("partPhotoSmall")],
+    ["medium", t("partPhotoMedium")], ["large", t("partPhotoLarge")]];
+  const viewChoice = (opts, key) => {
+    let value;
+    try { value = localStorage.getItem(key); } catch (e) { /* storage unavailable */ }
+    const control = sel(opts, opts.some(([id]) => id === value) ? value : opts[0][0]);
+    control.addEventListener("change", () => {
+      try { localStorage.setItem(key, control.value); } catch (e) { /* storage unavailable */ }
+      updateView();
+    });
+    return control;
+  };
+  const columns = viewChoice(columnOptions, "wms-part-columns");
+  const photoSize = viewChoice(photoOptions, "wms-part-photo-size");
+  function updateView() {
+    grid.style.setProperty("--part-columns", Number(columns.value) || 99);
+    grid.style.setProperty("--part-photo-ratio", photoRatios[photoSize.value]);
+  }
+  updateView();
   const feedback = h("div", { hidden: true });
   const count = h("span", { class: "muted", role: "status" });
   const prev = btn(t("partPrev"), "chevrons-left", "", () => turn(-1));
@@ -379,10 +403,12 @@ ROUTES.part_quantities = async root => {
     }
     const quantity = (name, value) => h("div", { class: value > 0 ? "in-stock" : "" },
       h("dt", { text: name }), h("dd", { text: fmt(value) }));
+    const research = productSearchUrl(part);
     return h("article", { class: "part-card" }, photo,
       h("h2", {}, h("button", { type: "button", class: "part-name", "data-part": part.id, text: part.name || "—",
         title: part.name, onclick: () => productInfo(part.id) })),
-      h("div", { class: "muted part-card-code", text: part.sku || "—", title: part.sku }),
+      h("div", { class: "part-card-id" }, h("span", { class: "muted part-card-code", text: part.sku || "—", title: part.sku }),
+        research ? productSearchLink(research, true) : null),
       h("dl", {}, quantity(t("ana"), part.main_qty), quantity(t("kucuk"), part.small_qty)));
   }
 
@@ -407,8 +433,9 @@ ROUTES.part_quantities = async root => {
     }
   }
 
-  header(root, "part_quantities", []).classList.add("part-quantities-header");
   const field = (key, control) => h("label", {}, h("span", { text: t(key) }), control);
+  header(root, "part_quantities", [h("div", { class: "part-view-controls" },
+    field("partColumns", columns), field("partPhotoSize", photoSize))]).classList.add("part-quantities-header");
   const advanced = h("div", { id: "part-advanced", class: "part-filter-fields", hidden: true },
     field("partCategory", category), field("partBrand", brand), field("partPhoto", photoStatus),
     field("partMinMain", minMain), field("partMinSmall", minSmall));
@@ -1671,6 +1698,16 @@ async function productEdit(id, keep = {}) {
   const p = d.product || { brand: "", model: "", name: "", unit: "adet", specs: {}, barcodes: [], addresses: [], alternatives: [], rules: {}, ...keep };
   const chooseValue = (values, current) => sel(["", ...new Set([...values, current].filter(Boolean))], current || "");
   const name = inp("text", p.raw_name ?? p.name), brand = chooseValue(d.brands, p.brand), code = inp("text", p.model);
+  const browse = productSearchLink("");
+  const syncBrowse = () => {
+    const url = productSearchUrl({ brand: brand.value, model: code.value });
+    if (url) browse.href = url;
+    else browse.removeAttribute("href");
+    browse.setAttribute("aria-disabled", String(!url));
+  };
+  code.addEventListener("input", syncBrowse);
+  brand.addEventListener("change", syncBrowse);
+  syncBrowse();
   const cat = sel([["", "— " + t("choose") + " —"], ...d.categories.map(c => [c.id, c.name])], p.category_id ?? ""), unit = sel(d.units.map(x => [x, tr(x)]), p.unit);
   const ifsStart = d.can_ifs ? d.ifs.code : d.ifs.request || d.ifs.code, ifs = inp("text", ifsStart, { placeholder: t("ifsOptional"), maxlength: 40 });
   const ifsNote = d.can_ifs ? (d.ifs.request ? `${t("ifsApproval")}: ${d.ifs.request}` : "")
@@ -1740,7 +1777,8 @@ async function productEdit(id, keep = {}) {
   }));
   const body = h("div", { class: "col" }, h("div", { class: "bar" }, h("span", { class: "muted", text: p.sku ? `${t("stockCode")}: ${p.sku}` : t("skuAuto") }), h("span", { class: "grow" }), like),
     h("div", { class: "row" }, h("div", { class: "col" }, card(t("basic"), null, [], form([[t("name") + " *", name], [t("category") + " *", cat],
-      [t("brand"), picklistControl("brand", brand)], [t("modelL"), code], [t("unit"), unit], [t("ifsL"), ifs]]),
+      [t("brand"), picklistControl("brand", brand)],
+      [t("modelL"), h("div", { class: "bar product-model-search" }, code, browse)], [t("unit"), unit], [t("ifsL"), ifs]]),
       ifsNote ? h("div", { class: "muted small", text: ifsNote }) : null)),
       h("div", { class: "col" }, card(t("tech"), null, [], specs.el))), more, out);
   const submit = again => async () => {

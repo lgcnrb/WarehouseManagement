@@ -2,6 +2,11 @@
 
 Newest first. "Schema N" means the database is upgraded to version N automatically on the first start, after a backup.
 
+## 2.0.13
+
+- Aligned stock filter controls and added column and photo-size preferences to Stock by part.
+- Open product and model searches directly in the browser.
+
 ## 2.0.12
 
 - Added appearance previews and separate accent selections for Windows Light and Windows Dark on desktop and web.

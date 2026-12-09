@@ -7,10 +7,9 @@ KPIs, defined locations, critical stock rules, supplier barcode and shelf life, 
 and station; below — the stock per location × lot and the recent movements. A click on a photo opens it full size.
 'Düzenle' opens the form (catalog permission). Price / stock value only for the 'cost' permission."""
 from html import escape
-from urllib.parse import urlencode
 
-from PyQt6.QtCore import Qt, QUrl
-from PyQt6.QtGui import QDesktopServices, QPixmap
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import (QApplication, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QScrollArea, QSizePolicy,
                              QTabWidget, QVBoxLayout, QWidget)
 
@@ -19,6 +18,7 @@ from ..services import catalog, product_sheet
 from ..units import fmt
 from . import icons
 from .base import Cell, make_table, set_rows
+from .catalog_lookup import open_search, search_url
 from .theme import T
 from .widgets import Badge, Card, KpiCard, button, flow_host, label, repolish
 
@@ -225,7 +225,7 @@ class ProductInfoDialog(QDialog):
         g, v = _section("Temel bilgiler", "info")
         self.details = _text()
         v.addWidget(self.details)
-        self.research_btn = button("İnternetten araştır", "search")
+        self.research_btn = button("Tarayıcıda ara", "search")
         self.research_btn.clicked.connect(self._research)
         v.addWidget(self.research_btn, 0, Qt.AlignmentFlag.AlignLeft)
         left.addWidget(g)
@@ -352,23 +352,12 @@ class ProductInfoDialog(QDialog):
         self.tabs.setCurrentIndex(0)
         self.scroll.ensureWidgetVisible(self.tabs)
 
-    def _research_query(self):
+    def _research_url(self):
         product = self.data["product"]
-        brand = (product["brand"] or "").strip()
-        model = (product["model"] or "").strip()
-        name = (product["raw_name"] or "").strip()
-        if model:
-            return " ".join(part for part in (brand, f'"{model}"', "datasheet") if part)
-        if name and name.casefold() != product["sku"].casefold():
-            return " ".join(part for part in (brand, name, "teknik özellikler") if part)
-        return ""
+        return search_url(product["brand"], product["model"], product["raw_name"], product["sku"])
 
     def _research(self):
-        query = self._research_query()
-        if query:
-            url = QUrl.fromEncoded(("https://www.google.com/search?" + urlencode({"q": query})).encode("ascii"))
-            if not QDesktopServices.openUrl(url):
-                self.ctx.warn("Varsayılan tarayıcı açılamadı.")
+        open_search(self._research_url(), self.ctx)
 
     def _correct_stock(self):
         from .stock_correction import StockCorrectionDialog
@@ -390,7 +379,7 @@ class ProductInfoDialog(QDialog):
         self.name.setText(p["name"])
         if self.correct_btn is not None:
             self.correct_btn.setEnabled(bool(p["active"]))
-        self.research_btn.setEnabled(bool(self._research_query()))
+        self.research_btn.setEnabled(bool(self._research_url()))
         self.research_btn.setToolTip(
             ("Marka ve model koduyla tarayıcıda teknik belge ara" if p["model"] else
              "Marka ve ürün adıyla tarayıcıda ara") if self.research_btn.isEnabled()

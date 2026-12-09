@@ -83,7 +83,7 @@ def test_part_quantities_show_separate_store_amounts_and_search_names(web):
     assert client.req("/api/r/part_quantities?q=SKF")[1] == []
 
 
-def test_shared_part_stock_filters_and_page_size(web):
+def test_shared_part_stock_filters_and_page_size(web, monkeypatch):
     from wms.ui.base import Context
     from wms.ui.pages.stock import PartQuantitiesPage
 
@@ -111,12 +111,19 @@ def test_shared_part_stock_filters_and_page_size(web):
     result = client.req(endpoint + "?" + urlencode(filters))[1]
     assert result["total"] == 1 and result["categories"] == [[cid, "Rulmanlar"]]
     assert [(r["id"], r["main_qty"], r["small_qty"], r["photo_slots"]) for r in result["rows"]] == [(pid, 10, 3, [1])]
+    assert result["rows"][0]["brand"] == "SKF" and result["rows"][0]["model"]
     assert "photos" not in result["rows"][0]
     assert client.req(endpoint + "?" + urlencode({"q": sku.lower()}))[1]["rows"][0]["id"] == pid
     assert client.req(endpoint + "?min_small=nan")[0] == 400
     assert client.req(endpoint + "?min_small=-1")[0] == 400
     assert client.req(endpoint + "?min_small=4")[1]["total"] == 0
 
+    from types import SimpleNamespace
+    from PyQt6.QtWidgets import QLabel
+    from wms.ui.pages import stock as stock_page
+    preferences = {}
+    monkeypatch.setattr(stock_page, "QSettings", lambda *_: SimpleNamespace(
+        value=preferences.get, setValue=preferences.__setitem__))
     page = PartQuantitiesPage(Context(eng, {"username": "admin", "role": "ADMIN"}))
     page.refresh()
     assert len(page._parts) == first["page_size"]
@@ -134,6 +141,22 @@ def test_shared_part_stock_filters_and_page_size(web):
     assert page._page == 0
     page._reset_filters()
     assert page._total == 41 and len(page._parts) == 40 and page.min_main.value() == 0
+    def grid_size():
+        grid = page._content.itemAt(0).widget()
+        grid.reflow(1150)
+        return grid.cols, grid.tiles[0].findChild(QLabel, "partCardPhoto").height()
+
+    page.columns.setCurrentIndex(page.columns.findData("5"))
+    cols, short = grid_size()
+    assert cols == 5
+    page.columns.setCurrentIndex(page.columns.findData("2"))
+    cols, tall = grid_size()
+    assert cols == 2 and tall > short
+    page.photo_size.setCurrentIndex(page.photo_size.findData("small"))
+    assert grid_size()[1] < tall and preferences == {"parts/columns": "2", "parts/photo_size": "small"}
+    grid = page._content.itemAt(0).widget()
+    grid.reflow(350)
+    assert grid.cols == 1
     page.close()
 
 

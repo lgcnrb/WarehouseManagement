@@ -2,15 +2,17 @@
 # Depo Yönetimi (WarehouseManagement): https://github.com/lgcnrb — see LICENSE.
 # SPDX-License-Identifier: MIT
 """Stock view by location."""
-from PyQt6.QtCore import QSignalBlocker, QSize, Qt
+from PyQt6.QtCore import QSettings, QSignalBlocker, QSize, Qt
 from PyQt6.QtGui import QImageReader, QPixmap
-from PyQt6.QtWidgets import QComboBox, QFileDialog, QFrame, QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
+from ...config import APP_ORG
 from ...i18n import t
 from ...services import importer, maintenance, stock
 from ...units import fmt
 from .. import icons
 from ..base import Cell, Page, key_at, make_table, selected_key, set_rows
+from ..catalog_lookup import open_search, search_url
 from ..theme import T
 from ..widgets import Card, ElideLabel, MultiFilterButton, QtySpin, Segmented, TileRow, button, flow_host, label, scroll_column, search_edit
 
@@ -156,9 +158,66 @@ class StockPage(Page):
             self.ctx.save_file(write, "Stok listesi kaydedildi")
 
 
+class _PartPhoto(QLabel):
+    def __init__(self, filenames, ratio):
+        super().__init__()
+        self._ratio = ratio
+        self._photo = QPixmap()
+        self.setObjectName("partCardPhoto")
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setAccessibleName(t("Ürün fotoğrafı"))
+        self.setFixedHeight(88)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        for slot, name in enumerate(filenames, 1):
+            path = maintenance.photo_path({maintenance.PHOTO_FIELDS[slot]: name}, slot)
+            if path is None:
+                continue
+            reader = QImageReader(str(path))
+            reader.setAutoTransform(True)
+            size = reader.size()
+            if size.isValid() and (size.width() > 800 or size.height() > 800):
+                reader.setScaledSize(size.scaled(QSize(800, 800), Qt.AspectRatioMode.KeepAspectRatio))
+            image = reader.read()
+            if not image.isNull():
+                self._photo = QPixmap.fromImage(image)
+                break
+        self._fit()
+
+    def fit_height(self, width):
+        height = max(88, min(360, round(width / self._ratio)))
+        if self.height() != height:
+            self.setFixedHeight(height)
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        self._fit()
+
+    def _fit(self):
+        if self._photo.isNull():
+            self.setPixmap(icons.pixmap("box", T.c["muted"], 28))
+        else:
+            size = self.contentsRect().size() - QSize(4, 4)
+            if not size.isEmpty():
+                self.setPixmap(self._photo.scaled(size, Qt.AspectRatioMode.KeepAspectRatio,
+                                                  Qt.TransformationMode.SmoothTransformation))
+
+
+class _PartGrid(TileRow):
+    def reflow(self, width=None):
+        width = self.width() if width is None else width
+        super().reflow(width)
+        if self.cols:
+            card_width = (width - self.grid.spacing() * (self.cols - 1)) // self.cols
+            for card in self.tiles:
+                photo = card.findChild(_PartPhoto)
+                margins = card.layout().contentsMargins()
+                photo.fit_height(card_width - margins.left() - margins.right())
+
+
 class PartQuantitiesPage(Page):
     title = "Parça stokları"
     PAGE_SIZE = stock.PART_STOCK_PAGE_SIZE
+    PHOTO_RATIOS = {"auto": 1.8, "small": 2.6, "medium": 1.55, "large": 1.15}
 
     def __init__(self, ctx):
         super().__init__(ctx)
@@ -167,6 +226,16 @@ class PartQuantitiesPage(Page):
         self._page = 0
         self._total = 0
         self._parts = []
+        view_settings = QSettings(APP_ORG, "WMS")
+        self.columns = self._combo([("0", "Otomatik"), *((str(n), str(n)) for n in range(1, 7))], min_length=8)
+        self.photo_size = self._combo(list(zip(
+            self.PHOTO_RATIOS, ("Izgaraya göre", "Küçük fotoğraf", "Orta fotoğraf", "Büyük fotoğraf")
+        )), min_length=12)
+        for key, title, control, default in (("columns", "Sütun sayısı", self.columns, "0"),
+                                              ("photo_size", "Fotoğraf boyutu", self.photo_size, "auto")):
+            control.setCurrentIndex(max(0, control.findData(view_settings.value(f"parts/{key}", default))))
+            self.actions.addWidget(self._field(title, control))
+            control.currentIndexChanged.connect(lambda _, k=key, box=control: self._view_changed(k, box.currentData()))
         self.search = search_edit("Parça adı veya stok kodu ara…")
         self.search.setMinimumWidth(168)
         self.search.setProperty("flowFill", True)
@@ -186,7 +255,7 @@ class PartQuantitiesPage(Page):
         self.search.changed.connect(self._filter_changed)
 
         panel = Card()
-        primary = flow_host(8)
+        primary = flow_host(8, align_bottom=True)
         primary.layout().addWidget(self.search)
         for title, control in (("Stok filtresi", self.warehouse), ("Sıralama", self.sort)):
             primary.layout().addWidget(self._field(title, control))
@@ -194,10 +263,13 @@ class PartQuantitiesPage(Page):
         toggle.setCheckable(True)
         reset = button("Sıfırla", "refresh", variant="ghost")
         reset.clicked.connect(self._reset_filters)
+        for control in (self.search, self.warehouse, self.sort, self.category, self.brand, self.photo,
+                        self.min_main, self.min_small, toggle, reset):
+            control.setFixedHeight(38)
         primary.layout().addWidget(toggle)
         primary.layout().addWidget(reset)
         panel.body.addWidget(primary)
-        advanced = flow_host(8)
+        advanced = flow_host(8, align_bottom=True)
         for title, control in (("Kategori", self.category), ("Marka", self.brand), ("Fotoğraf durumu", self.photo),
                                ("Ana depo en az", self.min_main), ("Küçük depo en az", self.min_small)):
             advanced.layout().addWidget(self._field(title, control))
@@ -219,10 +291,10 @@ class PartQuantitiesPage(Page):
         self.body.addLayout(footer)
 
     @staticmethod
-    def _combo(options):
+    def _combo(options, min_length=16):
         combo = QComboBox()
         combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        combo.setMinimumContentsLength(16)
+        combo.setMinimumContentsLength(min_length)
         for value, title in options:
             combo.addItem(t(title), value)
         return combo
@@ -239,6 +311,10 @@ class PartQuantitiesPage(Page):
         layout.addWidget(caption)
         layout.addWidget(control)
         return field
+
+    def _view_changed(self, key, value):
+        QSettings(APP_ORG, "WMS").setValue(f"parts/{key}", value)
+        self._render_cards()
 
     @staticmethod
     def _sync_options(combo, options):
@@ -297,7 +373,7 @@ class PartQuantitiesPage(Page):
         start = self._page * self.PAGE_SIZE
         if self._parts:
             tiles = [self._card(part) for part in self._parts]
-            self._content.addWidget(TileRow(tiles, min_w=190, spacing=10))
+            self._content.addWidget(_PartGrid(tiles, min_w=190, spacing=10, columns=int(self.columns.currentData())))
         else:
             self._content.addWidget(label("Aramaya uyan parça yok.", muted=True))
         self._content.addStretch(1)
@@ -313,25 +389,7 @@ class PartQuantitiesPage(Page):
         content = QVBoxLayout(card)
         content.setContentsMargins(10, 10, 10, 10)
         content.setSpacing(5)
-        preview = label()
-        preview.setObjectName("partCardPhoto")
-        preview.setFixedHeight(88)
-        preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        preview.setAccessibleName(t("Ürün fotoğrafı"))
-        preview.setPixmap(icons.pixmap("box", T.c["muted"], 28))
-        for slot, name in enumerate(part["photos"], 1):
-            path = maintenance.photo_path({maintenance.PHOTO_FIELDS[slot]: name}, slot)
-            if path is None:
-                continue
-            reader = QImageReader(str(path))
-            reader.setAutoTransform(True)
-            size = reader.size()
-            if size.isValid():
-                reader.setScaledSize(size.scaled(QSize(190, 84), Qt.AspectRatioMode.KeepAspectRatio))
-            image = reader.read()
-            if not image.isNull():
-                preview.setPixmap(QPixmap.fromImage(image))
-                break
+        preview = _PartPhoto(part["photos"], self.PHOTO_RATIOS[self.photo_size.currentData()])
         name = ElideLabel(part["name"] or "—")
         name.setObjectName("cardTitle")
         info = button("", "info", variant="ghost", tip=t("Ürün bilgisi"), size=14)
@@ -343,9 +401,19 @@ class PartQuantitiesPage(Page):
         title_row.addWidget(info)
         code = ElideLabel(part["sku"] or "—")
         code.setProperty("muted", True)
+        code_row = QHBoxLayout()
+        code_row.setSpacing(4)
+        code_row.addWidget(code, 1)
+        url = search_url(part["brand"], part["model"], part["name"], part["sku"])
+        if url:
+            browse = button("", "search", variant="ghost", tip=t("Tarayıcıda ara"), size=14)
+            browse.setFixedSize(28, 24)
+            browse.setAccessibleName(t("Tarayıcıda ara"))
+            browse.clicked.connect(lambda: open_search(url, self.ctx))
+            code_row.addWidget(browse)
         content.addWidget(preview)
         content.addLayout(title_row)
-        content.addWidget(code)
+        content.addLayout(code_row)
         counts = QHBoxLayout()
         for title, quantity in (("Ana depo", part["main_qty"]), ("Küçük depo", part["small_qty"])):
             cell = QFrame()

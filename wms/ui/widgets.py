@@ -313,9 +313,10 @@ class TileRow(QWidget):
     """Equal tiles in one row; when the row is too narrow for `min_w` each, they wrap into balanced rows
     (8 tiles → 4 + 4) instead of squeezing and cutting their values."""
 
-    def __init__(self, tiles, min_w: int = 170, spacing: int = 14):
+    def __init__(self, tiles, min_w: int = 170, spacing: int = 14, columns: int = 0):
         super().__init__()
         self.tiles, self.min_w, self.cols = list(tiles), min_w, 0
+        self.columns = columns
         self._shown_tiles: tuple = ()
         self.grid = QGridLayout(self)
         self.grid.setContentsMargins(0, 0, 0, 0)
@@ -354,6 +355,9 @@ class TileRow(QWidget):
             self._place(n, active)
             return
         fit = max(1, (w + sp) // (self.min_w + sp))
+        if self.columns:
+            self._place(min(fit, self.columns), active)
+            return
         rows = -(-n // min(n, fit))
         self._place(-(-n // rows), active)
 
@@ -455,9 +459,10 @@ class FlowLayout(QLayout):
     """A row that goes on in the next line when it does not fit: nothing is cut and nothing lies on top of something
     else. With enough room it looks like one normal row."""
 
-    def __init__(self, parent=None, spacing: int = 6):
+    def __init__(self, parent=None, spacing: int = 6, *, align_bottom: bool = False):
         super().__init__(parent)
         self._items: list = []
+        self._align_bottom = align_bottom
         self.setContentsMargins(0, 0, 0, 0)
         self.setSpacing(spacing)
 
@@ -520,16 +525,17 @@ class FlowLayout(QLayout):
                 high = max(high, h)
             x = rect.x()
             for item, w, h in boxes if move else ():
-                item.setGeometry(QRect(QPoint(x, y + (high - h) // 2), QSize(w, h)))      # centred in its line
+                offset = high - h if self._align_bottom else (high - h) // 2
+                item.setGeometry(QRect(QPoint(x, y + offset), QSize(w, h)))
                 x += w + self.spacing()
             y += high + (self.spacing() if n < len(lines) - 1 else 0)
         return y - rect.y()
 
 
-def flow_host(spacing: int = 6) -> QWidget:
+def flow_host(spacing: int = 6, *, align_bottom: bool = False) -> QWidget:
     """A widget with a FlowLayout whose height follows its width."""
     host = QWidget()
-    FlowLayout(host, spacing)
+    FlowLayout(host, spacing, align_bottom=align_bottom)
     p = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
     p.setHeightForWidth(True)
     host.setSizePolicy(p)

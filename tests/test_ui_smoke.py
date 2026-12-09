@@ -3,6 +3,39 @@ import pytest
 pytest.importorskip("PyQt6")
 
 
+def test_product_browser_search_opens_directly_from_form_and_stock(engine, monkeypatch):
+    from PyQt6.QtGui import QDesktopServices
+    from PyQt6.QtWidgets import QPushButton
+    from wms.db import session_scope
+    from wms.services import catalog
+    from wms.ui.base import Context
+    from wms.ui.dialogs import ProductDialog
+    from wms.ui.pages.stock import PartQuantitiesPage
+
+    links = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: links.append(url.toString()) or True)
+    ctx = Context(engine, {"username": "admin", "role": "ADMIN", "full_name": "Admin"})
+    form = ProductDialog(ctx)
+    browse = next(button for button in form.findChildren(QPushButton) if button.text() == "Tarayıcıda ara")
+    assert not browse.isEnabled()
+    monkeypatch.setattr(form.brand, "value", lambda: "ifm")
+    form.code.setText("if5538")
+    browse.click()
+    assert links == ["https://www.ifm.com/tr/tr/product/IF5538"]
+    assert not form.name.text()
+    form.close()
+
+    with session_scope(engine) as session:
+        catalog.save_product(session, None, {"brand": "ifm", "code": "IF5538", "name": "Yaklaşım sensörü"})
+    page = PartQuantitiesPage(ctx)
+    page.refresh()
+    card = page._content.itemAt(0).widget().tiles[0]
+    browse = next(button for button in card.findChildren(QPushButton) if button.accessibleName() == "Tarayıcıda ara")
+    browse.click()
+    assert links == ["https://www.ifm.com/tr/tr/product/IF5538"] * 2
+    page.close()
+
+
 def test_movements_export_includes_matching_rows_beyond_screen_limit(engine, tmp_path, monkeypatch):
     from PyQt6.QtWidgets import QFileDialog
     from openpyxl import load_workbook

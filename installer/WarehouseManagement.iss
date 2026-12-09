@@ -15,7 +15,7 @@
 ; - If the app runs in the background (notification area) during an update it is asked to close (AppMutex).
 
 #ifndef AppVersion
-  #define AppVersion "2.0.12"
+  #define AppVersion "2.0.13"
 #endif
 #define AppName "Depo Yönetimi"
 #define AppExe "WarehouseManagement.exe"

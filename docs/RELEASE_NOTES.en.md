@@ -1,6 +1,11 @@
 # Release notes
 
-**Version 2.0.12**
+**Version 2.0.13**
+
+## 2.0.13
+
+- Stock by part now offers automatic or manual column counts and adjustable photo sizes. Filter controls line up.
+- Product forms, details and stock cards open model searches directly in the browser.
 
 ## 2.0.12
 

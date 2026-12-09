@@ -42,6 +42,7 @@ const L = {
   rulesMachines: "Kurallar ve makineler", ana: "Ana depo", kucuk: "Küçük depo", area: "Ekipman alanında", place: "Adres",
   wh: "Depo", kind: "Yer", lot: "Parti", qty: "Miktar", expiry: "SKT", date: "Tarih", op: "İşlem", from: "Nereden", to: "Nereye",
   userH: "Kullanıcı", noLot: "partisiz", noStock: "Depoda stoğu yok", lastMove: "Son hareket", productInfo: "Ürün bilgisi",
+  productBrowserSearch: "Tarayıcıda ara",
   definedShelves: "Tanımlı raflar", machines: "Kullanıldığı makineler", machineH: "Makine", lineH: "Hat", stationH: "İstasyon", enlarge: "Büyütmek için tıklayın", toList: "Listeye dön", alts: "Muadil ürünler", ruleNone: "kural yok",
   min: "min", target: "hedef", critical: "kritik", inMachines: "makinede / hatta", supplier: "Tedarikçi:", unitW: "birim:",
   copySku: "Stok kodunu kopyala", skuCopied: "Stok kodu kopyalandı", quickReceive: "Mal geldi", quickTransfer: "Transfer",
@@ -133,6 +134,21 @@ function ic(name, cls) {                         // the desktop's line icons (ui
 const $ = id => document.getElementById(id);
 const loc = () => (LANG === "tr" ? "tr-TR" : "en-GB");
 const modelOf = p => p.code && p.code !== p.sku ? p.code : "";      // no model known: the stock code is stored in its place
+function productSearchUrl({ brand = "", model = "", name = "", sku = "" }) {
+  [brand, model, name, sku] = [brand, model, name, sku].map(value => (value || "").trim());
+  if (["ifm", "ifm electronic"].includes(brand.toLowerCase()) && /^[A-Z]{2}[0-9]{4}$/.test(model.toUpperCase())) {
+    return "https://www.ifm.com/tr/tr/product/" + model.toUpperCase();
+  }
+  const words = model ? [brand, `"${model}"`, "datasheet"]
+    : name && name.toLowerCase() !== sku.toLowerCase() ? [brand, name, "teknik özellikler"] : [];
+  return words.length ? "https://www.google.com/search?" + new URLSearchParams({ q: words.filter(Boolean).join(" ") }) : "";
+}
+function productSearchLink(url, compact = false) {
+  const title = t("productBrowserSearch");
+  return h("a", { class: compact ? "btn ghost part-browser-search" : "btn product-browser-search", href: url || null,
+    target: "_blank", rel: "noopener noreferrer", title, "aria-label": compact ? title : null },
+  ic("search"), compact ? null : title);
+}
 const fmt = n => Number(n || 0).toLocaleString(loc(), { maximumFractionDigits: 3 });
 const dt = s => s ? new Date(s).toLocaleString(loc(), { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
 const dts = s => s ? new Date(s).toLocaleString(loc(), { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
@@ -967,6 +983,8 @@ async function productInfo(id) {
   let dd;
   const jump = href => { dd.close(); go(href); };
   const quickActs = [];
+  const research = productSearchUrl({ ...p, model: p.model ?? modelOf(p), name: p.raw_name ?? p.name });
+  if (research) quickActs.push(productSearchLink(research));
   if (p.active !== false && can("operate")) {
     quickActs.push(btn(t("quickReceive"), "inbox", "", () => jump("#/operations/receive/" + p.id)),
       btn(t("quickTransfer"), "truck", "", () => jump("#/operations/transfer/" + p.id)),
