@@ -145,7 +145,7 @@ def _fake_udp(routes: dict):
 
 def test_lan_address_is_the_card_with_the_route(monkeypatch):
     from wms.web import tls
-    monkeypatch.setattr(tls.socket, "socket", _fake_udp({"192.0.2.1": "192.168.50.20", "172.31.255.254": "172.18.112.1"}))
+    monkeypatch.setattr(tls.socket, "socket", _fake_udp({"192.0.2.1": "192.168.50.20", "172.31.255.254": "172.16.50.1"}))
     assert tls.lan_address() == "192.168.50.20"
     monkeypatch.setattr(tls.socket, "socket", _fake_udp({"192.0.2.1": "169.254.3.4", "10.255.255.254": "10.0.0.7"}))
     assert tls.lan_address() == "10.0.0.7"                  # isolated network: a private range is used
@@ -154,15 +154,15 @@ def test_lan_address_is_the_card_with_the_route(monkeypatch):
 
 
 @pytest.mark.parametrize("main, urls, other", [
-    ("192.168.50.20", ["192.168.50.20", "PC"], ["172.18.112.1", "192.168.22.1"]),     # QR = the reachable address
-    ("", ["172.18.112.1", "192.168.50.20", "192.168.22.1", "PC"], []),               # unknown: all of them
+    ("192.168.50.20", ["192.168.50.20", "PC"], ["172.16.50.1", "192.168.51.1"]),     # QR = the reachable address
+    ("", ["172.16.50.1", "192.168.50.20", "192.168.51.1", "PC"], []),               # unknown: all of them
 ])
 def test_phone_address_comes_first(tmp_path, monkeypatch, main, urls, other):
     from wms.db import init_db, make_engine
     from wms.web import tls
     engine = make_engine(f"sqlite:///{tmp_path / 'a.db'}")
     init_db(engine)
-    cards = ["172.18.112.1", "192.168.50.20", "192.168.22.1", "169.254.9.9", "127.0.0.1"]
+    cards = ["172.16.50.1", "192.168.50.20", "192.168.51.1", "169.254.9.9", "127.0.0.1"]
     monkeypatch.setattr(tls, "local_names", lambda: ("PC", ["PC", "localhost", "pc"], cards))
     monkeypatch.setattr(tls, "lan_address", lambda: main)
     srv = server.WebServer(engine, tmp_path, port=0, host="127.0.0.1")

@@ -657,13 +657,14 @@ def _part_stock_rows(s: Session) -> list[dict]:
     main, small = warehouses["ANA"], warehouses["KUCUK"]
     quantities = available_map(s)
     products = (select(Product.id, Product.name, Product.sku, Product.code, Product.photo, Product.photo2, Product.photo3,
-                       Product.category_id, Category.name, Product.brand)
+                       Product.category_id, Category.name, Product.brand, Product.ifs, Product.ifs_request)
                 .outerjoin(Category, Product.category_id == Category.id)
                 .where(Product.active.is_(True)).order_by(Product.id))
     rows = [{"id": pid, "name": name, "sku": sku or code, "main_qty": quantities.get((pid, main), 0),
              "small_qty": quantities.get((pid, small), 0), "photos": (photo, photo2, photo3),
-             "category_id": cid, "category": category, "brand": brand, "model": real_model(code, sku)}
-            for pid, name, sku, code, photo, photo2, photo3, cid, category, brand in s.execute(products)]
+             "category_id": cid, "category": category, "brand": brand, "model": real_model(code, sku),
+             "ifs_code": pending or ifs or "", "ifs_state": "pending" if pending else "approved" if ifs else "none"}
+            for pid, name, sku, code, photo, photo2, photo3, cid, category, brand, ifs, pending in s.execute(products)]
     return sorted(rows, key=lambda row: tr_lower(row["name"]))
 
 
@@ -705,7 +706,7 @@ def part_stock_catalog(s: Session, *, text="", warehouse="all", sort="name", cat
                 and (category is None or category == row["category_id"])
                 and (not brand or row["brand"] == brand)
                 and (not photo or any(row["photos"]) == (photo == "yes"))
-                and (not query or query in fold(row["name"]) or query in fold(row["sku"])))
+                and (not query or any(query in fold(row[key]) for key in ("name", "sku", "ifs_code"))))
 
     results = [row for row in rows if matches(row)]
     if sort != "name":

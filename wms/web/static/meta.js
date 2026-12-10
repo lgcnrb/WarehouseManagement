@@ -811,14 +811,14 @@ const META = {
  },
  "themePreviews": {
   "dark": [
-   "#202020",
-   "#1C1C1C",
-   "#2B2B2B",
+   "#1B1B1B",
+   "#212121",
+   "#282828",
    "#dadada"
   ],
   "light": [
-   "#F1F5FA",
-   "#E8EFF8",
+   "#F0F2F5",
+   "#F6F8FB",
    "#FFFFFF",
    "#005fb8"
   ],

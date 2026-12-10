@@ -82,7 +82,12 @@ ROUTES.settings = async (root, section = "general", sub = "") => {
       const [bg, sidebar, surface, primary] = META.themePreviews[key === "system" ? "light" : key];
       const preview = h("span", { class: "theme-preview", "aria-hidden": "true",
         style: `--preview-bg:${bg};--preview-side:${sidebar};--preview-surface:${surface};--preview-accent:${primary}` });
-      if (key === "system") preview.classList.add("system");
+      if (key === "system") {
+        const [darkBg, , , darkPrimary] = META.themePreviews.dark;
+        preview.classList.add("system");
+        preview.style.setProperty("--preview-dark-bg", darkBg);
+        preview.style.setProperty("--preview-dark-accent", darkPrimary);
+      }
       return h("button", { type: "button", class: "btn theme-choice", "data-choice": key,
         onclick: () => applyTheme(key, true) }, preview, tr(title));
     });

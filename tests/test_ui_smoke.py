@@ -260,6 +260,8 @@ def test_desktop_theme_contrast_and_native_palette():
                     ("nav_active_text", "nav_active"),
                 ):
                     assert contrast(c[foreground], c[background]) >= 4.5, (theme, color, foreground, background)
+                if theme in ("light", "dark"):
+                    assert all(contrast(series, c["surface"]) >= 3 for series in c["chart"]), (theme, color)
                 assert app.palette().color(QPalette.ColorRole.Base).name().lower() == c["surface"].lower()
     finally:
         apply_theme(app, previous, accent)

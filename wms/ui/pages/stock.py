@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
 
 from ...config import APP_ORG
 from ...i18n import t
-from ...services import importer, maintenance, stock
+from ...services import catalog, importer, maintenance, stock
 from ...units import fmt
 from .. import icons
 from ..base import Cell, Page, key_at, make_table, selected_key, set_rows
@@ -210,14 +210,18 @@ class _PartGrid(TileRow):
             card_width = (width - self.grid.spacing() * (self.cols - 1)) // self.cols
             for card in self.tiles:
                 photo = card.findChild(_PartPhoto)
-                margins = card.layout().contentsMargins()
-                photo.fit_height(card_width - margins.left() - margins.right())
+                if photo is not None:
+                    margins = card.layout().contentsMargins()
+                    photo.fit_height(card_width - margins.left() - margins.right())
 
 
 class PartQuantitiesPage(Page):
     title = "Parça stokları"
     PAGE_SIZE = stock.PART_STOCK_PAGE_SIZE
     PHOTO_RATIOS = {"auto": 1.8, "small": 2.6, "medium": 1.55, "large": 1.15}
+    CARD_FIELDS = (("photo", "Fotoğraf"), ("sku", "Stok kodu"), ("ifs", "IFS kodu"), ("brand", "Marka"),
+                   ("model", "Model / üretici kodu"), ("category", "Kategori"), ("main", "Ana depo"),
+                   ("small", "Küçük depo"))
 
     def __init__(self, ctx):
         super().__init__(ctx)
@@ -236,7 +240,13 @@ class PartQuantitiesPage(Page):
             control.setCurrentIndex(max(0, control.findData(view_settings.value(f"parts/{key}", default))))
             self.actions.addWidget(self._field(title, control))
             control.currentIndexChanged.connect(lambda _, k=key, box=control: self._view_changed(k, box.currentData()))
-        self.search = search_edit("Parça adı veya stok kodu ara…")
+        self.card_fields = MultiFilterButton("Kart alanları")
+        self.card_fields.set_options([(t(title), key) for key, title in self.CARD_FIELDS])
+        self.card_fields.set_selected(view_settings.value("parts/card_fields", "photo,sku,ifs,main,small").split(","))
+        self.card_fields.changed.connect(
+            lambda: self._view_changed("card_fields", ",".join(sorted(self.card_fields.selected()))))
+        self.actions.addWidget(self.card_fields)
+        self.search = search_edit("Parça adı, stok veya IFS kodu ara…")
         self.search.setMinimumWidth(168)
         self.search.setProperty("flowFill", True)
         self.warehouse = self._combo(stock.PART_STOCK_WAREHOUSES)
@@ -389,7 +399,9 @@ class PartQuantitiesPage(Page):
         content = QVBoxLayout(card)
         content.setContentsMargins(10, 10, 10, 10)
         content.setSpacing(5)
-        preview = _PartPhoto(part["photos"], self.PHOTO_RATIOS[self.photo_size.currentData()])
+        fields = self.card_fields.selected()
+        if "photo" in fields:
+            content.addWidget(_PartPhoto(part["photos"], self.PHOTO_RATIOS[self.photo_size.currentData()]))
         name = ElideLabel(part["name"] or "—")
         name.setObjectName("cardTitle")
         info = button("", "info", variant="ghost", tip=t("Ürün bilgisi"), size=14)
@@ -403,7 +415,8 @@ class PartQuantitiesPage(Page):
         code.setProperty("muted", True)
         code_row = QHBoxLayout()
         code_row.setSpacing(4)
-        code_row.addWidget(code, 1)
+        if "sku" in fields:
+            code_row.addWidget(code, 1)
         url = search_url(part["brand"], part["model"], part["name"], part["sku"])
         if url:
             browse = button("", "search", variant="ghost", tip=t("Tarayıcıda ara"), size=14)
@@ -411,11 +424,23 @@ class PartQuantitiesPage(Page):
             browse.setAccessibleName(t("Tarayıcıda ara"))
             browse.clicked.connect(lambda: open_search(url, self.ctx))
             code_row.addWidget(browse)
-        content.addWidget(preview)
         content.addLayout(title_row)
-        content.addLayout(code_row)
+        if code_row.count():
+            content.addLayout(code_row)
+        ifs = catalog.ifs_text(part) or t("IFS yok")
+        for key, title, value in (("ifs", "IFS kodu", ifs), ("brand", "Marka", part["brand"]),
+                                  ("model", "Model / üretici kodu", part["model"]),
+                                  ("category", "Kategori", part["category"])):
+            if key in fields:
+                text = f"{t(title)} · {t(value) if key == 'ifs' else value or '—'}"
+                detail = ElideLabel(text)
+                detail.setToolTip(text)
+                detail.setProperty("muted", True)
+                content.addWidget(detail)
         counts = QHBoxLayout()
-        for title, quantity in (("Ana depo", part["main_qty"]), ("Küçük depo", part["small_qty"])):
+        for key, title, quantity in (("main", "Ana depo", part["main_qty"]), ("small", "Küçük depo", part["small_qty"])):
+            if key not in fields:
+                continue
             cell = QFrame()
             cell.setObjectName("partQuantity")
             cell.setProperty("inStock", quantity > 0)
@@ -425,7 +450,8 @@ class PartQuantitiesPage(Page):
             col.addWidget(label(title, muted=True))
             col.addWidget(label(fmt(quantity), h2=True))
             counts.addWidget(cell, 1)
-        content.addLayout(counts)
+        if counts.count():
+            content.addLayout(counts)
         return card
 
     def _open_part(self, pid):

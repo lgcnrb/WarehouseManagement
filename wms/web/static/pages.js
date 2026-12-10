@@ -3,12 +3,14 @@
 "use strict";
 
 Object.assign(L, {
-  partSearch: "Parça adı veya stok kodu ara…", partWarehouse: "Stok filtresi", partSort: "Sıralama",
+  partSearch: "Parça adı, stok veya IFS kodu ara…", partWarehouse: "Stok filtresi", partSort: "Sıralama",
+  partFields: "Kart alanları",
   partAll: "Tüm parçalar", partByName: "Parça adına göre",
   partAdvanced: "Gelişmiş filtreler", partReset: "Sıfırla", partCategory: "Kategori", partBrand: "Marka",
   partAllCategories: "Tüm kategoriler", partAllBrands: "Tüm markalar", partPhoto: "Fotoğraf durumu", partAnyPhoto: "Tümü",
   partMinMain: "Ana depo en az", partMinSmall: "Küçük depo en az",
   partColumns: "Sütun sayısı", partAutoColumns: "Otomatik", partPhotoSize: "Fotoğraf boyutu",
+  stockWarehouses: "Depo filtresi", stockWarehouse: "Depo",
   partPhotoAuto: "Izgaraya göre", partPhotoSmall: "Küçük fotoğraf", partPhotoMedium: "Orta fotoğraf",
   partPhotoLarge: "Büyük fotoğraf",
   partPrev: "Önceki sayfa", partNext: "Sonraki sayfa",
@@ -263,15 +265,18 @@ function barChart(tr_) {
   const W = 800, H = 200, pad = 24, n = tr_.labels.length, max = Math.max(1, ...tr_.in, ...tr_.out);
   const s = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", preserveAspectRatio: "none" });
   const bw = Math.max(1, (W - pad) / n / 2.6);
+  const series = [[t("inL"), tr_.in, "--chart1"], [t("outL"), tr_.out, "--chart0"]];
   tr_.labels.forEach((l, i) => {
     const x = pad + i * (W - pad) / n;
-    [[tr_.in[i], "--chart1", 0], [tr_.out[i], "--chart0", 1]].forEach(([v, col, j]) => {
+    series.forEach(([name, values, col], j) => {
+      const v = values[i];
       const hh = (H - pad) * v / max, r = svgEl("rect", { x: x + j * (bw + 1), y: H - pad - hh, width: bw, height: hh, rx: 2, fill: `var(${col}, var(--primary))` });
-      const ti = svgEl("title", {}); ti.textContent = `${day(l)}: ${fmt(v)}`; r.append(ti); s.append(r);
+      const ti = svgEl("title", {}); ti.textContent = `${name} · ${day(l)}: ${fmt(v)}`; r.append(ti); s.append(r);
     });
     if (i % Math.ceil(n / 12) === 0) { const tx = svgEl("text", { x, y: H - 6, "font-size": 11, fill: "var(--muted)" }); tx.textContent = l.slice(8, 10) + "." + l.slice(5, 7); s.append(tx); }
   });
-  return s;
+  return h("div", {}, h("div", { class: "trend-key" }, series.map(([name, values, col]) =>
+    h("span", {}, h("i", { class: "sw", style: `background:var(${col})` }), `${name} (${fmt(values.reduce((a, b) => a + b, 0))})`))), s);
 }
 function donutChart(rows) {
   const tot = rows.reduce((a, [, v]) => a + v, 0) || 1, cols = ["--chart0", "--chart1", "--chart2", "--chart3", "--chart4", "--chart5", "--chart6"];
@@ -338,6 +343,24 @@ ROUTES.part_quantities = async root => {
   };
   const columns = viewChoice(columnOptions, "wms-part-columns");
   const photoSize = viewChoice(photoOptions, "wms-part-photo-size");
+  const cardFields = [["photo", "photo", true], ["sku", "stockCode", true], ["ifs", "ifsL", true],
+    ["brand", "brand", false], ["model", "modelL", false], ["category", "category", false],
+    ["main", "ana", true], ["small", "kucuk", true]];
+  const defaultFields = cardFields.filter(([, , show]) => show).map(([key]) => key);
+  let visibleFields = new Set(defaultFields), lastResult;
+  try {
+    const saved = JSON.parse(localStorage.getItem("wms-part-card-fields"));
+    if (Array.isArray(saved)) visibleFields = new Set(saved);
+  } catch (e) { /* storage unavailable */ }
+  const fields = h("details", { class: "part-card-fields" },
+    h("summary", { class: "btn", text: t("partFields") }),
+    h("div", { class: "part-card-options" }, ...cardFields.map(([key, title]) => h("label", {},
+      h("input", { type: "checkbox", checked: visibleFields.has(key), onchange: event => {
+        if (event.target.checked) visibleFields.add(key);
+        else visibleFields.delete(key);
+        try { localStorage.setItem("wms-part-card-fields", JSON.stringify([...visibleFields])); } catch (e) { /* storage unavailable */ }
+        if (lastResult) draw(lastResult);
+      } }), t(title)))));
   function updateView() {
     grid.style.setProperty("--part-columns", Number(columns.value) || 99);
     grid.style.setProperty("--part-photo-ratio", photoRatios[photoSize.value]);
@@ -370,6 +393,7 @@ ROUTES.part_quantities = async root => {
   }
 
   function draw(result) {
+    lastResult = result;
     const { rows, total, page_size: pageSize, filters } = result;
     page = result.page;
     syncOptions(warehouse, filters.warehouse);
@@ -392,7 +416,7 @@ ROUTES.part_quantities = async root => {
   function partCard(part) {
     const photo = h("div", { class: "part-card-photo" }, ic("box"));
     const slots = part.photo_slots;
-    if (slots.length) {
+    if (visibleFields.has("photo") && slots.length) {
       let index = 0;
       const url = () => "/api/photo?" + new URLSearchParams({ id: part.id, slot: slots[index] });
       photo.append(h("img", { src: url(), loading: "lazy", decoding: "async", alt: "", onerror: event => {
@@ -404,12 +428,23 @@ ROUTES.part_quantities = async root => {
     const quantity = (name, value) => h("div", { class: value > 0 ? "in-stock" : "" },
       h("dt", { text: name }), h("dd", { text: fmt(value) }));
     const research = productSearchUrl(part);
-    return h("article", { class: "part-card" }, photo,
+    const details = [
+      ["ifs", "ifsL", ifsCell(part).t],
+      ["brand", "brand", part.brand],
+      ["model", "modelL", part.model],
+      ["category", "category", part.category]
+    ].filter(([key]) => visibleFields.has(key));
+    const counts = [["main", "ana", part.main_qty], ["small", "kucuk", part.small_qty]]
+      .filter(([key]) => visibleFields.has(key));
+    return h("article", { class: "part-card" }, visibleFields.has("photo") ? photo : null,
       h("h2", {}, h("button", { type: "button", class: "part-name", "data-part": part.id, text: part.name || "—",
         title: part.name, onclick: () => productInfo(part.id) })),
-      h("div", { class: "part-card-id" }, h("span", { class: "muted part-card-code", text: part.sku || "—", title: part.sku }),
-        research ? productSearchLink(research, true) : null),
-      h("dl", {}, quantity(t("ana"), part.main_qty), quantity(t("kucuk"), part.small_qty)));
+      visibleFields.has("sku") || research ? h("div", { class: "part-card-id" },
+        visibleFields.has("sku") ? h("span", { class: "muted part-card-code", text: part.sku || "—", title: part.sku }) : null,
+        research ? productSearchLink(research, true) : null) : null,
+      details.length ? h("div", { class: "part-card-details" }, ...details.map(([, title, value]) =>
+        h("div", {}, h("span", { class: "muted", text: t(title) }), h("span", { text: value || "—" })))) : null,
+      counts.length ? h("dl", {}, ...counts.map(([, name, value]) => quantity(t(name), value))) : null);
   }
 
   async function load(targetPage = page) {
@@ -435,7 +470,7 @@ ROUTES.part_quantities = async root => {
 
   const field = (key, control) => h("label", {}, h("span", { text: t(key) }), control);
   header(root, "part_quantities", [h("div", { class: "part-view-controls" },
-    field("partColumns", columns), field("partPhotoSize", photoSize))]).classList.add("part-quantities-header");
+    field("partColumns", columns), field("partPhotoSize", photoSize), fields)]).classList.add("part-quantities-header");
   const advanced = h("div", { id: "part-advanced", class: "part-filter-fields", hidden: true },
     field("partCategory", category), field("partBrand", brand), field("partPhoto", photoStatus),
     field("partMinMain", minMain), field("partMinSmall", minSmall));
@@ -465,9 +500,12 @@ ROUTES.stock = (root, query = "") => {
   const xl = linkBtn(t("excelOut"), "download", "/api/x/stock");
   const info = h("span", { class: "muted" });
   const feedback = h("div", { hidden: true });
-  const tb = table([{ t: t("place"), b: 1 }, { t: t("typeCol") }, { t: t("stockCode"), b: 1 }, { t: t("product"), wrap: 1 },
+  const warehouseNames = { ANA: t("ana"), KUCUK: t("kucuk"), EKIPMAN: t("ekipman") };
+  const tb = table([{ t: t("place"), b: 1 }, { t: t("stockWarehouse") }, { t: t("typeCol") }, { t: t("stockCode"), b: 1 },
+    { t: t("product"), wrap: 1 },
     { t: t("qty"), n: 1, b: 1 }, { t: t("unit") }, { t: t("lot") }, { t: t("brand") }, { t: t("maker") }, { t: t("category") }], [],
     { select: "single", empty: t("emptyStockFilter"), onOpen: k => productInfo(k.split("|")[0]) });
+  tb.el.classList.add("stock-results");
   live(() => load());                  // data saved elsewhere: reload
   const load = async () => {
     const revision = ++sequence, filters = { q, wh };
@@ -490,17 +528,26 @@ ROUTES.stock = (root, query = "") => {
     info.textContent = d.rows.length < d.count ? `${fmt(d.rows.length)} / ${fmt(d.count)} ${t("records")} · ${t("exportIncludesAll")}`
       : [`${fmt(d.count)} ${t("records")}`, ...detail.slice(0, 3)].join(" · ") + (detail.length > 3 ? " …" : "");
     info.title = detail.join("\n");
-    tb.setRows(d.rows.map(r => ({ key: `${r.product_id}|${r.location}|${r.batch || ""}`, cells: [r.location, tr(r.kind_name), r.sku, r.name,
-      { t: fmt(r.qty), v: r.qty }, tr(r.unit), r.batch || "—", clip(r.brand), clip(modelOf(r)), tr(r.category) || "—"] })), true);
+    tb.setRows(d.rows.map(r => ({ key: `${r.product_id}|${r.location}|${r.batch || ""}`, cells: [
+      { t: r.location, cls: "stock-address-cell" }, { t: warehouseNames[r.wh] || tr(r.wh), cls: "stock-warehouse-cell" },
+      tr(r.kind_name), r.sku, { v: r.name, cls: "stock-product-cell",
+        node: h("button", { type: "button", class: "stock-product-link", text: r.name,
+          onclick: e => { if (e.detail < 2) productInfo(r.product_id); } }) },
+      { t: fmt(r.qty), v: r.qty, cls: "stock-quantity-cell" }, tr(r.unit), r.batch || "—", clip(r.brand), clip(modelOf(r)),
+      tr(r.category) || "—"] })), true);
   };
   const search = srch(t("stockSearch"), v => { q = v; load(); });
   search.input.value = q;
   header(root, "stock", [xl]);
-  const warehouses = seg([["", t("all")], ["ANA", t("ana")], ["EKIPMAN", t("ekipman")]], "", v => { wh = v; load(); });
+  const warehouses = seg([["", t("all")], ...Object.entries(warehouseNames)], "", v => { wh = v; load(); });
+  warehouses.classList.add("stock-warehouses");
+  warehouses.setAttribute("role", "group");
+  warehouses.setAttribute("aria-label", t("stockWarehouses"));
   const reset = btn(t("resetFilters"), "x", "ghost", () => {
     q = wh = warehouses.value = search.input.value = ""; warehouses.redraw(); load();
   });
-  root.append(h("div", { class: "bar" }, warehouses, search, reset, info), card(null, null, null, feedback, tb.el));
+  info.setAttribute("role", "status");
+  root.append(h("div", { class: "bar stock-filters" }, warehouses, search, reset, info), card(null, null, null, feedback, tb.el));
   root.lastChild.classList.add("fill");
   return load();
 };

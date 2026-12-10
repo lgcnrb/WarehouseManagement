@@ -43,6 +43,7 @@ const L = {
   wh: "Depo", kind: "Yer", lot: "Parti", qty: "Miktar", expiry: "SKT", date: "Tarih", op: "İşlem", from: "Nereden", to: "Nereye",
   userH: "Kullanıcı", noLot: "partisiz", noStock: "Depoda stoğu yok", lastMove: "Son hareket", productInfo: "Ürün bilgisi",
   productBrowserSearch: "Tarayıcıda ara",
+  mobileShortcuts: "Mobil kısayollar", mobileHome: "Özet", stockNavShort: "Stok", mobileParts: "Parçalar", mobileField: "Saha",
   definedShelves: "Tanımlı raflar", machines: "Kullanıldığı makineler", machineH: "Makine", lineH: "Hat", stationH: "İstasyon", enlarge: "Büyütmek için tıklayın", toList: "Listeye dön", alts: "Muadil ürünler", ruleNone: "kural yok",
   min: "min", target: "hedef", critical: "kritik", inMachines: "makinede / hatta", supplier: "Tedarikçi:", unitW: "birim:",
   copySku: "Stok kodunu kopyala", skuCopied: "Stok kodu kopyalandı", quickReceive: "Mal geldi", quickTransfer: "Transfer",
@@ -342,7 +343,9 @@ function table(cols, rows, opts = {}) {
         const shown = opts.onSelect?.(api_.selected());
         if (opts.detail && selected.size) Promise.resolve(shown).then(() => reveal(opts.detail(), wrap));
       });
-      if (opts.onOpen) row.addEventListener("dblclick", () => opts.onOpen(r.key));
+      if (opts.onOpen) row.addEventListener("dblclick", e => {
+        if (!e.target.closest("button,a,input,select")) opts.onOpen(r.key);
+      });
       fragment.append(row);
     }
     tb.replaceChildren(fragment);
@@ -476,11 +479,12 @@ function render() {
     return;
   }
   const k = allowed.includes(key) ? key : "dashboard";
-  document.querySelectorAll("nav a").forEach(a => {
+  document.querySelectorAll("#nav a, #mobile-shortcuts a").forEach(a => {
     a.classList.toggle("on", a.dataset.key === k);
     if (a.dataset.key === k) {
       a.setAttribute("aria-current", "page");
-      if (CUR !== k) setNavGroup(a.closest(".nav-group"), true);
+      const group = a.closest(".nav-group");
+      if (group && CUR !== k) setNavGroup(group, true);
     } else a.removeAttribute("aria-current");
   });
   const m = META.pages[k] || {}, nav = ME.nav.find(n => n.key === k) || {};
@@ -545,6 +549,15 @@ function buildShell() {
     links.append(h("a", { href: "#/" + n.key, "data-key": n.key, title: n.title }, ic(m.icon || "box"), h("span", { class: "lbl", text: n.title }),
       h("span", { class: "badge", hidden: true, "data-badge": n.key })));
   }
+  const shortcuts = $("mobile-shortcuts");
+  const pages = new Map(ME.nav.map(page => [page.key, page]));
+  const primaryPages = [["dashboard", t("mobileHome")], ["stock", t("stockNavShort")],
+    ["part_quantities", t("mobileParts")], pages.has("operations") ? ["operations", pages.get("operations").title] : ["terminal", t("mobileField")]];
+  shortcuts.replaceChildren(...primaryPages.filter(([key]) => pages.has(key)).map(([key, title]) =>
+    h("a", { href: "#/" + key, "data-key": key, "aria-label": pages.get(key).title },
+      ic(META.pages[key]?.icon || "box"), h("span", { text: title }))));
+  shortcuts.setAttribute("aria-label", t("mobileShortcuts"));
+  shortcuts.hidden = !shortcuts.childElementCount;
   let mini = false;
   try { mini = localStorage.getItem("wms-mini") === "1"; } catch (e) { /* private mode */ }
   setMini(mini);
@@ -748,7 +761,7 @@ function showLogin(error) {
   document.querySelectorAll(".dlg,.cam").forEach(x => x.dispatchEvent(new Event("dismiss")));
   document.querySelectorAll(".pop").forEach(el => el.remove());
   $("gres").hidden = true; $("gsearch").value = ""; setDrawer(false);
-  $("side").hidden = true; $("top").hidden = true; $("alerts").replaceChildren();
+  $("side").hidden = true; $("top").hidden = true; $("mobile-shortcuts").hidden = true; $("alerts").replaceChildren();
   const root = $("app").cloneNode(false);
   $("app").replaceWith(root);
   root.removeAttribute("aria-busy");

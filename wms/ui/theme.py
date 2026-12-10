@@ -15,25 +15,27 @@ from PyQt6.QtGui import QColor, QFontDatabase, QGuiApplication, QPalette
 # nav_indicator (accent bar of the selected item), sidebar_text (items), sidebar_strong (brand / user name),
 # sidebar_section (section headings).
 LIGHT = dict(
-    name="light", bg="#F1F5FA", surface="#FFFFFF", surface2="#F6F8FC", border="#DCE4EF", border2="#C5D0DF",
-    text="#152438", muted="#4C6075", faint="#62758B", primary="#005FB8", primary_hover="#196EBF", primary_soft="#DCEBF8",
-    success="#0F7B0F", success_soft="#DFF6DD", warning="#9D5D00", warning_soft="#FFF4CE",
-    danger="#C42B1C", danger_soft="#FDE7E9", sidebar="#E8EFF8", sidebar_hover="#DDE7F4", sidebar_text="#324963",
-    sidebar_strong="#152438", sidebar_section="#52677F", nav_active="#DCEBF8", nav_active_text="#152438",
+    name="light", bg="#F0F2F5", surface="#FFFFFF", surface2="#F7F8FA", border="#D4DCE5", border2="#ADB9C7",
+    chrome="#FCFDFE", text="#192332", muted="#46576B", faint="#5B6B7F",
+    primary="#005FB8", primary_hover="#196EBF", primary_soft="#DCEBF8",
+    success="#176B39", success_soft="#E5F3E9", warning="#815014", warning_soft="#FFF2D7",
+    danger="#C42B1C", danger_soft="#FDE7E9", sidebar="#F6F8FB", sidebar_hover="#E8EDF4", sidebar_text="#33445A",
+    sidebar_strong="#192332", sidebar_section="#50627A", nav_active="#DCEBF8", nav_active_text="#192332",
     nav_indicator="#005FB8", on_primary="#FFFFFF",
-    grid="#E8EEF6", shadow="#152438",
-    chart=["#0078D4", "#00B7C3", "#FFB900", "#E74856", "#8764B8", "#107C10", "#CA5010"],
+    grid="#E0E6ED", shadow="#152438",
+    chart=["#2465A6", "#087C72", "#A56713", "#8156A9", "#A8475C", "#527B39", "#5A6A7D"],
 )
 DARK = dict(
     name="dark",
-    bg="#202020", surface="#2B2B2B", surface2="#323232", border="#3C3C3C", border2="#505050",
-    text="#F5F5F5", muted="#C5C5C5", faint="#A0A0A0", primary="#DADADA", primary_hover="#EEEEEE", primary_soft="#404040",
-    success="#6CCB5F", success_soft="#2A3A24", warning="#FCE100", warning_soft="#433519",
-    danger="#FF99A4", danger_soft="#442726", sidebar="#1C1C1C", sidebar_hover="#2D2D2D", sidebar_text="#DEDEDE",
+    bg="#1B1B1B", surface="#282828", surface2="#303030", border="#414141", border2="#595959",
+    chrome="#242424", text="#F4F4F4", muted="#CCCCCC", faint="#ABABAB",
+    primary="#DADADA", primary_hover="#EEEEEE", primary_soft="#3E3E3E",
+    success="#95D5A4", success_soft="#24372B", warning="#FFD27A", warning_soft="#3B2E1D",
+    danger="#FFA1AB", danger_soft="#3D2629", sidebar="#212121", sidebar_hover="#303030", sidebar_text="#DBDBDB",
     sidebar_strong="#F5F5F5", sidebar_section="#AAAAAA", nav_active="#393939", nav_active_text="#F5F5F5",
     nav_indicator="#DADADA", on_primary="#000000",
-    grid="#373737", shadow="#000000",
-    chart=["#E6E6E6", "#969696", "#BEBEBE", "#747474", "#D2D2D2", "#A8A8A8", "#858585"],
+    grid="#3B3B3B", shadow="#000000",
+    chart=["#83B6F2", "#69C3B5", "#E1B46E", "#C0A1E7", "#E497AA", "#A6C785", "#A6AFBF"],
 )
 LIGHT["dark"], DARK["dark"] = False, True
 
@@ -134,7 +136,7 @@ QPushButton[nav="true"][mini="true"] { text-align: center; padding: 9px 0px; }
 #dashRow { background: @surface2; border: 1px solid @border; border-radius: 8px; }
 #dashRow[clickable="true"]:hover { border-color: @primary; }
 #dashEmpty { background: @surface2; border: 1px dashed @border2; border-radius: 8px; }
-#cardTitle { font-size: 14px; font-weight: 600; background: transparent; }
+#cardTitle { font-size: 15px; font-weight: 600; background: transparent; }
 QLabel { background: transparent; }
 QLabel[muted="true"] { color: @muted; }
 QLabel[h1="true"] { font-size: 25px; font-weight: 700; }
@@ -214,7 +216,7 @@ QListWidget::item:hover { background: @surface2; }
 QListWidget::item:selected { background: @selection; color: @text; }
 QTableWidget:focus, QListWidget:focus { border-color: @focus; }
 QHeaderView { background: transparent; }
-QHeaderView::section { background: @chrome; color: @text; border: none; border-bottom: 1px solid @border2; padding: 10px 12px; font-weight: 700; font-size: 12px; }
+QHeaderView::section { background: @surface2; color: @text; border: none; border-bottom: 1px solid @border2; padding: 10px 12px; font-weight: 700; font-size: 12px; }
 QTableCornerButton::section { background: @surface; border: none; }
 
 QScrollBar:vertical { background: @bg; width: 10px; margin: 2px; }
@@ -455,7 +457,7 @@ def _desktop_colors(c: dict):
     c["selection"] = _mix(c["surface"], c["primary"], 0.21)
     c["selection_edge"] = _mix(c["surface"], c["primary"], 0.50)
     c["disabled_text"] = _readable(c["faint"], c["text"], (c["surface2"],), 4.5)
-    c["chrome"] = _mix(c["surface2"], c["surface"], 0.45)
+    c.setdefault("chrome", _mix(c["surface2"], c["surface"], 0.45))
     c["control_hover"] = _mix(c["surface"], c["primary"], 0.07)
     c["on_danger"] = max(("#000000", "#FFFFFF"), key=lambda ink: contrast(ink, c["danger"]))
 

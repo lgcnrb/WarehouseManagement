@@ -1,6 +1,17 @@
 # Release notes
 
-**Version 2.0.13**
+**Version 2.0.15**
+
+## 2.0.15
+
+- Stock by part cards show IFS codes, including pending approval, and remember which fields you choose to display.
+- Windows Light and Windows Dark have updated surfaces and clearer contrast on desktop and web. Each theme keeps its own accent selection.
+- Dashboard charts are easier to read, and desktop cards stay clear during theme changes.
+
+## 2.0.14
+
+- Phones show role-based shortcuts for the dashboard, stock, parts and operations.
+- The stock page includes the line-side warehouse filter and roomier cards. The web app has a home screen icon.
 
 ## 2.0.13
 

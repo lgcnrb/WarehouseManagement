@@ -337,8 +337,12 @@ Parça stokları || Stock by part
 Önceki sayfa || Previous page
 Sonraki sayfa || Next page
 Parça adına göre ara… || Search by part name…
-Parça adı veya stok kodu ara… || Search by part name or stock code…
+Parça adı, stok veya IFS kodu ara… || Search by part name, stock code or IFS code…
+Kart alanları || Card fields
 Stok filtresi || Stock filter
+Depo filtresi || Warehouse filter
+Mobil kısayollar || Mobile shortcuts
+Saha || Field
 Gelişmiş filtreler || Advanced filters
 Tüm markalar || All brands
 Fotoğraf durumu || Photo status

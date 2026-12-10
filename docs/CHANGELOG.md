@@ -2,6 +2,17 @@
 
 Newest first. "Schema N" means the database is upgraded to version N automatically on the first start, after a backup.
 
+## 2.0.15
+
+- Added IFS codes and selectable fields to Stock by part cards on desktop and web.
+- Refined Windows Light and Windows Dark on desktop and web, including cards, tables and header contrast.
+- Improved dashboard chart colors and labels, and fixed overlapping desktop cards during theme changes.
+
+## 2.0.14
+
+- Added mobile web shortcuts and improved stock layouts at phone widths.
+- Restored the line-side warehouse filter and added a home screen icon.
+
 ## 2.0.13
 
 - Aligned stock filter controls and added column and photo-size preferences to Stock by part.

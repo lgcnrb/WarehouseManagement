@@ -183,8 +183,9 @@ def repolish(w: QWidget):
 def clear_layout(layout):
     while layout.count():
         item = layout.takeAt(0)
-        if item.widget():
-            item.widget().deleteLater()
+        if widget := item.widget():
+            widget.hide()
+            widget.deleteLater()
         elif item.layout():
             clear_layout(item.layout())
 
@@ -718,7 +719,7 @@ class TrendChart(_Chart):
         self.update()
 
     def _plot(self) -> QRectF:
-        return QRectF(42, 34, self.width() - 42 - 14, self.height() - 34 - 28)
+        return QRectF(55, 34, self.width() - 55 - 14, self.height() - 34 - 28)
 
     def _x(self, i: int, r: QRectF) -> float:
         n = len(self.labels)
@@ -749,14 +750,15 @@ class TrendChart(_Chart):
             p.setPen(QPen(qcolor(c["grid"]), 1))
             p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
             p.setPen(qcolor(c["faint"]))
-            p.drawText(QRectF(0, y - 9, r.left() - 8, 18), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, f"{top * i / 4:g}")
+            p.drawText(QRectF(0, y - 9, r.left() - 8, 18), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                       units.fmt(top * i / 4))
         # x labels
         step = max(1, n // 7)
         for i in range(0, n, step):
             p.setPen(qcolor(c["faint"]))
             p.drawText(QRectF(self._x(i, r) - 24, r.bottom() + 6, 48, 16), Qt.AlignmentFlag.AlignCenter, self.labels[i].strftime("%d.%m"))
         # series
-        for name, vals, color in self.series:
+        for index, (_, vals, color) in enumerate(self.series):
             pts = [QPointF(self._x(i, r), r.bottom() - r.height() * v / top) for i, v in enumerate(vals)]
             path = QPainterPath(pts[0])
             for a, b in zip(pts, pts[1:]):
@@ -770,19 +772,24 @@ class TrendChart(_Chart):
             g.setColorAt(0, qcolor(color, 70))
             g.setColorAt(1, qcolor(color, 0))
             p.fillPath(area, g)
-            p.setPen(QPen(qcolor(color), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+            style = Qt.PenStyle.DashLine if index else Qt.PenStyle.SolidLine
+            p.setPen(QPen(qcolor(color), 2.2, style, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawPath(path)
         # legend
         x = r.left()
-        for name, vals, color in self.series:
-            p.setBrush(qcolor(color))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.drawEllipse(QPointF(x + 5, 14), 5, 5)
+        font = self._font(12)
+        p.setFont(font)
+        fm = QFontMetrics(font)
+        for index, (name, vals, color) in enumerate(self.series):
+            style = Qt.PenStyle.DashLine if index else Qt.PenStyle.SolidLine
+            p.setPen(QPen(qcolor(color), 2.2, style))
+            p.drawLine(QPointF(x, 14), QPointF(x + 17, 14))
             p.setPen(qcolor(c["muted"]))
-            p.setFont(self._font(12))
-            p.drawText(QRectF(x + 15, 5, 120, 18), Qt.AlignmentFlag.AlignVCenter, f"{name} ({sum(vals):g})")
-            x += 15 + QFontMetrics(self._font(12)).horizontalAdvance(f"{name} ({sum(vals):g})") + 18
+            caption = f"{name} ({units.fmt(sum(vals))})"
+            width = fm.horizontalAdvance(caption) + 4
+            p.drawText(QRectF(x + 23, 5, width, 18), Qt.AlignmentFlag.AlignVCenter, caption)
+            x += 23 + width + 14
         # hover
         if self.hover is not None:
             i = self.hover

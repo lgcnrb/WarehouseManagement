@@ -1,6 +1,6 @@
 # Warehouse Management — Illustrated User Guide
 
-**Version 2.0.13** · Stock, location, usage and cycle-count tracking for a maintenance / spare-parts store
+**Version 2.0.14** · Stock, location, usage and cycle-count tracking for a maintenance / spare-parts store
 
 > The screenshots were taken with the sample factory dataset (automotive supplier: press, welding, paint shop,
 > assembly, machining, plastic injection). Your screens show your own product, shelf and machine names.

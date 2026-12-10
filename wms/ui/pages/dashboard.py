@@ -271,9 +271,9 @@ class DashboardPage(Page):
 
     def _load_trend(self):
         with self.ctx.scope() as s:
-            t = reports.trend(s, self.days)
+            trend = reports.trend(s, self.days)
         c = T.c["chart"]
-        self.trend.set_data(t["labels"], [("Giriş", t["in"], c[1]), ("Çıkış", t["out"], c[0])])
+        self.trend.set_data(trend["labels"], [(t("Giriş"), trend["in"], c[1]), (t("Çıkış"), trend["out"], c[0])])
 
     def _load_heat(self):
         with self.ctx.scope() as s:

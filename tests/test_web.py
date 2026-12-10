@@ -60,6 +60,18 @@ class Client:
             return e.code, json.loads(e.read() or b"{}"), e.headers
 
 
+def test_stock_rows_filter_the_line_side_store(web):
+    srv, engine, pid, _, _ = web
+    with session_scope(engine) as session:
+        stock.receive(session, pid, 3, "KUCUK", user="admin")
+    client = Client(srv)
+    assert client.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 200
+    for warehouse, expected in (("", {"ANA": 10, "KUCUK": 3}), ("ANA", {"ANA": 10}), ("KUCUK", {"KUCUK": 3})):
+        status, result, _ = client.req("/api/r/stock_rows?" + urlencode({"wh": warehouse, "q": "6204"}))
+        assert status == 200
+        assert {row["wh"]: row["qty"] for row in result["rows"]} == expected
+
+
 def test_part_quantities_show_separate_store_amounts_and_search_names(web):
     srv, eng, pid, _, _ = web
     with session_scope(eng) as s:
@@ -95,6 +107,7 @@ def test_shared_part_stock_filters_and_page_size(web, monkeypatch):
         part.category_id = cid
         part.name = "İğneli rulman"
         part.photo = "qa.jpg"
+        part.ifs_request = "1-03-15-00000-01015"
         sku = part.sku
         stock.receive(s, pid, 3, "KUCUK", user="admin")
         s.add_all(Product(name=f"Yedek {i:02}", brand="TEST", code=f"DEMO-{i}", sku=f"TST-{i:04}") for i in range(40))
@@ -112,6 +125,8 @@ def test_shared_part_stock_filters_and_page_size(web, monkeypatch):
     assert result["total"] == 1 and result["categories"] == [[cid, "Rulmanlar"]]
     assert [(r["id"], r["main_qty"], r["small_qty"], r["photo_slots"]) for r in result["rows"]] == [(pid, 10, 3, [1])]
     assert result["rows"][0]["brand"] == "SKF" and result["rows"][0]["model"]
+    assert (result["rows"][0]["ifs_code"], result["rows"][0]["ifs_state"]) == ("1-03-15-00000-01015", "pending")
+    assert client.req(endpoint + "?q=1-03-15-00000-01015")[1]["total"] == 1
     assert "photos" not in result["rows"][0]
     assert client.req(endpoint + "?" + urlencode({"q": sku.lower()}))[1]["rows"][0]["id"] == pid
     assert client.req(endpoint + "?min_small=nan")[0] == 400
@@ -154,6 +169,11 @@ def test_shared_part_stock_filters_and_page_size(web, monkeypatch):
     assert cols == 2 and tall > short
     page.photo_size.setCurrentIndex(page.photo_size.findData("small"))
     assert grid_size()[1] < tall and preferences == {"parts/columns": "2", "parts/photo_size": "small"}
+    page.card_fields.set_selected({"ifs"}, emit=True)
+    assert preferences["parts/card_fields"] == "ifs"
+    tile = page._content.itemAt(0).widget().tiles[0]
+    assert tile.findChild(QLabel, "partCardPhoto") is None
+    assert any("1-03-15-00000-01015" in label.text() for label in tile.findChildren(QLabel))
     grid = page._content.itemAt(0).widget()
     grid.reflow(350)
     assert grid.cols == 1

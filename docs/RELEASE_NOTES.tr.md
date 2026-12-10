@@ -1,6 +1,17 @@
 # Sürüm notları
 
-**Sürüm 2.0.13**
+**Sürüm 2.0.15**
+
+## 2.0.15
+
+- Parça stokları kartlarında IFS kodu ve onay durumu görünür. Kartta gösterilecek alanları seçebilirsiniz.
+- Windows Açık ve Windows Koyu temalarında kartlar, tablolar ve üst çubuk daha belirgin. Masaüstü ve webde her tema kendi vurgu rengini hatırlar.
+- Gösterge paneli grafikleri daha okunaklı. Masaüstünde tema değiştirirken kartlar üst üste görünmüyor.
+
+## 2.0.14
+
+- Mobil webde yetkiye göre Özet, Stok, Parçalar ve İşlemler kısayolları görünüyor.
+- Stok ekranında Küçük depo filtresi ve daha ferah kartlar var. Web uygulaması ana ekran simgesini kullanıyor.
 
 ## 2.0.13
 
