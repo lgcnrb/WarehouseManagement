@@ -21,7 +21,7 @@ def test_web_version_checks_do_not_overlap_and_report_connection_loss():
 const assert = require("node:assert/strict");
 const source = require("node:fs").readFileSync(process.argv[1], "utf8");
 const sync = source.slice(source.indexOf("let LIVE"), source.indexOf("const t ="));
-const transport = source.slice(source.indexOf("async function api"), source.indexOf("const rd ="));
+const transport = source.slice(source.indexOf("const AI_PREVIEW_ENDPOINTS"), source.indexOf("const rd ="));
 let busy = false, checkout, calls = 0, reloads = 0;
 const status = { hidden: true }, root = { isConnected: true };
 const document = { hidden: false, querySelector: () => busy };

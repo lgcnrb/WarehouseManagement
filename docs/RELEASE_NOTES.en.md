@@ -1,6 +1,11 @@
 # Release notes
 
-**Version 2.0.19**
+**Version 2.0.20**
+
+## 2.0.20
+
+- Omit the source section when a Google AI Search response contains no links.
+- Update the web connection-loss test for the new product research endpoints.
 
 ## 2.0.19
 

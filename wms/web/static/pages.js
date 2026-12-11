@@ -2108,8 +2108,8 @@ function openProductAiModal(product, onApply) {
       preview.replaceChildren(entries.length ? h("div", { class: "tbl cap product-ai-preview" }, h("table", {},
         h("thead", {}, h("tr", {}, ["", tr("Alan"), tr("Mevcut"), tr("Önerilen")].map(x => h("th", { scope: "col", text: x })))),
         h("tbody", {}, entries.map(row => row.row)))) :
-        h("p", { class: "muted", text: tr("Yanıtta aktarılabilecek yeni bilgi bulunamadı.") }),
-      links.length ? h("div", { class: "bar" }, tr("Yanıttaki kaynaklar"), links) : null);
+        h("p", { class: "muted", text: tr("Yanıtta aktarılabilecek yeni bilgi bulunamadı.") }));
+      if (links.length) preview.append(h("div", { class: "bar" }, tr("Yanıttaki kaynaklar"), links));
       status.textContent = result.notes;
     } catch (error) { status.textContent = error.message; }
     finally { busy = false; sync(); }

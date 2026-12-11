@@ -2,6 +2,11 @@
 
 Newest first. "Schema N" means the database is upgraded to version N automatically on the first start, after a backup.
 
+## 2.0.20
+
+- Omit the source section when a Google AI Search response contains no links.
+- Restore the web connection-loss regression check with the current research endpoints.
+
 ## 2.0.19
 
 - Use Google AI Search in the browser for product research on desktop and web. Removed the Gemini API integration and its key settings.

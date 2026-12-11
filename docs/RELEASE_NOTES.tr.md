@@ -1,6 +1,11 @@
 # Sürüm notları
 
-**Sürüm 2.0.19**
+**Sürüm 2.0.20**
+
+## 2.0.20
+
+- Google AI Arama yanıtında kaynak bağlantısı yoksa kaynak bölümü görünmez.
+- Web bağlantı kesintisi testi yeni ürün araştırma uçlarıyla uyumlu hale getirildi.
 
 ## 2.0.19
 
