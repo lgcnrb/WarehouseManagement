@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Equipment register (information only): who has what, what is where, label codes, dates, calibration, photos."""
 from PyQt6.QtCore import QDate, Qt
-from PyQt6.QtGui import QPixmap
+from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QDialog, QFormLayout, QGridLayout,
                              QHBoxLayout, QLabel, QLineEdit, QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
@@ -12,7 +12,7 @@ from .. import icons
 from ..base import Cell, Page, key_at, make_table, selected_key, set_rows
 from ...i18n import t as tr
 from ..theme import T
-from ..widgets import Card, Segmented, button, dialog_header, divider, label, search_edit
+from ..widgets import Card, KpiCard, Segmented, button, dialog_header, divider, label, no_wheel, search_edit
 
 NO_DATE = QDate(1752, 9, 14)
 
@@ -100,6 +100,7 @@ class EquipmentDialog(QDialog):
             self.status.addItem(v, k)
         self.acquired = date_box("Alındığı / teslim edildiği tarih")
         self.cal_last, self.cal_next = date_box("Son kalibrasyon tarihi"), date_box("Bu tarih yaklaşınca zil uyarır")
+        no_wheel(self.qty, self.status, self.acquired, self.cal_last, self.cal_next)
         self.cal_on = QCheckBox("Kalibrasyonu var")
         self.cal_on.toggled.connect(self._cal_toggle)
         if data:
@@ -164,7 +165,7 @@ class EquipmentDialog(QDialog):
         f3.addRow("Yapıldığı tarih", self.cal_last)
         nrow = QHBoxLayout()
         nrow.addWidget(self.cal_next, 1)
-        for text, months in (("+6 ay", 6), ("+1 yıl", 12)):
+        for text, months in (("+6 ay", 6), ("+1 yıl", 12), ("+2 yıl", 24)):
             b = button(text, tip="Son kalibrasyondan itibaren")
             b.clicked.connect(lambda _=False, m=months: self._plus(m))
             nrow.addWidget(b)
@@ -208,11 +209,12 @@ class EquipmentDialog(QDialog):
         row.addStretch(1)
         c = button("Vazgeç")
         c.clicked.connect(self.reject)
-        ok = button("Kaydet", "check", variant="primary")
+        ok = button("Kaydet", "check", variant="primary", tip="Ekipmanı kaydet  (Ctrl+S)")
         ok.clicked.connect(self.save)
         row.addWidget(c)
         row.addWidget(ok)
         lay.addLayout(row)
+        QShortcut(QKeySequence("Ctrl+S"), self, activated=self.save)
         self.saved_id = None
 
     @property
@@ -262,6 +264,18 @@ class EquipmentPage(Page):
     def __init__(self, ctx):
         super().__init__(ctx)
         edit = ctx.can("catalog")
+        kp = QGridLayout()
+        kp.setSpacing(12)
+        self.k_total = KpiCard("Toplam ekipman", "tool", "primary")
+        self.k_total.set_clickable(lambda: self.view.set_current("all"))
+        self.k_person = KpiCard("Kişilerde", "users", "success")
+        self.k_person.set_clickable(lambda: self.view.set_current("person"))
+        self.k_broken = KpiCard("Arızalı / bakımda", "alert", "warning")
+        self.k_cal = KpiCard("Kalibrasyon", "clock", "danger")
+        self.k_cal.set_clickable(lambda: self.view.set_current("cal"))
+        for i, k in enumerate((self.k_total, self.k_person, self.k_broken, self.k_cal)):
+            kp.addWidget(k, 0, i)
+        self.body.addLayout(kp)
         self.view = Segmented(self.VIEWS, "all")
         self.view.changed.connect(lambda *_: self._view_changed())
         self.body.addWidget(self.view)
@@ -282,6 +296,7 @@ class EquipmentPage(Page):
         self.f_type = QComboBox()
         self.f_type.setMinimumWidth(120)
         self.f_type.currentIndexChanged.connect(lambda *_: self._fill() if not self._filling else None)
+        no_wheel(self.who, self.f_type)
         top.addWidget(self.f_type)
         self.scrap = QCheckBox("Hurdalar")
         self.scrap.setToolTip("Hurdaya ayrılanları da göster")
@@ -296,16 +311,23 @@ class EquipmentPage(Page):
         left.body.addWidget(self.table, 1)
         bl = QHBoxLayout()
         left.body.addLayout(bl)                         # attached first: the buttons get a parent right away
+        self.edit_btn = None
         for text, ic, fn in (("Yeni ekipman", "plus", self.new), ("Düzenle", "edit", self.edit)):
             if not edit:                                # viewing only: no buttons at all
                 continue
             b = button(text, ic, variant="primary" if text == "Yeni ekipman" else "")
             b.clicked.connect(fn)
+            if text == "Düzenle":
+                b.setEnabled(False)
+                self.edit_btn = b
             bl.addWidget(b)
         bl.addStretch(1)
+        self.label_btn = None
         if ctx.can("labels"):
             lb = button("Etiket bas", "printer", tip="Seçili ekipmana küçük QR etiketi; içeriği Etiketler sayfasında seçilir")
+            lb.setEnabled(False)
             lb.clicked.connect(self.print_label)
+            self.label_btn = lb
             bl.addWidget(lb)
         row.addWidget(left, 2)
 
@@ -365,6 +387,15 @@ class EquipmentPage(Page):
         with self.ctx.scope() as s:
             self.rows = eq.list_equipment(s)
         st = eq.summary(self.rows)
+        self.k_total.set(str(st["total"]), f"{st['pieces']} adet")
+        self.k_person.set(str(st["person"]), "zimmetli / kişilerde" if st["person"] else "kimsede değil")
+        self.k_broken.set(str(st["broken"]), "ilgilenilmeli" if st["broken"] else "tümü kullanımda",
+                          "danger" if st["broken"] else "success")
+        cal_alerts = st["cal_late"] + st["cal_soon"]
+        cal_sub = (f"{st['cal_late']} gecikti · {st['cal_soon']} yaklaşıyor" if st["cal_late"] and st["cal_soon"]
+                   else f"{st['cal_late']} gecikti" if st["cal_late"]
+                   else f"{st['cal_soon']} yaklaşıyor" if st["cal_soon"] else "geciken yok")
+        self.k_cal.set(str(cal_alerts), cal_sub, "danger" if st["cal_late"] else "warning" if st["cal_soon"] else "success")
         parts = [f"{st['total']} kayıt · {st['pieces']} adet", f"{st['person']} tanesi kişilerde"]
         if st["broken"]:
             parts.append(f"{st['broken']} arızalı / bakımda")
@@ -453,6 +484,10 @@ class EquipmentPage(Page):
 
     def _show(self):
         r = self._selected()
+        if self.edit_btn is not None:
+            self.edit_btn.setEnabled(r is not None)
+        if self.label_btn is not None:
+            self.label_btn.setEnabled(r is not None)
         for pic in self.pic_labels:
             pic.hide()
         for k in self.INFO:

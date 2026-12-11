@@ -8,14 +8,18 @@ from PyQt6.QtCore import QDate, QSignalBlocker, Qt
 from PyQt6.QtWidgets import QComboBox, QDateEdit, QFileDialog, QHBoxLayout, QWidget
 
 from ...config import MOVEMENT_LABELS
+from ...i18n import t as tr
 from ...services import auth, importer, reports
 from ..base import Cell, Page, key_at, make_table, selected_key, set_rows
 from ..undo import can_cancel, cancel_with_confirm
-from ..widgets import Card, button, flow_host, label, search_edit
+from ..widgets import Card, MultiFilterButton, Segmented, button, flow_host, label, no_wheel, search_edit
 
 TONES = {"RECEIVE": "success", "PUTAWAY": "primary", "ISSUE": "danger", "TRANSFER_OUT": "warning", "TRANSFER_IN": "warning",
          "RETURN_OUT": "muted", "RETURN_IN": "muted", "RETURN_USE": "success", "ADJUST": "primary", "REVERSE": "danger",
          "AREA_OUT": "warning", "AREA_RETURN": "success", "TRANSIT_SPLIT": "muted"}
+_IN_TYPES = {"RECEIVE", "RETURN_USE", "AREA_RETURN"}
+_OUT_TYPES = {"ISSUE", "AREA_OUT"}
+_MOVE_TYPES = {"PUTAWAY", "TRANSFER_OUT", "TRANSFER_IN", "RETURN_OUT", "RETURN_IN"}
 
 
 class MovementsPage(Page):
@@ -25,6 +29,11 @@ class MovementsPage(Page):
 
     def __init__(self, ctx):
         super().__init__(ctx)
+        self._all_dates = False
+        self.info_btn = button("Ürün bilgisi", "info", tip="Seçili hareketin ürün kartını aç (çift tıklama da açar)")
+        self.info_btn.setEnabled(False)
+        self.info_btn.clicked.connect(lambda: self._show_product(selected_key(self.table)))
+        self.actions.addWidget(self.info_btn)
         b = button("Excel'e aktar", "download", tip="Süzgeçlere uyan tüm hareketleri aktarır")
         b.clicked.connect(self.export)
         self.actions.addWidget(b)
@@ -35,71 +44,103 @@ class MovementsPage(Page):
             self.undo_btn.setEnabled(False)
             self.undo_btn.clicked.connect(self.reverse)
             self.actions.addWidget(self.undo_btn)
+
         first, second = QWidget(), QWidget()             # search and lists | dates: the dates go below in a narrow window
         first.setProperty("flowFill", True)
         bar, dates = QHBoxLayout(first), QHBoxLayout(second)
         for lay in (bar, dates):
             lay.setContentsMargins(0, 0, 0, 0)
+            lay.setSpacing(8)
         self.search = search_edit("Stok kodu, parti, ürün, adres, referans ara…")
         self.search.changed.connect(self.refresh)
         self.search.setMinimumWidth(220)                 # the dates go below before the search gets too small
-        self.type = QComboBox()
-        self.type.addItem("Tüm işlemler", None)
-        for k, v in MOVEMENT_LABELS.items():
-            self.type.addItem(v, k)
+        self.type = MultiFilterButton("İşlem", compact=True)
+        self.type.setMinimumHeight(38)
+        self.type.set_options([(tr(v), k) for k, v in MOVEMENT_LABELS.items()])
+        self.type.changed.connect(self.refresh)
         self.user = QComboBox()
+        self.user.setMinimumHeight(38)
+        self.user.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.user.setMinimumContentsLength(11)
+        self.user.setMinimumWidth(140)
+        self.user.currentIndexChanged.connect(self.refresh)
+
+        self.range_seg = Segmented([("1", "Bugün"), ("7", "7 gün"), ("30", "30 gün"), ("90", "90 gün"), ("all", "Tümü")], "30")
+        self.range_seg.changed.connect(self._apply_range)
         self.since = QDateEdit(QDate.currentDate().addDays(-30))
         self.until = QDateEdit(QDate.currentDate())
         for d in (self.since, self.until):
             d.setCalendarPopup(True)
             d.setDisplayFormat("dd.MM.yyyy")
-            d.dateChanged.connect(self.refresh)
-        for w in (self.type, self.user, self.since, self.until):
-            w.setMinimumHeight(38)
-        for w in (self.type, self.user):                 # give way in a narrow window: the button keeps its text
-            w.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-            w.setMinimumContentsLength(11)
-            w.setMinimumWidth(140)
-        self.type.currentIndexChanged.connect(self.refresh)
-        self.user.currentIndexChanged.connect(self.refresh)
+            d.setMinimumHeight(38)
+            d.dateChanged.connect(self._custom_date)
+        no_wheel(self.user, self.since, self.until)
+
         self.count = label("", muted=True)
-        reset = button("Süzgeçleri temizle", "x", tip="Son 30 güne ve tüm kullanıcılara dön")
+        reset = button("Temizle", "x", tip="Son 30 güne ve tüm kullanıcılara dön")
         reset.clicked.connect(self._reset_filters)
-        for w in (self.search,):
-            bar.addWidget(w, 1)
-        for w in (self.type, self.user):
-            bar.addWidget(w)
-        for w in (label("Tarih", muted=True), self.since, label("–", muted=True), self.until, reset):
+        bar.addWidget(self.search, 1)
+        bar.addWidget(self.type)
+        bar.addWidget(self.user)
+        for w in (self.range_seg, self.since, label("–", muted=True), self.until, reset):
             dates.addWidget(w)
         line = flow_host(8)
         line.layout().addWidget(first)
         line.layout().addWidget(second)
         self.body.addWidget(line)
-        self.body.addWidget(self.count)
-        card = Card()
+
+        self.card = Card("Hareket kayıtları", "Çift tıklayarak ürün kartını açabilirsiniz", icon_name="clock")
+        self.card.actions.addWidget(self.count)
         self.table = make_table(["Zaman", "İşlem", "Stok kodu", "Parti", "Ürün", "Miktar", "Birim", "Nereden", "Nereye",
                                  "Referans", "Kullanıcı", "Not"], stretch=[4],
                                 sort=(0, Qt.SortOrder.DescendingOrder), keep=[0, 1, 2, 3, 5])
         self.table.empty_text = "Bu süzgeçlere uyan hareket yok. Tarih aralığını genişletin veya süzgeçleri temizleyin."
-        card.body.addWidget(self.table)
-        self.body.addWidget(card, 1)
+        self.card.body.addWidget(self.table)
+        self.body.addWidget(self.card, 1)
         self.table.itemSelectionChanged.connect(self._sync_undo)
         self.table.doubleClicked.connect(lambda index: self._show_product(key_at(self.table, index.row())))
         self.rows = []
 
+    def _apply_range(self, key: str):
+        today = QDate.currentDate()
+        self._all_dates = key == "all"
+        for d in (self.since, self.until):
+            d.setEnabled(not self._all_dates)
+        if not self._all_dates:
+            days = {"1": 0, "7": 7, "30": 30, "90": 90}.get(key, 30)
+            with QSignalBlocker(self.since), QSignalBlocker(self.until):
+                self.since.setDate(today.addDays(-days))
+                self.until.setDate(today)
+        self.refresh()
+
+    def _custom_date(self, *_):
+        self._all_dates = False
+        self.refresh()
+
     def _filters(self):
-        start, end = sorted((self.since.date().toPyDate(), self.until.date().toPyDate()))
-        return {"types": [self.type.currentData()] if self.type.currentData() else None,
-                "user": self.user.currentData() or "", "since": datetime.combine(start, datetime.min.time()),
-                "until": datetime.combine(end + timedelta(days=1), datetime.min.time()), "text": self.search.text()}
+        sel_types = sorted(self.type.selected())
+        if self._all_dates:
+            since = until = None
+        else:
+            start, end = sorted((self.since.date().toPyDate(), self.until.date().toPyDate()))
+            since = datetime.combine(start, datetime.min.time())
+            until = datetime.combine(end + timedelta(days=1), datetime.min.time())
+        return {"types": sel_types or None, "user": self.user.currentData() or "",
+                "since": since, "until": until, "text": self.search.text()}
 
     def _reset_filters(self):
         today = QDate.currentDate()
-        with QSignalBlocker(self.type), QSignalBlocker(self.user), QSignalBlocker(self.since), QSignalBlocker(self.until):
-            self.type.setCurrentIndex(0)
+        self._all_dates = False
+        self.type.clear(emit=False)
+        with QSignalBlocker(self.user), QSignalBlocker(self.since), QSignalBlocker(self.until):
             self.user.setCurrentIndex(0)
+            self.since.setEnabled(True)
+            self.until.setEnabled(True)
             self.since.setDate(today.addDays(-30))
             self.until.setDate(today)
+        self.range_seg.blockSignals(True)
+        self.range_seg.set_current("30")
+        self.range_seg.blockSignals(False)
         self.search.clear()
         self.search.apply_search()
 
@@ -128,13 +169,23 @@ class MovementsPage(Page):
                  [r["id"] for r in self.rows], preserve_selection=True)
         self.table.setColumnHidden(3, not any(r["batch"] for r in self.rows))   # hide when there is no record with a lot
         self.count.setText(f"{len(self.rows)} kayıt" + (" gösteriliyor · Excel tümünü içerir" if len(rows) > self.LIMIT else ""))
+        n_in = sum(1 for r in self.rows if r["type"] in _IN_TYPES and not r["reversed"])
+        n_out = sum(1 for r in self.rows if r["type"] in _OUT_TYPES and not r["reversed"])
+        n_mv = sum(1 for r in self.rows if r["type"] in _MOVE_TYPES and not r["reversed"])
+        if self.rows:
+            self.card.sub.setText(f"{n_in} {tr('giriş')} · {n_out} {tr('çıkış')} · {n_mv} {tr('transfer')} · "
+                                  f"{tr('Çift tıklayarak ürün kartını açabilirsiniz')}")
+        else:
+            self.card.sub.setText(tr("Çift tıklayarak ürün kartını açabilirsiniz"))
         self._sync_undo()
 
     # ---- geri alma ----
     def _sync_undo(self):
+        row = self._selected_row()
+        self.info_btn.setEnabled(row is not None)
         btn = getattr(self, "undo_btn", None)
         if btn:
-            btn.setEnabled(can_cancel(self.ctx, self._selected_row()))
+            btn.setEnabled(can_cancel(self.ctx, row))
 
     def _selected_row(self):
         mid = selected_key(self.table)

@@ -3548,4 +3548,230 @@ Sürüm notları || Release notes
 Min = kritik seviye, max = hedef seviye. Her iki değer 0 ise bu depoda stok hedefi izlenmez. || Min = critical level, max = target. If both values are zero, this warehouse has no tracked stock target.
 Özellik şablonu seç… || Choose a property template…
 Eksikleri ekle || Add missing fields
+Seçili hareketin ürün kartını aç (çift tıklama da açar) || Open the selected movement's product card (double-click also opens it)
+Hareket kayıtları || Movement records
+Çift tıklayarak ürün kartını açabilirsiniz || Double-click a row to open the product card
+giriş || in
+kurallı || with rules
+Kurallı || With rules
+Kuralsız || Without rules
+Stok kuralı listesi || Stock rules list
+Hücreye çift tıklayarak veya sayı yazarak düzenleyin; ürün adına çift tıklayınca kart açılır || Double-click a cell or type a number to edit; double-click a product name to open its card
+Stok kodu, ürün veya marka ara… || Search stock code, product or brand…
+Kaydedilmemiş değişiklikleri iptal et || Discard unsaved changes
+Ana stok || Main stock
+Küçük stok || Line-side stock
+Bu süzgeçlere uyan ürün yok. || No products match these filters.
+Hesaplama parametreleri || Calculation parameters
+Önerilen kurallar || Suggested rules
+Açık rezervasyon || Open reservations
+Geciken || Overdue
+Stok yetersiz || Short on stock
+bekleyen iş emri parçası || pending work-order items
+açık rezervasyon yok || no open reservations
+tarihi geçen || past due date
+geciken yok || none overdue
+depoda eksik || short in stock
+stok yeterli || stock sufficient
+İş emri, ürün, stok kodu veya makine ara… || Search work order, product, stock code or machine…
+Seçili rezervasyonun ürün kartını aç || Open the selected reservation's product card
+Bu aramaya uyan rezervasyon yok || No reservations match this search
+ayrılmış || reserved
+ayrılabilir || available to reserve
+Adres listesi || Location list
+Adres ara (ör. A1, V-4)… || Search location (e.g. A1, V-4)…
+Bu süzgeçlere uyan adres yok. || No locations match these filters.
+Stokta gör || View in stock
+Seçili adresteki ürünleri Stok sayfasında göster || Show products at the selected location on the Stock page
+dolu || occupied
+boş || empty
+adres || locations
+Kullanıcı listesi || User list
+Tüm durumlar || All statuses
++2 yıl || +2 years
++3 gün || +3 days
++7 gün || +7 days
+Miktarı {} değiştir || Change quantity by {}
+Seçili kaynak adresteki / partideki tüm miktarı doldur || Fill the full available quantity from the selected location or lot
+Bugünden itibaren son kullanma tarihi ata || Set expiry date from today
+Gerekli tarihi tek tıkla ayarla || Set required date in one click
+Ayrılabilir tüm miktarı doldur || Fill the full available-to-reserve quantity
+Seçili parçanın ürün kartını aç || Open the selected part's product card
+Son ürünler: || Recent products:
+parça || parts
+geciken || overdue
+Kategori adı veya kodu ara (ör. 02.2, rulman)… || Search category name or code (e.g. 02.2, bearing)…
+Oluşacak stok kodu || Next stock code
+Ürünü kaydet  (Ctrl+S) || Save product  (Ctrl+S)
+Kaydeder, marka, kategori ve birimi koruyarak yeni ürün açar  (Ctrl+Shift+S) || Saves and opens a new product keeping brand, category and unit  (Ctrl+Shift+S)
+Makineyi kaydet  (Ctrl+S) || Save machine  (Ctrl+S)
+Açık ürün / makine formunu kaydet || Save open product / machine form
+İşlemler / Alana ver formunu hızlı kaydet || Quickly save Operations / Issue to Area form
+Parola değiştirildi || Password changed
+Yönetici yanınızda değilse, sistem yöneticiniz Kullanıcılar → Parola sıfırla ekranından geçici parola oluşturabilir. || If an administrator is not nearby, your system administrator can generate a temporary password from Users → Reset password.
+Seçili ürünü doğrudan düzenle || Edit the selected product directly
+IFS eksik || Missing IFS
+Pasife alınan || Deactivated
+sipariş / transfer || order / transfer
+kritik yok || none critical
+onaylı IFS yok || no approved IFS
+tümü onaylı || all approved
+arşivde || in archive
+sarf || consumables
+{} sarf || {} consumables
+Ekipmanı kaydet  (Ctrl+S) || Save equipment  (Ctrl+S)
+Toplam ekipman || Total equipment
+Kişilerde || Assigned
+Arızalı / bakımda || Faulty / in service
+zimmetli / kişilerde || assigned to staff
+kimsede değil || unassigned
+ilgilenilmeli || needs attention
+tümü kullanımda || all in service
+{} gecikti || {} overdue
+{} yaklaşıyor || {} due soon
+Görünen denetim kayıtlarını Excel olarak kaydet || Save visible audit records to Excel
+Telefonda bu adresi açın veya QR'ı okutun; tarayıcıdan 'Ana ekrana ekle' ile uygulama gibi kurulabilir. || Open this address or scan the QR on a phone; use 'Add to Home Screen' in the browser to install as an app.
+Bağlantıyı kopyala || Copy link
+Birincil telefon / tarayıcı bağlantısını panoya kopyala || Copy the primary phone / browser link to the clipboard
+Bağlantı kopyalandı || Link copied
+Raftaki ürün, stok kodu veya parti ara… || Search product, stock code or lot on this shelf…
+Seçili satırları taşı  (Ctrl+Enter) || Move selected rows  (Ctrl+Enter)
+Kopya sayısını {} yap || Set copy count to {}
+Seçili etiketleri yazdır  (Ctrl+P) || Print selected labels  (Ctrl+P)
+Kategori veya kod ara… || Search category or code…
+ör. 01.1.01 veya RLM || e.g. 01.1.01 or RLM
+Kategoriyi kaydet  (Ctrl+S) || Save category  (Ctrl+S)
+Akıllı / AI doldur || Smart / AI fill
+Akıllı ürün iyileştirme || Smart product enrichment
+Malzemeyi ve özellikleri sor || Ask about the part and its specifications
+Özellik veya konu || Specification or topic
+Teknik özellik rehberi || Specification guide
+Teknik belge ara || Find technical documentation
+Araştırma yanıtı || Research answer
+Parçayı tanı || Identify the part
+Sorunuz || Your question
+Örn. Gövde malzemesini nasıl doğrularım? Bu değer çalışma sıcaklığına göre değişir mi? || For example, how can I verify the housing material? Does this value depend on operating temperature?
+Soruyu kopyala || Copy question
+Tarayıcıda sor || Ask in browser
+Marka ve üretici kodu girilmiş. Üretici belgesinde son ekleri de karşılaştırın. || Brand and part number have been entered. Compare any suffixes with the manufacturer's documentation.
+Kesin ürün bilgisi için etiketten marka ve son ekleriyle birlikte üretici kodunu okuyun. || For exact product details, read the brand and complete part number, including suffixes, from the label.
+Karttaki değer || Value on the product record
+Ne anlama gelir? || What does it mean?
+Neye göre değişir? || What affects it?
+Nereden doğrulanır? || Where can I verify it?
+Uygun değer nasıl seçilir? || How do I choose the right value?
+Hazır soru panoya kopyalandı. || The prepared question was copied to the clipboard.
+Üretici bilgileri araştırılıyor… || Looking up manufacturer information…
+Araştırma yanıtı · Üretici kodu ve kaynak eşleşmesini kontrol edin. || Research answer · Check that the source matches the full part number.
+Kaynak bağlantısı yok. Yanıtı kesin ürün bilgisi olarak kullanmayın. || No source link. Verify the answer before using it as a product specification.
+Parçanın gövde, kaplama veya temas yüzeyinde kullanılan malzemeyi belirtir. Bunlar ayrı değerler olabilir. || Identifies the housing, coating or contact-surface material. Each can be specified separately.
+Sıcaklık, kimyasal temas, nem, yük ve aşınma koşulları seçimi etkiler. Aynı model ailesinde farklı malzeme seçenekleri olabilir. || Temperature, chemical exposure, humidity, load and wear affect material selection. One model family can have several material variants.
+Üretici kataloğundaki malzeme tablosunu tam ürün koduyla karşılaştırın. Gerekiyorsa malzeme belgesini isteyin. Renk ve fotoğraf malzeme sınıfını kanıtlamaz. || Find the full part number in the manufacturer's materials table. Request the material certificate if needed. Colour and photos cannot establish the material grade.
+Parçanın montajı veya bağlantısı için kullanılan fiziksel ölçüdür. || A physical dimension used for fitting or connecting the part.
+Ölçüler model, gövde boyutu veya montaj tipine göre değişir. Nominal ölçü, tolerans ve ölçüm noktası ayrı bilgilerdir. || Dimensions depend on the model, body size or mounting style. Nominal size, tolerance and measuring point are separate details.
+Ölçülü teknik çizimde ilgili sembolü ve birimi bulun. Çizim bulunamazsa ölçümün nereden alındığını not edin ve toleransı katalogdan doğrulayın. || Find the symbol and unit on the dimensioned drawing. If the drawing is unavailable, record where you measured and verify the tolerance in the catalog.
+Parçanın besleme veya çalışma değerini tanımlar. Nominal değer ve izin verilen aralık farklı olabilir. || Describes the supply or operating rating. The nominal value can differ from the permitted range.
+Besleme türü (AC/DC), çalışma yükü, sıcaklık ve ürün varyantı önemlidir. Giriş, çıkış ve bobin değerleri ayrı değerlendirilir. || Supply type (AC/DC), load, temperature and product variant matter. Check input, output and coil ratings separately.
+Etiketteki besleme bilgisi ile üretici katalog tablosunu eşleştirin. Ölçü birimini ve değerle birlikte verilen çalışma koşulunu kaydedin. || Match the label's supply details to the manufacturer's table. Record the unit and any operating condition attached to the value.
+Rulmanın kapak, conta veya iç boşluk seçeneğini belirtir. Modelin son eki bu bilgiyi taşıyabilir. || Indicates the bearing shield, seal or internal clearance option. The model suffix may encode it.
+Dönüş hızı, çalışma sıcaklığı, yük, geçme toleransı ve tozlu ya da ıslak ortam seçimi etkiler. || Speed, temperature, load, fit tolerance and exposure to dust or moisture affect the choice.
+Üreticinin tam model için kod açıklamasını kontrol edin. Bir markanın son ekini başka markaya uygulamayın. || Check the manufacturer's designation guide for the exact model. Interpret suffixes using that manufacturer's guide.
+Mahfazanın katı cisim ve su girişine karşı belirtilen koruma derecesidir. || Indicates the enclosure's specified protection against solid objects and water ingress.
+Montaj şekli, konnektörün bağlı olması ve üreticinin belirttiği test koşulları sonucu etkileyebilir. || Mounting, connector fit and the manufacturer's test conditions can affect the rating.
+Üretici veri sayfasında IP kodunu ve hangi montaj koşulunda geçerli olduğunu bulun. || Find the IP code and its mounting conditions in the manufacturer datasheet.
+Parçanın hangi hedefi algıladığını veya sisteme nasıl bağlandığını gösterir. || Describes what the part detects or how it connects to the system.
+Hedefin malzemesi, montaj şekli, besleme ve kontrol girişinin türü uygun varyantı belirler. || Target material, mounting, supply and controller input determine the suitable variant.
+Tam modelin algılama, çıkış ve bağlantı şemasını kontrol edin. Benzer görünümlü parçaların pin dizilimi veya çıkışı farklı olabilir. || Check sensing, output and wiring for the exact model. Similar-looking parts may have different pinouts or outputs.
+Akışkan devresindeki çalışma sınırını veya mekanik bağlantı ölçüsünü belirtir. || Indicates the fluid circuit operating limit or mechanical connection size.
+Akışkan, sıcaklık, karşı port standardı ve ürün varyantı uyumluluğu belirler. || Compatibility depends on the fluid, temperature, mating port standard and variant.
+Üreticinin çalışma aralığı ve port çizimine bakın. Bağlantının çapını ölçmek tek başına diş standardını doğrulamaz. || Consult the manufacturer's operating limits and port drawing. Diameter alone cannot establish the thread standard.
+Bu alan, aynı parçanın varyantlarını ayırt etmek için kullanılır. || This field helps distinguish part variants.
+Değer tam modele ve üreticinin belirttiği koşullara bağlıdır. Uygun değer makinenin orijinal parça şartıyla karşılaştırılır. || The value depends on the exact model and manufacturer conditions. Compare it with the machine's original part specification.
+Tam üretici kodunu etiket veya ambalajdan okuyun. Katalogda alan adını, birimini ve hangi koşulda verildiğini bulun. || Read the full part number from the label or packaging. Find the field name, unit and applicable conditions in the catalog.
+Parçanın ne işe yaradığını anlamak için ürün adını, markayı ve son ekleriyle birlikte üretici kodunu kontrol edin. || Use the product name, brand and full part number including suffixes to identify what the part does.
+Aynı ailedeki parçalar görünüşte benzer olsa da ölçü, malzeme, elektrik bağlantısı veya çalışma sınırı değişebilir. || Parts in the same family can look similar while dimensions, material, connections or operating limits differ.
+Önce parça etiketine ve makine parça listesine bakın. Ardından tam kodu üretici kataloğunda arayın. || Start with the part label and machine parts list. Then look up the full code in the manufacturer's catalog.
+Makine parça listesinde aynı üretici kodunu arayın. Muadil seçerken montaj, işlev ve çalışma sınırlarını birlikte karşılaştırın. || Look for the same manufacturer part number in the machine parts list. For replacements, compare fit, function and operating limits together.
+Aynı temas yüzeyini ve ortamla uyumluluğu doğrulayın. Kullanılan akışkan, sıcaklık aralığı ve yük bilinmeden bir malzeme sınıfı seçmeyin. || Check the contact surface and compatibility with the environment. Establish the fluid, temperature range and load before choosing a material grade.
+Karşı parçanın ölçüsünü ve çizimdeki toleransı doğrulayın. Eski parçadaki aşınmayı nominal ölçü olarak kaydetmeyin. || Verify the mating dimension and drawing tolerance. Treat wear on an old part separately from its nominal size.
+Makinenin besleme ve yük şartıyla üreticinin izin verdiği aralığı karşılaştırın. Gerekli AC/DC türünü ve bağlantıyı birlikte doğrulayın. || Compare the machine's supply and load with the manufacturer's allowed range. Verify the required AC/DC type and connection together.
+Orijinal parçanın ölçülerini, kapak veya conta kodunu ve iç boşluğunu birlikte karşılaştırın. || Compare the original dimensions, shield or seal designation, and internal clearance together.
+Makinenin bulunduğu ortamın koruma şartını ve ürünün o montaj biçimindeki derecesini karşılaştırın. || Compare the machine environment's protection requirement with the product rating for that mounting configuration.
+Hedefi, montajı ve kontrol girişini belirleyin. Çıkış tipini ve pin şemasını makine çizimiyle eşleştirin. || Identify the target, mounting and controller input. Match output type and pinout to the machine drawing.
+Akışkanı, çalışma sıcaklığını, en yüksek beklenen basıncı ve karşı portun diş standardını belirleyin. || Establish the fluid, operating temperature, maximum expected pressure and mating port thread standard.
+Yerel analiz || Local analysis
+Yerel analizle devam et || Continue with local analysis
+Google’da araştır || Research on Google
+Geçersiz devam listesi || Invalid list of products to resume
+Yerel analizi çalıştır || Run local analysis
+Yanıt yapıştır || Paste a response
+Hazır sorgu || Prepared prompt
+Yerel çıkarım || Local inference
+Yapıştırılan metin || Pasted text
+Ürün adı ve kodundan çıkarılan değerleri teknik etiketle karşılaştırın. || Check values inferred from the product name and code against the product label.
+Ürün adı, marka ve model Google’a gönderilir. || The product name, brand and model are sent to Google.
+Tarayıcıdan yanıt yapıştırabilirsiniz. Doğrudan arama için Ayarlar’dan API anahtarı ekleyin. || Paste a response from the browser. For direct search, add an API key in Settings.
+Teknik özellikleri aktarmak için önerilen kategoriyi de seçin. || Select the suggested category to apply its technical fields.
+Yeni özellikleri kaydetmek için kategoriye eklemeyi onaylayın. || Approve adding new fields to the category before saving them.
+Son istek tamamlanınca tarama duracak. || Scanning will stop after the current request finishes.
+Uygulanacak değişiklik bulunamadı. || There are no changes to apply.
+Ürün adından / kodundan otomatik teknik özellik çıkar, Google AI'a sor veya yanıt yapıştır || Extract specs from product name/code automatically, ask Google AI, or paste a reply
+AI ile iyileştir || Enrich with AI
+Eksik marka, kategori, açıklama ve teknik özellikleri toplu analiz edip onaylı uygulayın || Analyze missing brand, category, description, and specs in bulk and apply with approval
+Önerilen bilgiler forma uygulandı — kontrol edip Kaydet'e basın || Suggested details applied to the form — review and click Save
+API anahtarını kaldır || Remove API key
+Ücretsiz anahtar al || Get free key
+Bağlantıyı test et || Test connection
+Kayıtlı (değiştirmek için yeni anahtarı yazın) || Saved (enter a new key to replace it)
+Yapay zeka ayarları kaydedildi || AI settings saved
+Ürün iyileştirdi || Enriched product
+Akıllı ürün bilgisi ve özellik bulucu || Smart product info & spec finder
+Ürün kodundan otomatik teknik özellik çıkarın, Google AI'a sorun veya yanıt yapıştırıp onaylayarak uygulayın || Extract specs automatically from part code, ask Google AI, or paste a reply and approve
+Hızlı yerel analiz (API'siz) || Quick local analysis (no API)
+Tarayıcıda Google AI'a sor || Ask Google AI in browser
+Google AI / Datasheet yanıtını yapıştır ve ayrıştır (API anahtarsız) || Paste & parse Google AI / datasheet reply (no API)
+Hazır sorguyu kopyala || Copy ready prompt
+Yanıtı ayrıştır || Parse reply
+Önerilen bilgiler (uygulanacakları seçin) || Suggested details (select what to apply)
+Önerilen yeni teknik özellikleri kategori tanımına da ekle || Also add suggested new technical properties to the category definition
+Seçilenleri forma uygula || Apply selected to form
+Ürünleri toplu iyileştir || Batch enrich products
+Eksik marka, kategori, açıklama ve teknik özellikleri tespit eder; onayladığınız satırları güvenle günceller || Detects missing brand, category, description, and technical specs; safely updates approved rows
+Teknik özelliği eksik ürünler || Products missing technical specs
+Herhangi bir eksiği olanlar || Products with any missing detail
+Kategorisi eksik ürünler || Products missing category
+Markası eksik ürünler || Products missing brand
+Açıklaması eksik ürünler || Products missing description
+Hızlı yerel analiz (API'siz, anında) || Quick local analysis (no API, instant)
+Analiz et || Analyze
+Kapsamı seçip 'Analiz et'e basın. Hiçbir ürün siz onaylamadan değiştirilmez. || Pick a scope and click 'Analyze'. No product is changed without your approval.
+Önerilen iyileştirmeler || Suggested improvements
+Eklenecek / güncellenecek bilgiler || Details to add / update
+Yeni kategori özelliği || New category field
+Önerilen yeni teknik özellikleri ilgili kategorilere de ekle || Also add suggested new fields to their categories
+Hazır sorgu kopyalandı || Prompt copied
+Seçilen ürünlerde ek iyileştirme önerisi bulunamadı. || No additional enrichment suggestions found for the selected products.
+Kaynaklar || Sources
+Google AI Arama || Google AI Search
+Google AI ile araştır || Research with Google AI
+Google AI Arama ile ürün araştır || Research a part in Google AI Search
+Google AI Arama’yı aç || Open Google AI Search
+Google AI Arama’nın yanıtını buraya yapıştırın. || Paste the answer from Google AI Search here.
+Hazır sorguyu Google AI Arama’da çalıştırın. Yanıtı buraya yapıştırıp aktarılacak alanları seçin. || Run the prepared query in Google AI Search. Paste the answer and choose fields to import.
+Hazır araştırma sorgusu || Prepared research query
+Sorguyu kopyala || Copy query
+Seçili sorguyu Ctrl+C ile kopyalayın. || Press Ctrl+C to copy the selected query.
+Yanıtta aktarılabilecek yeni bilgi bulunamadı. || The answer did not contain any new information to import.
+Yanıttaki kaynaklar || Sources listed in the answer
+Google AI Arama ile ürünleri incele || Review products with Google AI Search
+Bir ürün seçin, araştırın ve gelen yanıttan aktarılacak alanları onaylayın. || Select a product, research it and review which fields to import from the answer.
+Ürünleri listele || List products
+Seçili ürünü araştır || Research the selected product
+Onaylananları kaydet || Save reviewed products
+Onaylanan ürünler || Reviewed products
+Araştırma bekliyor || Awaiting research
+Ürün onayını kaldır || Clear product approval
+Teknik özellikleri aktarmak için bir kategori seçin. || Select a category to import technical specifications.
+Hazır ürün sorgusunu tarayıcıda açın ve yanıtı inceleyin. || Open the prepared product query in your browser and review the answer.
+Eksik bilgisi olan ürünler için araştırma sırasını açın. || Open the research queue for products with missing details.
 """

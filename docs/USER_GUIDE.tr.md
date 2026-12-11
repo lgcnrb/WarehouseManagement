@@ -1,6 +1,6 @@
 # Depo Yönetimi — Resimli Kullanım Kılavuzu
 
-**Sürüm 2.0.14** · Bakım / yedek parça deposu için stok, adres, kullanım ve sayım takibi
+**Sürüm 2.0.19** · Bakım / yedek parça deposu için stok, adres, kullanım ve sayım takibi
 
 > Ekran görüntüleri örnek fabrika verisiyle alınmıştır (otomotiv yan sanayi: pres, kaynak, boyahane, montaj,
 > talaşlı imalat, plastik enjeksiyon). Sizin ekranınızda kendi ürün, raf ve makine adlarınız görünür.
@@ -903,6 +903,10 @@ Menüde en sık kullanılan *Ürünler* en üsttedir. İlk kurulumda ise önce a
   altında ana depo, küçük depo, ekipman alanı ve toplam miktar. **Depodaki stok** sekmesi her adresi ve partiyi
   (SKT ile) akış sırasıyla gösterir; **Kurallar ve makineler** tanımlı rafları, min / hedefi ve kullanıldığı
   makineleri; **Son hareketler** son işlemleri. Değişiklik için **Düzenle**.
+- **Google AI Arama:** ürün formundaki hazır sorguyu kopyalayın. Tarayıcıda çalıştırdıktan sonra yanıtı forma yapıştırın. Üretici kaynaklarını kontrol edin, aktarılacak alanları seçin ve ürünü kaydedin. Birden fazla ürün için Ürünler sayfasından **Google AI ile araştır** seçeneğini açın.
+
+![Google AI Arama yanıtını inceleme](guide/tr/30_google_ai_search.png)
+
 - **Yeni ürün:** yalnız **ürün adı** ve **kategori** zorunludur. Marka, model ve özelliklerden bilmediklerinizi boş
   bırakın. **Stok kodunu** kaydedince sistem verir (ör. `RLM-0009`); herkes bu kodla çalışır ve kod değişmez.
   - **Teknik özellikler:** kategorinin özellikleri kendiliğinden gelir. Listeden başka özellik ekleyebilir ya da

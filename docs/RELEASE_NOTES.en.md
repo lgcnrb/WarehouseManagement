@@ -1,6 +1,27 @@
 # Release notes
 
-**Version 2.0.15**
+**Version 2.0.19**
+
+## 2.0.19
+
+- Research products in Google AI Search using a prepared query. No API key is required.
+- Request exact model matches, missing specifications, units, working conditions, materials and links to manufacturer documents.
+- Paste the response, check the sources and approve each field before saving. Review several products through the research queue on desktop and web.
+
+## 2.0.18
+
+- Learn what a material or specification means, where to verify it and how to choose a suitable value.
+- Ask questions in a browser or use the optional Gemini connection. Review technical suggestions before saving them.
+
+## 2.0.17
+
+- Made the web UI installable as a mobile app (PWA) with touch-friendly controls, numeric keypads, live-badged mobile shortcuts (including Issue to Area), and administrator-verified password recovery.
+- Added fast data-entry controls on desktop and web: quantity steppers and "All" fill buttons, quick expiry and date presets, recent-product chips, and live category search.
+- Added summary cards, quick date-range presets, and one-click product info actions to Reservations and Movements.
+
+## 2.0.16
+
+- The Card fields button lines up with the column and photo controls. It keeps its full caption and wraps to the next row in narrow windows.
 
 ## 2.0.15
 

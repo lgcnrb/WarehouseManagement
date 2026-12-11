@@ -1,0 +1,25 @@
+{
+  "name": "Depo Yönetimi",
+  "short_name": "Depo",
+  "description": "Bakım ve yedek parça depo yönetim sistemi",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#005FB8",
+  "background_color": "#F3F3F3",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

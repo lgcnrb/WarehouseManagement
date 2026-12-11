@@ -11,6 +11,7 @@ The counting page (pages/counting.py) uses the same location-selection base.
 from html import escape
 
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import QAbstractSpinBox, QComboBox, QHBoxLayout, QLineEdit, QTableWidgetItem
 
 from ... import units
@@ -20,7 +21,7 @@ from ...units import fmt
 from ..base import Cell, Page, make_table, set_rows
 from ..label_panel import LabelPanel
 from ..theme import T
-from ..widgets import Card, button, label, qty_spin
+from ..widgets import Card, button, label, no_wheel, qty_spin, search_edit
 
 ADDR_KINDS = {"NORMAL", "GIRIS"}
 
@@ -109,6 +110,9 @@ class AddressTransferPage(_AddressPage):
                     icon_name="pin")
         self.f_src = self._address_box(left, "Kaynak adresi listeden seçin veya okutun")
         self.f_src.currentTextChanged.connect(self._src_changed)
+        self.row_search = search_edit("Raftaki ürün, stok kodu veya parti ara…")
+        self.row_search.changed.connect(self._filter_rows)
+        left.body.addWidget(self.row_search)
         self.table = make_table(["", "Stok kodu", "Ürün", "Parti", "Mevcut", "Taşınacak"], stretch=2,
                                 widths={0: 44, 5: 150}, keep=[1, 3])
         self.table.setSortingEnabled(False)
@@ -141,14 +145,17 @@ class AddressTransferPage(_AddressPage):
         self.f_note.setPlaceholderText("Neden (isteğe bağlı)")
         self.f_note.setCurrentIndex(-1)
         self.f_note.setMinimumHeight(38)
+        no_wheel(self.f_src, self.f_dst, self.f_note)
         right.body.addWidget(self.f_note)
         self.summary = label("", wrap=True)
         self.summary.setTextFormat(Qt.TextFormat.RichText)
         right.body.addWidget(self.summary)
-        self.go = button("Taşı", "repeat", variant="primary")
+        self.go = button("Taşı", "repeat", variant="primary", tip="Seçili satırları taşı  (Ctrl+Enter)")
         self.go.setMinimumHeight(42)
         self.go.clicked.connect(self.submit)
         right.body.addWidget(self.go)
+        QShortcut(QKeySequence("Ctrl+Return"), self, activated=lambda: self.submit() if self.go.isEnabled() else None)
+        QShortcut(QKeySequence("Ctrl+Enter"), self, activated=lambda: self.submit() if self.go.isEnabled() else None)
         self.label_panel = LabelPanel(ctx)
         right.body.addWidget(self.label_panel)
         right.body.addStretch(1)
@@ -199,6 +206,7 @@ class AddressTransferPage(_AddressPage):
             sp = qty_spin(r["unit"], 0, r["qty"])
             sp.setValue(r["qty"])
             sp.setSuffix(f" {r['unit']}")
+            no_wheel(sp)
             if from_recv:
                 sp.setReadOnly(True)
                 sp.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
@@ -209,8 +217,15 @@ class AddressTransferPage(_AddressPage):
         self.table.blockSignals(False)
         self.table.empty_text = "Adreste stok yok" if src else "Kaynak adresi seçin veya okutun"
         self.table.viewport().update()
+        self._filter_rows()
         self._fill_targets()
         self._update()
+
+    def _filter_rows(self, *_):
+        q = self.row_search.text().strip().casefold()
+        for i, r in enumerate(self.rows):
+            hay = f"{r['sku']} {r['name']} {r.get('batch') or ''}".casefold()
+            self.table.setRowHidden(i, bool(q) and q not in hay)
 
     def _from_receiving(self) -> bool:
         return self._addr(self.f_src).endswith(":GIRIS")
@@ -241,7 +256,11 @@ class AddressTransferPage(_AddressPage):
     def _check_all(self, on: bool):
         self.table.blockSignals(True)
         for i in range(self.table.rowCount()):
-            self.table.item(i, 0).setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
+            if on and self.table.isRowHidden(i):
+                continue
+            item = self.table.item(i, 0)
+            if item and (item.flags() & Qt.ItemFlag.ItemIsEnabled):
+                item.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
         self.table.blockSignals(False)
         self._sel_changed()
 

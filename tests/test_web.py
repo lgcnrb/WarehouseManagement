@@ -930,4 +930,86 @@ def test_web_look_is_generated_from_the_desktop():
     assert (static / "meta.js").read_text(encoding="utf-8") == js, "run: python tools/web_meta.py"
     assert (static / "theme.css").read_text(encoding="utf-8") == css, "run: python tools/web_meta.py"
     html = (static / "index.html").read_text(encoding="utf-8")
-    assert all(f in html for f in ("theme.css", "meta.js", "app.js", "pages.js", "boot.js"))
+    assert all(f in html for f in ("theme.css", "meta.js", "app.js", "pages.js", "boot.js", "manifest.webmanifest"))
+
+
+def test_pwa_manifest_and_mobile_meta(web):
+    client = Client(web[0])
+    status, raw, headers = client.req("/manifest.webmanifest", raw=True)
+    assert status == 200
+    assert "application/manifest+json" in headers["Content-Type"]
+    manifest = json.loads(raw.decode("utf-8"))
+    assert manifest["display"] == "standalone"
+    assert manifest["start_url"] == "/"
+    assert any(ic.get("src") == "icon.svg" for ic in manifest.get("icons", []))
+
+
+def test_web_forgot_password_requires_admin_and_resets_user(web):
+    srv, eng, *_ = web
+    client = Client(srv)
+    # Non-admin operator cannot reset another user's password
+    st, _, _ = client.req("/api/forgot_password", {
+        "target_username": "ali", "admin_username": "ali", "admin_password": "parola1234", "new_password": "TempPass99",
+    })
+    assert st == 401
+    # Wrong admin password rejected
+    st, _, _ = client.req("/api/forgot_password", {
+        "target_username": "ali", "admin_username": "admin", "admin_password": "wrong-password", "new_password": "TempPass99",
+    })
+    assert st == 401
+    # Valid admin credentials reset target user's password with must_change=True
+    st, res, _ = client.req("/api/forgot_password", {
+        "target_username": "ali", "admin_username": "admin", "admin_password": "admin12345", "new_password": "TempPass99",
+    })
+    assert st == 200 and res["username"] == "ali"
+    # Old password no longer works; new temporary password prompts must_change
+    assert client.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 400
+    st, body, _ = client.req("/api/login", {"username": "ali", "password": "TempPass99"})
+    assert st == 200 and body.get("must_change") is True
+    # Changing password completes login
+    st, me, _ = client.req("/api/login", {"username": "ali", "password": "TempPass99", "new_password": "NewPass1234"})
+    assert st == 200 and me["username"] == "ali"
+    # Movements endpoint handles days=0 with empty start/end ("Tümü" quick range)
+    st, mv, _ = client.req("/api/r/movements?days=0&start=&end=")
+    assert st == 200 and isinstance(mv["rows"], list) and len(mv["rows"]) >= 1
+    # Shell endpoint includes live area_ops badge count
+    st, sh, _ = client.req("/api/r/shell")
+    assert st == 200 and "area_ops" in sh["badges"] and sh["badges"]["area_ops"] >= 0
+
+
+def test_web_google_search_prompt_paste_and_review_queue(web):
+    srv, eng, pid, *_ = web
+    with session_scope(eng) as s:
+        s.scalar(select(User).where(User.username == "admin")).web_access = True
+        cat = catalog.save_category(s, None, "Rulmanlar", catalog.parse_fields("İç çap|sayı|mm\nDış çap|sayı|mm"), "RLM")
+        product = s.get(Product, pid)
+        product.category_id, product.name, product.brand, product.code = cat.id, "SKF rulman", "", "6204-2RS"
+        category_id = cat.id
+    op, adm = Client(srv), Client(srv)
+    assert op.req("/api/login", {"username":"ali", "password":"parola1234"})[0] == 200
+    assert adm.req("/api/login", {"username":"admin", "password":"admin12345"})[0] == 200
+    inp = {"name":"SKF rulman", "code":"6204-2RS", "category_id":category_id}
+    assert op.req("/api/w/ai_prompt", inp)[0] == 400
+    assert adm.req("/api/w/ai_suggest")[0] == 404
+    assert adm.req("/api/w/ai_batch_scan")[0] == 404
+    st, question, _ = adm.req("/api/w/ai_product_question", {**inp, "field":"@material", "question":"Malzeme nedir?"})
+    assert st == 200 and question["search_url"] == "https://www.google.com/ai"
+    assert question["field"]["label"] == "Malzeme" and "6204-2RS" in question["prompt"]
+    assert "answer" not in question
+    st, request, _ = adm.req("/api/w/ai_prompt", inp)
+    assert st == 200 and request["search_url"] == "https://www.google.com/ai" and "İç çap" in request["prompt"]
+    st, queue, _ = adm.req("/api/r/ai_batch_candidates?scope=missing_specs")
+    assert st == 200 and any(product["id"] == pid for product in queue)
+    raw = '{"brand":"SKF","code":"6204-2RS","specs":{"İç çap":"20 mm"}}'
+    st, parsed, _ = adm.req("/api/w/ai_parse", {**inp, "raw":raw})
+    inner = catalog.slug("İç çap")
+    assert st == 200 and parsed["specs"][inner] == "20"
+    with session_scope(eng) as s:
+        pending = s.get(Product, pid)
+        assert pending.brand == "" and pending.specs == {}
+    changes = {"brand":parsed["brand"], "specs":parsed["specs"], "expected_category_id":category_id}
+    st, applied, _ = adm.req("/api/w/ai_batch_apply", {"items":[{"id":pid, "changes":changes}]})
+    assert st == 200 and applied["applied"] == 1
+    with session_scope(eng) as s:
+        product = s.get(Product, pid)
+        assert product.brand == "SKF" and product.specs[inner] == 20

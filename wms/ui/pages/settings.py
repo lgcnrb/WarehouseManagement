@@ -222,6 +222,7 @@ class SettingsPage(AboutSection, Page):
         self.anim.toggled.connect(motion.set_enabled)
         look.body.addWidget(self.anim)
         lay.addWidget(look)
+
         self._paint_accents()
         T.changed.connect(self._paint_accents)                  # also stay in sync with the moon / sun button in the top bar
 

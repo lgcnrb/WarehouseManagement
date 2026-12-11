@@ -1061,6 +1061,7 @@ const META = {
   "Ürün arama",
   "Ürün bilgisi",
   "Ürün durumu",
+  "Ürün iyileştirdi",
   "Ürün kaydetti",
   "Ürün, kategori, adres ve makine yönetimi",
   "Ürünler",

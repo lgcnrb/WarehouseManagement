@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (QComboBox, QHBoxLayout, QInputDialog, QLabel, QList
 from ...config import APP_ORG
 from ...services import picklists
 from ..base import MIN_STRETCH_COL, Cell, Page, make_table, selected_key, set_rows
-from ..widgets import Card, ElideLabel, button, label, search_edit
+from ..widgets import Card, ElideLabel, button, label, no_wheel, search_edit
 
 # (key, title, icon, what it is + where it is used); key None = group heading: what the lists below are for
 SECTIONS = [
@@ -55,7 +55,7 @@ class _SectionNav(QListWidget):
         super().__init__()
         from ..theme import T
         self.setObjectName("settingsNav")
-        self.setFixedWidth(254)
+        self.setFixedWidth(232)
         self.setIconSize(QSize(18, 18))
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setTextElideMode(Qt.TextElideMode.ElideRight)      # the whole title is above the list and in the tooltip
@@ -179,12 +179,15 @@ class PickListsPage(Page):
         self.prop.setMinimumWidth(220)
         self.prop.setMaxVisibleItems(20)
         self.prop.currentIndexChanged.connect(lambda *_: self.refresh(keep_prop=True))
+        no_wheel(self.prop)
         self.search = search_edit("Ara…")
         self.search.changed.connect(lambda *_: self.refresh(keep_prop=True))
         self.prop_lbl = label("Liste", muted=True)
+        self.count = label("", muted=True)
         bar.addWidget(self.prop_lbl)
         bar.addWidget(self.prop)
         bar.addWidget(self.search, 1)
+        bar.addWidget(self.count)
         lv.addLayout(bar)
         self.card = Card()
         self.hint = label("", muted=True, wrap=True)
@@ -328,6 +331,7 @@ class PickListsPage(Page):
             self._filling = False
         self.hint.setText(hint)
         self.hint.setVisible(bool(hint))
+        self.count.setText(f"{len(rows)} kayıt")
         self._show_products()
 
     def _fit_left(self):

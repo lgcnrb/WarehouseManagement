@@ -4,11 +4,12 @@
 """Lists → Kategoriler ve özellikler: categories with their technical properties, edited row by row (name, type,
 unit) instead of a coded text box. What a category defines shows up in the product form."""
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (QComboBox, QFormLayout, QFrame, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
                              QMessageBox, QScrollArea, QVBoxLayout, QWidget)
 
 from ..services import catalog, picklists, spec_presets
-from .widgets import Card, button, keep_text, label
+from .widgets import Card, button, keep_text, label, no_wheel
 
 TYPES = [("text", "Metin"), ("number", "Sayı")]
 COMMON_UNITS = ["mm", "cm", "m", "µm", "nm", "mm²", "inç", "kg", "g", "L", "mL", "L/dk", "m³/h", "sccm",
@@ -16,13 +17,14 @@ COMMON_UNITS = ["mm", "cm", "m", "µm", "nm", "mm²", "inç", "kg", "g", "L", "m
                 "GB", "Shore A", "adet"]
 
 
-UNIT_W, REMOVE_W = 84, 36
+TYPE_W, UNIT_W, REMOVE_W = 104, 102, 34
 
 class _FieldRow(QWidget):
     def __init__(self, names: list[str], units: list[str], field: dict | None, on_change, on_remove):
         super().__init__()
         h = QHBoxLayout(self)
         h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(6)
         self.setMinimumHeight(38)
         self.name = QComboBox()
         self.name.setEditable(True)                 # a known property name, or a new one
@@ -33,21 +35,22 @@ class _FieldRow(QWidget):
         for k, t in TYPES:
             self.type.addItem(t, k)
         self.type.setCurrentIndex(1 if field and field.get("type") == "number" else 0)
+        self.type.setFixedWidth(TYPE_W)
         self.unit = QComboBox()
         self.unit.setEditable(True)
         self.unit.addItems([""] + units)
         self.unit.setCurrentText(field.get("unit", "") if field else "")
-        self.unit.lineEdit().setPlaceholderText("birim")
+        self.unit.lineEdit().setPlaceholderText("Birim")
         self.unit.setFixedWidth(UNIT_W)
         rm = button("", "trash", variant="ghost", tip="Özelliği kaldır")
         rm.setFixedWidth(REMOVE_W)
         rm.clicked.connect(lambda: on_remove(self))
-        for box in (self.name, self.type):          # follow the window, not their longest entry: nothing leaves the card
-            box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-            box.setMinimumContentsLength(1)
-            box.setMinimumWidth(80)
-        h.addWidget(self.name, 3)
-        h.addWidget(self.type, 2)
+        self.name.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.name.setMinimumContentsLength(1)
+        self.name.setMinimumWidth(110)
+        no_wheel(self.name, self.type, self.unit)
+        h.addWidget(self.name, 1)
+        h.addWidget(self.type)
         h.addWidget(self.unit)
         h.addWidget(rm)
         self.type.currentIndexChanged.connect(self._sync)
@@ -81,7 +84,7 @@ class CategoryEditor(QWidget):
                     icon_name="list")
         self.search = QLineEdit()
         self.search.setClearButtonEnabled(True)
-        self.search.setPlaceholderText("Ad, önek veya özellik ara")
+        self.search.setPlaceholderText("Kategori veya kod ara…")
         left.body.addWidget(self.search)
         self.list = QListWidget()
         self.list.setObjectName("settingsNav")
@@ -96,8 +99,8 @@ class CategoryEditor(QWidget):
         add.clicked.connect(self._new)
         add.setEnabled(self.can_edit)
         left.body.addWidget(add)
-        left.setMinimumWidth(190)                        # gives way to the form in a narrow window
-        left.setMaximumWidth(256)
+        left.setMinimumWidth(204)                        # gives way to the form in a narrow window
+        left.setMaximumWidth(264)
         root.addWidget(left, 2)
 
         card = Card()
@@ -109,8 +112,8 @@ class CategoryEditor(QWidget):
         self.name.setPlaceholderText("ör. Rulman, Pnömatik, Sensör")
         self.prefix = QLineEdit()
         self.prefix.setMaxLength(16)
-        self.prefix.setPlaceholderText("ör. RLM veya 01.1.01 (boşsa addan üretilir)")
-        self.prefix.setMaximumWidth(220)
+        self.prefix.setPlaceholderText("ör. 01.1.01 veya RLM")
+        self.prefix.setMaximumWidth(260)
         form.addRow("Kategori adı", self.name)
         if self.can_edit:
             self.list.itemDoubleClicked.connect(lambda *_: (self.name.setFocus(), self.name.selectAll()))
@@ -125,11 +128,16 @@ class CategoryEditor(QWidget):
                                   "(listeyi Teknik değerler bölümünde düzenlersiniz). Sayı: yalnız sayı girilir, birim "
                                   "sabittir (ör. İç çap · Sayı · mm).", muted=True, wrap=True))
         head = QHBoxLayout()
-        for txt, st in (("Özellik", 3), ("Tür", 2), ("Birim", 0)):
-            lb = label(txt, muted=True)
-            if not st:
-                lb.setFixedWidth(UNIT_W + REMOVE_W + 12)
-            head.addWidget(lb, st)
+        head.setContentsMargins(0, 0, 6, 0)
+        head.setSpacing(6)
+        lb_name = label("Özellik", muted=True)
+        lb_type = label("Tür", muted=True)
+        lb_type.setFixedWidth(TYPE_W)
+        lb_unit = label("Birim", muted=True)
+        lb_unit.setFixedWidth(UNIT_W + REMOVE_W + 6)
+        head.addWidget(lb_name, 1)
+        head.addWidget(lb_type)
+        head.addWidget(lb_unit)
         card.body.addLayout(head)
         holder = QWidget()                           # scrolls instead of squeezing the rows of a long category
         holder.setObjectName("categoryRows")
@@ -156,6 +164,7 @@ class CategoryEditor(QWidget):
         for name in sorted(spec_presets.PRESETS, key=picklists.key):
             self.template.addItem(name, name)
         self.template.setEnabled(self.can_edit)
+        no_wheel(self.template)
         bar.addWidget(self.template)
         apply_template = button("Eksikleri ekle", "plus", tip="Şablondan yalnız eksik alanları ekler")
         apply_template.setEnabled(False)
@@ -175,11 +184,12 @@ class CategoryEditor(QWidget):
         keep_text(self.del_btn)
         btns.addWidget(self.del_btn)
         btns.addStretch(1)
-        self.save_btn = button("Kaydet", "check", variant="primary")
+        self.save_btn = button("Kaydet", "check", variant="primary", tip="Kategoriyi kaydet  (Ctrl+S)")
         self.save_btn.clicked.connect(self._save)
         btns.addWidget(self.save_btn)
         card.body.addLayout(btns)
         root.addWidget(card, 3)
+        QShortcut(QKeySequence("Ctrl+S"), self, activated=lambda: self._save() if self.can_edit else None)
         for w in (self.name, self.prefix, self.save_btn, self.add_row_btn):
             w.setEnabled(self.can_edit)
 

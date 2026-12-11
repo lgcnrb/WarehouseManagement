@@ -43,7 +43,13 @@ const L = {
   wh: "Depo", kind: "Yer", lot: "Parti", qty: "Miktar", expiry: "SKT", date: "Tarih", op: "İşlem", from: "Nereden", to: "Nereye",
   userH: "Kullanıcı", noLot: "partisiz", noStock: "Depoda stoğu yok", lastMove: "Son hareket", productInfo: "Ürün bilgisi",
   productBrowserSearch: "Tarayıcıda ara",
-  mobileShortcuts: "Mobil kısayollar", mobileHome: "Özet", stockNavShort: "Stok", mobileParts: "Parçalar", mobileField: "Saha",
+  mobileShortcuts: "Mobil kısayollar", mobileHome: "Özet", stockNavShort: "Stok", mobileParts: "Parçalar", mobileField: "Saha", mobileArea: "Alana ver",
+  forgotPass: "Parolamı unuttum?", forgotTitle: "Parola kurtarma",
+  forgotHint: "Yönetici onayıyla geçici parola oluşturun; ilk girişte yeni parolanızı belirlersiniz",
+  forgotTarget: "Parolası sıfırlanacak kullanıcı adı", forgotAdmin: "Yönetici kullanıcı adı",
+  forgotAdminPw: "Yönetici parolası", forgotNewPw: "Geçici parola", forgotGen: "Oluştur",
+  forgotSubmit: "Parolayı sıfırla", forgotDone: "Parola sıfırlandı",
+  forgotOther: "Yönetici yanınızda değilse, sistem yöneticiniz Kullanıcılar → Parola sıfırla ekranından geçici parola oluşturabilir.",
   definedShelves: "Tanımlı raflar", machines: "Kullanıldığı makineler", machineH: "Makine", lineH: "Hat", stationH: "İstasyon", enlarge: "Büyütmek için tıklayın", toList: "Listeye dön", alts: "Muadil ürünler", ruleNone: "kural yok",
   min: "min", target: "hedef", critical: "kritik", inMachines: "makinede / hatta", supplier: "Tedarikçi:", unitW: "birim:",
   copySku: "Stok kodunu kopyala", skuCopied: "Stok kodu kopyalandı", quickReceive: "Mal geldi", quickTransfer: "Transfer",
@@ -160,10 +166,11 @@ const searchFold = text => String(text ?? "").toLocaleLowerCase("tr").normalize(
 function debounce(fn, ms = 250) { let tm; return (...a) => { clearTimeout(tm); tm = setTimeout(() => fn(...a), ms); }; }
 const isObj = c => c !== null && typeof c === "object" && !(c instanceof Node);
 
+const AI_PREVIEW_ENDPOINTS = new Set(["w/ai_prompt", "w/ai_parse", "w/ai_product_question"]);
 async function api(path, data) {
   const owner = ME;
   const read = data === undefined || path === "i18n" || path === "scan";
-  const write = !read && path !== "login" && path !== "logout";
+  const write = !read && !AI_PREVIEW_ENDPOINTS.has(path) && path !== "login" && path !== "logout";
   const opt = data === undefined ? { credentials: "same-origin" } : {
     method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-WMS": "1" }, body: JSON.stringify(data) };
   const controller = read ? new AbortController() : null;
@@ -240,6 +247,7 @@ function seg(options, current, onChange, group) {       // Segmented (separate r
       onclick: () => { box.value = v; mark(); onChange?.(v); } })));
     mark();
   };
+  box.set = v => { box.value = v; mark(); };
   box.redraw = opts => { if (opts) options = opts; draw(); };
   draw();
   return box;
@@ -261,7 +269,9 @@ function kpi(title, icon, tone, onClick) {             // KpiCard: title, icon b
   el.set = (value, sub, subTone) => { v.textContent = value; s.textContent = sub || ""; s.className = "s" + (subTone ? " tone-" + subTone : ""); };
   return el;
 }
-function inp(type, value, attrs = {}) { return h("input", { type, value: value ?? "", ...attrs }); }
+function inp(type, value, attrs = {}) {
+  return h("input", { type, value: value ?? "", inputmode: type === "number" ? "decimal" : null, ...attrs });
+}
 function sel(options, value, attrs = {}) {
   const e = h("select", attrs, options.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return h("option", { value: v, text: l }); }));
   if (value !== undefined && value !== null) e.value = String(value);
@@ -552,10 +562,13 @@ function buildShell() {
   const shortcuts = $("mobile-shortcuts");
   const pages = new Map(ME.nav.map(page => [page.key, page]));
   const primaryPages = [["dashboard", t("mobileHome")], ["stock", t("stockNavShort")],
-    ["part_quantities", t("mobileParts")], pages.has("operations") ? ["operations", pages.get("operations").title] : ["terminal", t("mobileField")]];
+    pages.has("operations") ? ["operations", pages.get("operations").title] : ["terminal", t("mobileField")],
+    pages.has("area_ops") ? ["area_ops", t("mobileArea")] : ["part_quantities", t("mobileParts")],
+    pages.has("area_ops") && pages.has("part_quantities") ? ["part_quantities", t("mobileParts")] : null].filter(Boolean);
   shortcuts.replaceChildren(...primaryPages.filter(([key]) => pages.has(key)).map(([key, title]) =>
     h("a", { href: "#/" + key, "data-key": key, "aria-label": pages.get(key).title },
-      ic(META.pages[key]?.icon || "box"), h("span", { text: title }))));
+      ic(META.pages[key]?.icon || "box"), h("span", { text: title }),
+      h("span", { class: "m-badge", hidden: true, "data-mobile-badge": key }))));
   shortcuts.setAttribute("aria-label", t("mobileShortcuts"));
   shortcuts.hidden = !shortcuts.childElementCount;
   let mini = false;
@@ -583,12 +596,15 @@ async function refreshShell() {
   SHELL = current;
   if (typeof STEP_BADGE === "function") STEP_BADGE(SHELL.badges.operations || 0);
   for (const [k, n] of Object.entries(SHELL.badges)) {
-    const b = document.querySelector(`[data-badge="${k}"]`);
-    if (b) {
-      b.textContent = n > 999 ? "999+" : n;
-      b.title = String(n);
-      b.setAttribute("aria-label", `${n} ${t("records")}`);
-      b.hidden = !n;
+    const labelTxt = n > 999 ? "999+" : n;
+    for (const selAttr of [`[data-badge="${k}"]`, `[data-mobile-badge="${k}"]`]) {
+      const b = document.querySelector(selAttr);
+      if (b) {
+        b.textContent = labelTxt;
+        b.title = String(n);
+        b.setAttribute("aria-label", `${n} ${t("records")}`);
+        b.hidden = !n;
+      }
     }
   }
   const nTodo = SHELL.todo.filter(x => x.allowed).length;
@@ -767,16 +783,21 @@ function showLogin(error) {
   root.removeAttribute("aria-busy");
   const user = inp("text", "", { id: "login-user", autocomplete: "username", autocapitalize: "none", required: true });
   const pass = inp("password", "", { id: "login-pass", autocomplete: "current-password", required: true });
-  const toggle = btn(t("showShort"), null, "ghost", () => {
+  const toggle = btn("", "eye", "ghost", () => {
     const shown = pass.type === "password";
     pass.type = shown ? "text" : "password";
     toggle.setAttribute("aria-pressed", String(shown));
     toggle.setAttribute("aria-label", t(shown ? "hidePassword" : "showPassword"));
     toggle.title = t(shown ? "hidePassword" : "showPassword");
-    toggle.textContent = t(shown ? "hideShort" : "showShort");
+    toggle.replaceChildren(ic(shown ? "eye-off" : "eye"));
   }, t("showPassword"));
   toggle.setAttribute("aria-label", t("showPassword"));
   toggle.setAttribute("aria-pressed", "false");
+  const forgotBtn = btn(t("forgotPass"), null, "link", () => forgotPasswordDialog(user.value, name => {
+    if (name) user.value = name;
+    pass.value = "";
+    pass.focus();
+  }));
   const out = h("div");
   if (error) out.append(msg("err", error));
   root.append(h("form", { class: "card login", onsubmit: async e => {
@@ -799,10 +820,54 @@ function showLogin(error) {
     finally { submit.disabled = false; submit.textContent = t("signIn"); }
   } }, h("div", { class: "brand" }, h("img", { class: "logo", src: "icon.svg", alt: "" }), h("div", {}, h("b", { text: t("app") }))),
     h("div", { class: "fld" }, h("label", { for: user.id, text: t("user") }), user),
-    h("div", { class: "fld" }, h("label", { for: pass.id, text: t("pass") }), h("div", { class: "password-field" }, pass, toggle)), out,
+    h("div", { class: "fld" }, h("div", { class: "login-links" }, h("label", { for: pass.id, text: t("pass") }), forgotBtn),
+      h("div", { class: "password-field" }, pass, toggle)), out,
     h("button", { class: "btn primary big", type: "submit", text: t("signIn") }), h("div", { class: "muted small", text: t("signInHint") }),
     h("a", { class: "small", href: "/ca", text: t("certHelp") })));
   setTimeout(() => { if (user.isConnected && !root.contains(document.activeElement)) user.focus(); }, 50);
+}
+
+function generateTempPassword() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  const bytes = new Uint8Array(10);
+  crypto.getRandomValues(bytes);
+  let out = "Aa1";
+  for (const b of bytes) out += chars[b % chars.length];
+  return out;
+}
+
+function forgotPasswordDialog(hint = "", onDone = null) {
+  const target = inp("text", (hint || "").trim(), { autocomplete: "username", autocapitalize: "none", placeholder: t("forgotTarget") });
+  const adminUser = inp("text", "", { autocomplete: "username", autocapitalize: "none", placeholder: t("forgotAdmin") });
+  const adminPw = inp("password", "", { autocomplete: "current-password", placeholder: t("forgotAdminPw") });
+  const newPw = inp("text", generateTempPassword(), { autocomplete: "new-password", placeholder: t("forgotNewPw") });
+  const genBtn = btn(t("forgotGen"), "refresh", "", () => { newPw.value = generateTempPassword(); });
+  const error = h("div", { role: "alert" });
+  const field = (key, control) => h("label", { class: "fld" }, t(key), control);
+  dialog(t("forgotTitle"), h("div", { class: "col" },
+    h("div", { class: "muted small", text: t("forgotHint") }),
+    field("forgotTarget", target),
+    field("forgotAdmin", adminUser),
+    field("forgotAdminPw", adminPw),
+    field("forgotNewPw", h("div", { class: "bar" }, h("div", { class: "grow" }, newPw), genBtn)),
+    h("div", { class: "muted small", text: t("forgotOther") }),
+    error), [{ text: t("forgotSubmit"), icon: "check", onclick: async () => {
+    error.replaceChildren();
+    try {
+      const res = await api("forgot_password", {
+        target_username: target.value, admin_username: adminUser.value,
+        admin_password: adminPw.value, new_password: newPw.value,
+      });
+      toast(`${t("forgotDone")}: ${res.username}`, "ok");
+      if (onDone) onDone(res.username);
+    } catch (e) {
+      error.replaceChildren(msg("err", e.message));
+      adminPw.value = "";
+      adminPw.focus();
+      return false;
+    }
+  } }]);
+  setTimeout(() => (hint ? adminUser : target).focus(), 50);
 }
 
 function passwordDialog(login) {

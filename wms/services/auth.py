@@ -289,7 +289,7 @@ def user_activity(s: Session, username: str, limit: int = 40) -> list[dict]:
 AUDIT_LABELS = {
     "LOGIN": "Giriş yaptı", "LOGOUT": "Oturum kapandı", "LOGIN_LOCKED": "Hesap kilitlendi", "USER_CREATE": "Kullanıcı oluşturdu",
     "USER_UPDATE": "Kullanıcı güncelledi", "USER_DELETE": "Kullanıcı sildi", "USER_UNLOCK": "Kilit açtı",
-    "PASSWORD_CHANGE": "Parola değişti", "PASSWORD_RESET": "Parola sıfırladı", "PRODUCT_SAVE": "Ürün kaydetti", "LOCATION_SAVE": "Adres değiştirdi",
+    "PASSWORD_CHANGE": "Parola değişti", "PASSWORD_RESET": "Parola sıfırladı", "PRODUCT_SAVE": "Ürün kaydetti", "PRODUCT_ENRICH": "Ürün iyileştirdi", "LOCATION_SAVE": "Adres değiştirdi",
     "PRODUCT_ACTIVE": "Ürün durumu", "MACHINE_SAVE": "Makine değiştirdi", "PICKLIST": "Liste değiştirdi", "SETTING": "Ayar değiştirdi", "IMPORT": "Excel aktardı",
     "DEMO_SEED": "Demo verisi yüklendi", "UPDATE_START": "Güncelleme başlattı",
     LOAD_ACTION: "İlk yükleme yaptı", LOAD_INFO_ACTION: "Stoksuz yükleme yaptı", "RESET": "Sıfırlama yaptı",

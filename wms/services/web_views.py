@@ -107,7 +107,8 @@ def shell(s: Session, role) -> dict:
     who = role["role"] if isinstance(role, dict) else role
     ifs = catalog.ifs_gaps(s) if can(who, "ifs") else {"missing": 0, "pending": 0}
     tip = lambda lst: [f"{c['code']} · {c['name']}: {units.fmt(c['qty'])} / min {units.fmt(c['min'])}" for c in lst[:15]]
-    return {"badges": {"operations": len(stock.receiving_lots(s))},
+    _, area_waiting = stock.pending_stock_counts(s)
+    return {"badges": {"operations": len(stock.receiving_lots(s)), "area_ops": area_waiting},
             "alerts": {"ifs": ifs, "small": len(small), "small_tip": tip(small), "main": len(main), "main_tip": tip(main),
                        "sig_small": ",".join(sorted(str(c["product_id"]) for c in small)),
                        "sig_main": ",".join(sorted(str(c["product_id"]) for c in main))},
@@ -157,11 +158,12 @@ def stock_rows(s: Session, text: str = "", wh: str = "", limit: int = 800) -> di
 
 
 def movement_data(s: Session, text="", days=30, limit: int | None = 2000, types=None, user="", start="", end=""):
-    first = date.fromisoformat(start) if start else date.today() - timedelta(days=max(1, days) - 1)
+    first = (date.fromisoformat(start) if start else
+             (None if days <= 0 else date.today() - timedelta(days=max(1, days) - 1)))
     last = date.fromisoformat(end) if end else None
-    if last is not None and first > last and start:
+    if last is not None and first is not None and first > last and start:
         first, last = last, first
-    since = datetime.combine(first, datetime.min.time())
+    since = datetime.combine(first, datetime.min.time()) if first else None
     until = datetime.combine(last + timedelta(days=1), datetime.min.time()) if last else None
     return reports.movement_rows(s, limit=limit, types=types or None, user=user, since=since, until=until, text=text)
 

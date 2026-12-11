@@ -64,7 +64,7 @@ def test_movements_export_includes_matching_rows_beyond_screen_limit(engine, tmp
         book.close()
     assert [row[6] for row in rows] == [2, 1]
     page._reset_filters()
-    assert not page.search.text() and page.type.currentIndex() == 0
+    assert not page.search.text() and not page.type.selected()
 
 
 def test_product_dialog_adds_a_spec_with_selected_unit(engine):

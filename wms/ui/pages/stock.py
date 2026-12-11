@@ -82,6 +82,16 @@ class StockPage(Page):
 
     LIMIT = 1500    # maximum number of rows on screen; use search / warehouse filter for more
 
+    def open_with(self, search: str | None = None, wh: str | None = None, **kw):
+        super().open_with(**kw)
+        if wh is not None and wh in self.wh.buttons:
+            self.wh.set_current(wh, emit=False)
+        if search is not None:
+            self.f_cat.clear()
+            self.f_brand.clear()
+            self.f_kind.clear()
+            self.search.setText(search)
+
     def _reset_filters(self):
         self.wh.set_current("", emit=False)
         self.f_cat.clear()
@@ -235,17 +245,21 @@ class PartQuantitiesPage(Page):
         self.photo_size = self._combo(list(zip(
             self.PHOTO_RATIOS, ("Izgaraya göre", "Küçük fotoğraf", "Orta fotoğraf", "Büyük fotoğraf")
         )), min_length=12)
+        view_controls = flow_host(8, align_bottom=True)
+        self.actions.addWidget(view_controls)
         for key, title, control, default in (("columns", "Sütun sayısı", self.columns, "0"),
                                               ("photo_size", "Fotoğraf boyutu", self.photo_size, "auto")):
             control.setCurrentIndex(max(0, control.findData(view_settings.value(f"parts/{key}", default))))
-            self.actions.addWidget(self._field(title, control))
+            control.setFixedHeight(38)
+            view_controls.layout().addWidget(self._field(title, control))
             control.currentIndexChanged.connect(lambda _, k=key, box=control: self._view_changed(k, box.currentData()))
-        self.card_fields = MultiFilterButton("Kart alanları")
+        self.card_fields = MultiFilterButton("Kart alanları", compact=True)
+        self.card_fields.setFixedHeight(38)
         self.card_fields.set_options([(t(title), key) for key, title in self.CARD_FIELDS])
         self.card_fields.set_selected(view_settings.value("parts/card_fields", "photo,sku,ifs,main,small").split(","))
         self.card_fields.changed.connect(
             lambda: self._view_changed("card_fields", ",".join(sorted(self.card_fields.selected()))))
-        self.actions.addWidget(self.card_fields)
+        view_controls.layout().addWidget(self.card_fields)
         self.search = search_edit("Parça adı, stok veya IFS kodu ara…")
         self.search.setMinimumWidth(168)
         self.search.setProperty("flowFill", True)

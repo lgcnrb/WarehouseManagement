@@ -16,7 +16,7 @@ import uuid
 from html import escape
 
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QPixmap
+from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy,
                              QToolButton, QVBoxLayout, QWidget)
 from sqlalchemy import select
@@ -30,7 +30,7 @@ from .. import icons
 from ..base import Page
 from ..label_panel import LabelPanel
 from ..theme import T
-from ..widgets import button, qty_spin, set_qty_unit
+from ..widgets import button, no_wheel, qty_spin, set_qty_unit
 
 MODES = [("area_out", "Alana ver", "upload"), ("issue", "Kullanıldı", "check"), ("area_close", "Geri getir", "undo")]
 STEPS = {"area_out": ["Parçayı okut", "Hangi alana", "Miktar", "Kaydet"],
@@ -214,11 +214,31 @@ class TerminalPage(Page):
         qrow.addWidget(self.minus)
         qrow.addWidget(self.f_qty, 1)
         qrow.addWidget(self.plus)
+        for delta in (5, 10):
+            qb = QPushButton(f"+{delta}")
+            qb.setObjectName("qtyBtn")
+            qb.setFixedHeight(38)
+            qb.setMinimumWidth(46)
+            qb.setToolTip(f"Miktarı +{delta} değiştir")
+            qb.clicked.connect(lambda _=False, d=delta: self.f_qty.setValue(
+                min(self.f_qty.maximum(), max(self.f_qty.minimum(), self.f_qty.value() + d))))
+            qrow.addWidget(qb)
+        self.max_btn = QPushButton("Tümü")
+        self.max_btn.setObjectName("qtyBtn")
+        self.max_btn.setFixedHeight(38)
+        self.max_btn.setMinimumWidth(68)
+        self.max_btn.setEnabled(False)
+        self.max_btn.setToolTip("Seçili kaynak adresteki / partideki tüm miktarı doldur")
+        self.max_btn.clicked.connect(lambda: self.f_qty.setValue(
+            min(self.f_qty.maximum(), float(self.item["have"]))) if self.item else None)
+        qrow.addWidget(self.max_btn)
         col.addWidget(self.qty_box)
-        self.go = button("KAYDET", "check", variant="primary")
+        self.go = button("KAYDET", "check", variant="primary", tip="İşlemi kaydet  (Ctrl+Enter)")
         self.go.setMinimumHeight(40)
         self.go.clicked.connect(self.submit)
         col.addWidget(self.go)
+        QShortcut(QKeySequence("Ctrl+Return"), self, activated=lambda: self.submit() if self.go.isEnabled() else None)
+        QShortcut(QKeySequence("Ctrl+Enter"), self, activated=lambda: self.submit() if self.go.isEnabled() else None)
         self.status = QLabel("")
         self.status.setWordWrap(True)
         col.addWidget(self.status)
@@ -228,6 +248,7 @@ class TerminalPage(Page):
         for w in (self.f_machine, self.f_reason, self.f_to):
             w.setMinimumHeight(36)
         self.f_qty.setMinimumHeight(38)
+        no_wheel(self.f_machine, self.f_reason, self.f_to, self.f_qty)
         self.item: dict | None = None
         self._style()
         T.changed.connect(self._style)
@@ -428,9 +449,13 @@ class TerminalPage(Page):
         if it is None:
             self._set_photo(None)
             self.info.setText(f"<div style='font-size:14px; color:{T.c['muted']}'>Parçanın etiketini okutun</div>")
+            self.max_btn.setText("Tümü")
+            self.max_btn.setEnabled(False)
             self.go.setEnabled(False)
             self._steps(0)
             return
+        self.max_btn.setText(f"Tümü ({fmt(it['have'])})")
+        self.max_btn.setEnabled(it["have"] > 0)
         self._set_photo(it.get("photo"))
         alt = [a for a in it.get("alts", []) if a["available"] > 0]
         where = "alanda" if it["kind"] == "ALAN" else "depoda"

@@ -5,7 +5,7 @@
 import importlib
 from datetime import datetime
 from PyQt6.QtCore import QPoint, QSettings, Qt, pyqtSignal
-from PyQt6.QtGui import QFontMetrics, QKeySequence, QShortcut
+from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QPushButton, QToolButton,
                              QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
 
@@ -16,7 +16,7 @@ from . import icons
 from .base import Context
 from .login import ChangePasswordDialog
 from .theme import T, apply_theme, apply_window_frame
-from .widgets import button, label
+from .widgets import ElideLabel, button, label
 
 SIDEBAR_W, SIDEBAR_MINI = 248, 76
 TR_MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
@@ -211,18 +211,19 @@ class MainWindow(QMainWindow):
         chip = QWidget()
         chip.setObjectName("userChip")
         cl = QHBoxLayout(chip)
-        cl.setContentsMargins(12, 10, 8, 10)
+        cl.setContentsMargins(10, 10, 6, 10)
+        cl.setSpacing(8)
         av = QLabel(self._initials())
         av.setFixedSize(34, 34)
         av.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.avatar = av                                  # colours follow the theme (_restyle_icons)
         cl.addWidget(av)
         info = QVBoxLayout()
+        info.setContentsMargins(0, 0, 0, 0)
         info.setSpacing(0)
         full = self.ctx.user["full_name"]
-        nm = QLabel(QFontMetrics(self.font()).elidedText(full, Qt.TextElideMode.ElideRight, 118))
+        nm = ElideLabel(full, weight=600)
         nm.setToolTip(full)
-        nm.setStyleSheet("font-weight:600;")
         rl = QLabel(self.ctx.user["role_label"])
         rl.setObjectName("userRole")
         info.addWidget(nm)
@@ -232,7 +233,7 @@ class MainWindow(QMainWindow):
         cl.addWidget(self.user_info, 1)
         menu_btn = QPushButton()
         menu_btn.setProperty("variant", "ghost")
-        menu_btn.setFixedSize(30, 30)
+        menu_btn.setFixedSize(26, 26)
         menu_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         menu_btn.setToolTip("Hesap")
         menu_btn.clicked.connect(lambda: self._user_menu(menu_btn))
@@ -360,7 +361,9 @@ class MainWindow(QMainWindow):
     SHORTCUTS = [("Ctrl+K", "Genel arama (menü, işlem, rapor, ürün, adres)"), ("Ctrl+1 … Ctrl+9", "Menüdeki sayfalara geç"),
                  ("Ctrl+B", "Kenar menüsünü daralt / genişlet"), ("Ctrl+F", "Açık sayfada ara"),
                  ("F5", "Sayfayı ve uyarıları yenile"),
-                 ("F1", "Bu pencere"), ("Enter", "Okutulan / seçilen kaydı aç, formu kaydet"),
+                 ("F1", "Bu pencere"), ("Ctrl+S", "Açık ürün / makine formunu kaydet"),
+                 ("Ctrl+Enter", "İşlemler / Alana ver formunu hızlı kaydet"),
+                 ("Enter", "Okutulan / seçilen kaydı aç, formu kaydet"),
                  ("↑ ↓", "Arama sonuçlarında gezin"), ("Esc", "Aramayı / açılır pencereyi kapat"),
                  ("Ctrl+C", "Tabloda seçili satırları kopyala")]
 

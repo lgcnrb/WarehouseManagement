@@ -195,6 +195,7 @@ class _OpsSave:
             self.f_note.setText("")
         self._scan, self._pending_batch = None, None
         self.scan_info.setText("")
+        self._remember_product(last[0]["product_id"] if last else self.f_product.currentData())
         self.f_qty.setValue(max(1, self.f_qty.minimum()))
         self.ctx.data_changed.emit()
         self.scan.setFocus()                 # repeated scanning: the next label without touching the mouse

@@ -8,10 +8,10 @@ When scanned on the Operations page, product, lot and quantity are filled in; th
 record.
 """
 from PyQt6.QtCore import Qt, QTimer, QUrl
-from PyQt6.QtGui import QDesktopServices, QPixmap
+from PyQt6.QtGui import QDesktopServices, QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
                              QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QSizePolicy, QSpinBox,
-                             QVBoxLayout)
+                             QVBoxLayout, QWidget)
 
 from ... import units
 from ...services import catalog, label_jobs, label_templates as lt, labels, stock
@@ -21,7 +21,7 @@ from .. import label_render as lr
 from ..base import Page, make_table, selected_key, set_rows
 from ..label_designer import LabelDesigner
 from ..theme import T
-from ..widgets import Card, Segmented, button, flow_host, label, qty_spin, scroll_column, search_edit
+from ..widgets import Card, Segmented, button, flow_host, label, no_wheel, qty_spin, scroll_column, search_edit
 
 
 class _Preview(QLabel):
@@ -103,16 +103,29 @@ class LabelsPage(Page):
         self.f_copies = QSpinBox()
         self.f_copies.setRange(1, 500)
         self.f_copies.setToolTip("Her öğe için kaç etiket basılacak (ör. 3 kutu → 3)")
+        copies_row = QWidget()
+        crl = QHBoxLayout(copies_row)
+        crl.setContentsMargins(0, 0, 0, 0)
+        crl.setSpacing(6)
+        crl.addWidget(self.f_copies, 1)
+        for n_copy in (1, 2, 5, 10):
+            cb = button(f"×{n_copy}", tip=f"Kopya sayısını {n_copy} yap")
+            cb.setMinimumWidth(36)
+            cb.clicked.connect(lambda _=False, n=n_copy: self.f_copies.setValue(n))
+            crl.addWidget(cb)
         self.f_skip = QSpinBox()
         self.f_skip.setRange(0, 99)
         self.f_skip.setToolTip("Yarım kullanılmış A4 tabakada ilk kaç etiket boş geçilsin")
+        no_wheel(self.tpl, self.f_qty, self.f_copies, self.f_skip)
         self.opt_rows = {}
-        for key, text, w in (("batch", "Parti", self.f_batch), ("qty", "Etiketteki miktar", self.f_qty),
-                             ("copies", "Kopya", self.f_copies), ("skip", "Tabakada boş geç", self.f_skip)):
+        for key, text, row_w, sig_w in (("batch", "Parti", self.f_batch, self.f_batch),
+                                        ("qty", "Etiketteki miktar", self.f_qty, self.f_qty),
+                                        ("copies", "Kopya", copies_row, self.f_copies),
+                                        ("skip", "Tabakada boş geç", self.f_skip, self.f_skip)):
             lb = label(text, muted=True)
-            self.opts.addRow(lb, w)
-            self.opt_rows[key] = (lb, w)
-            (w.textChanged if isinstance(w, QLineEdit) else w.valueChanged).connect(self.preview)
+            self.opts.addRow(lb, row_w)
+            self.opt_rows[key] = (lb, row_w)
+            (sig_w.textChanged if isinstance(sig_w, QLineEdit) else sig_w.valueChanged).connect(self.preview)
         mid.addLayout(self.opts)
         self.content_title = label("", muted=True)
         mid.addWidget(self.content_title)
@@ -145,8 +158,9 @@ class LabelsPage(Page):
         out = QHBoxLayout()
         pdf = button("PDF kaydet", "download")
         pdf.clicked.connect(self.make_pdf)
-        prn = button("Yazdır", "printer", variant="primary")
+        prn = button("Yazdır", "printer", variant="primary", tip="Seçili etiketleri yazdır  (Ctrl+P)")
         prn.clicked.connect(self.print_now)
+        QShortcut(QKeySequence("Ctrl+P"), self, activated=self.print_now)
         hist = button("Son baskılar", "clock", tip="Baskı geçmişi: yırtılan / kaybolan etiketi aynen tekrar bas")
         hist.clicked.connect(self.history)
         out.addWidget(hist)

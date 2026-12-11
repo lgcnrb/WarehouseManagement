@@ -134,7 +134,7 @@ QPushButton[nav="true"][mini="true"] { text-align: center; padding: 9px 0px; }
 #card[clickable="true"]:hover { background: @surface2; border-color: @primary; }
 #card[clickable="true"]:focus { border-color: @focus; }
 #dashRow { background: @surface2; border: 1px solid @border; border-radius: 8px; }
-#dashRow[clickable="true"]:hover { border-color: @primary; }
+#dashRow[clickable="true"]:hover { background: @primary_soft; border-color: @primary; }
 #dashEmpty { background: @surface2; border: 1px dashed @border2; border-radius: 8px; }
 #cardTitle { font-size: 15px; font-weight: 600; background: transparent; }
 QLabel { background: transparent; }
@@ -148,7 +148,7 @@ QLabel#reportTotals { background: @surface2; border: 1px solid @border2; border-
 #reportGuide { background: @surface2; border: 1px solid @border2; border-left: 3px solid @primary; border-radius: 8px; }
 
 QPushButton { background: @surface; border: 1px solid @border2; border-radius: @control_radius; padding: 7px 14px; font-weight: 500; }
-QPushButton:hover { background: @control_hover; }
+QPushButton:hover { background: @control_hover; border-color: @faint; }
 QPushButton:focus { border-color: @focus; }
 QPushButton:pressed { background: @grid; color: @muted; }
 QPushButton:disabled { color: @faint; background: @surface2; border-color: @border; }
@@ -156,7 +156,8 @@ QPushButton[variant="primary"] { background: @primary; color: @on_primary; borde
 QPushButton[variant="primary"]:hover { background: @primary_hover; border-color: @primary_hover; }
 QPushButton[variant="primary"]:pressed { background: @primary_hover; color: @on_primary; }
 QPushButton[variant="primary"]:disabled { background: @surface2; border-color: @border2; color: @disabled_text; }
-QPushButton[variant="danger"] { background: @danger_soft; color: @danger; border: 1px solid @danger_soft; }
+QPushButton[variant="danger"] { background: @danger_soft; color: @danger; border: 1px solid @danger_soft; font-weight: 600; }
+QPushButton[variant="danger"]:hover { background: @danger_soft; border-color: @danger; }
 QPushButton[variant="ghost"] { background: transparent; border: none; color: @muted; }
 QPushButton[variant="ghost"]:hover { background: @grid; color: @text; }
 QPushButton[variant="link"] { background: transparent; border: none; color: @primary; padding: 2px 4px; font-weight: 600; }
@@ -217,13 +218,14 @@ QListWidget::item:selected { background: @selection; color: @text; }
 QTableWidget:focus, QListWidget:focus { border-color: @focus; }
 QHeaderView { background: transparent; }
 QHeaderView::section { background: @surface2; color: @text; border: none; border-bottom: 1px solid @border2; padding: 10px 12px; font-weight: 700; font-size: 12px; }
+QHeaderView::section:hover { background: @grid; }
 QTableCornerButton::section { background: @surface; border: none; }
 
 QScrollBar:vertical { background: @bg; width: 10px; margin: 2px; }
-QScrollBar::handle:vertical { background: @border2; border-radius: 3px; min-height: 30px; }
+QScrollBar::handle:vertical { background: @border2; border-radius: 4px; min-height: 30px; }
 QScrollBar::handle:vertical:hover { background: @faint; }
 QScrollBar:horizontal { background: @bg; height: 10px; margin: 2px; }
-QScrollBar::handle:horizontal { background: @border2; border-radius: 3px; min-width: 30px; }
+QScrollBar::handle:horizontal { background: @border2; border-radius: 4px; min-width: 30px; }
 QScrollBar::handle:horizontal:hover { background: @faint; }
 QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
@@ -235,8 +237,8 @@ QMenu::item { padding: 7px 18px; border-radius: 4px; }
 QMenu::item:selected { background: @grid; color: @text; }
 QMenu::separator { height: 1px; background: @border; margin: 4px 6px; }
 QTabWidget::pane { border: none; }
-QTabBar::tab { background: transparent; color: @muted; padding: 8px 16px; border: none; border-bottom: 2px solid transparent; font-weight: 600; }
-QTabBar::tab:hover { color: @text; }
+QTabBar::tab { background: transparent; color: @muted; padding: 8px 16px; border: none; border-bottom: 2px solid transparent; font-weight: 600; border-radius: 6px 6px 0 0; }
+QTabBar::tab:hover { color: @text; background: @surface2; }
 QTabBar::tab:selected { color: @text; border-bottom: 3px solid @primary; }
 QListWidget#settingsNav { background: @surface; border: 1px solid @border; padding: 5px; }
 QListWidget#settingsNav[flat="true"] { background: transparent; border: none; padding: 0px; }

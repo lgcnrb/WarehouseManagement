@@ -144,6 +144,7 @@ def _check_pages(db: str, lang: str) -> dict:
             if w.pages[key].search.width() < 180:                # a search box that can be used
                 problems.append([key, width, "small search box", w.pages[key].search.width()])
     w.close()
+    w.deleteLater()
     _pump(app)
     e.dispose()
     return {"problems": problems, "checked": checked}
@@ -292,7 +293,7 @@ def test_product_dialog_updates_live_sku_badge_and_readiness(app, tmp_path):
     assert dlg.sku_badge.text() == "Otomatik kod"
     assert "gerekli" in dlg.ready_lbl.text()
     dlg.category.setCurrentIndex(dlg.category.findData(cat_id))
-    assert dlg.sku_badge.text() == "BGL-…"
+    assert dlg.sku_badge.text() == "BGL-0001"
     dlg.name.setText("M6 Civata")
     assert "hazır" in dlg.ready_lbl.text()
     dlg.close()

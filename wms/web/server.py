@@ -52,7 +52,7 @@ def static_dir() -> Path:
 
 
 # api path → access-log action
-API_ACTIONS = {"login": "LOGIN", "logout": "LOGOUT", "me": "ME", "i18n": "I18N", "products": "SEARCH",
+API_ACTIONS = {"login": "LOGIN", "logout": "LOGOUT", "forgot_password": "PASSWORD_RESET", "me": "ME", "i18n": "I18N", "products": "SEARCH",
                "product": "PRODUCT", "photo": "PHOTO", "scan": "SCAN", "sources": "SOURCES", "targets": "TARGETS",
                "options": "OPTIONS", "op": "OP", "undo": "UNDO", "counts": "COUNTS", "count": "COUNT",
                "dashboard": "DASHBOARD", "stock": "STOCK", "movements": "MOVEMENTS", "catalog": "CATALOG",
@@ -540,8 +540,9 @@ class _Handler(BaseHTTPRequestHandler):
         if root.resolve() not in f.parents or not f.is_file():            # no path traversal
             raise WebError("Bulunamadı", 404)
         data = f.read_bytes()
-        ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
-        if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
+        ctype = ("application/manifest+json" if f.suffix == ".webmanifest"
+                 else mimetypes.guess_type(f.name)[0] or "application/octet-stream")
+        if ctype.startswith("text/") or ctype in ("application/javascript", "application/json", "application/manifest+json"):
             ctype += "; charset=utf-8"
         self._headers(200, ctype, len(data), {"Cache-Control": "no-cache"})
         self.wfile.write(data)
@@ -570,6 +571,8 @@ class _Handler(BaseHTTPRequestHandler):
         if method != "POST":
             raise WebError("Bulunamadı", 404)
         d = self._body(MAX_UPLOAD if name in UPLOADS else MAX_BODY)
+        if name in web_pages.PREVIEW_ACTIONS:
+            return self._send_json(self._read(u, lambda s: web_pages.call(s, u, name, "w", d)))
         res = self._write(u, lambda s: web_pages.call(s, u, name, "w", d))
         if isinstance(res, dict) and "text" in res:
             self._detail = f"{name}: {res['text']}"[:200]
@@ -665,6 +668,27 @@ class _Handler(BaseHTTPRequestHandler):
             return fn(s)
 
     # ---- API: session ----
+    def api_post_forgot_password(self, _q):
+        """Administrator-verified password recovery (rate-limited like login; no user enumeration before admin auth)."""
+        d = self._body()
+        ip = self.client_address[0]
+        self._act = "PASSWORD_RESET_FAILED"
+        self._who = str(d.get("admin_username", "")).strip().lower()[:40]
+        if not self.app.login_allowed(ip):
+            raise WebError("Çok fazla başarısız giriş denemesi. Birkaç dakika sonra tekrar deneyin", 429)
+        try:
+            with session_scope(self.app.engine) as s:
+                target = auth.admin_reset_by_username(
+                    s, str(d.get("target_username", "")), str(d.get("admin_username", "")),
+                    str(d.get("admin_password", "")), str(d.get("new_password", "")))
+        except auth.AuthError as e:
+            self.app.note_login_failure(ip)
+            raise WebError(str(e), 401) from None
+        self.app.clear_login_failures(ip)
+        self._act, self._detail = "PASSWORD_RESET", target
+        self.app.changed()
+        self._send_json({"username": target, "text": i18n.t("Parola sıfırlandı")})
+
     def api_post_login(self, _q):
         d = self._body()
         ip = self.client_address[0]

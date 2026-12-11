@@ -5,7 +5,7 @@
 import math
 import re
 from datetime import date
-from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen, QValidator
 from PyQt6.QtWidgets import (QCheckBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLayout, QLineEdit,
                              QMenu, QPushButton, QScrollArea, QSizePolicy, QToolTip, QVBoxLayout, QWidget,
@@ -79,6 +79,25 @@ def button(text="", icon_name=None, variant="", tip="", icon_color=None, size=18
         b.setToolTip(tip)
     b.setCursor(Qt.CursorShape.PointingHandCursor)
     return b
+
+
+class _NoWheelFilter(QObject):
+    """Prevents mouse-wheel scrolling from accidentally mutating combos, spinboxes, or date inputs."""
+
+    def eventFilter(self, obj, event):        # noqa: N802 (Qt name)
+        if event.type() == QEvent.Type.Wheel:
+            event.ignore()
+            return True
+        return False
+
+
+def no_wheel(*widgets):
+    """Install a wheel-ignore filter on input widgets so page scrolling never mutates their values."""
+    for w in widgets:
+        if not w.property("_wms_no_wheel"):
+            w.installEventFilter(_NoWheelFilter(w))
+            w.setProperty("_wms_no_wheel", True)
+            w.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
 
 class QtySpin(QDoubleSpinBox):
@@ -1073,9 +1092,12 @@ class MultiFilterButton(QPushButton):
 
     changed = pyqtSignal()
 
-    def __init__(self, label_text: str, parent=None):
+    def __init__(self, label_text: str, parent=None, *, compact=False):
         super().__init__(parent)
         self._base = label_text
+        self._compact = compact
+        if compact:
+            self.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
         self._items: list[tuple[str, object]] = []
         self._checks: list[tuple[QCheckBox, object]] = []
         self._selected: set = set()
@@ -1085,7 +1107,7 @@ class MultiFilterButton(QPushButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.clicked.connect(self._open_popup)
         self._menu = QMenu(self)
-        host = QWidget(self._menu)
+        host = QWidget()
         lay = QVBoxLayout(host)
         lay.setContentsMargins(10, 10, 10, 10)
         lay.setSpacing(8)
@@ -1124,6 +1146,13 @@ class MultiFilterButton(QPushButton):
         act.setDefaultWidget(host)
         self._menu.addAction(act)
         self._sync_button()
+
+    def sizeHint(self):                             # noqa: N802 (Qt name)
+        hint = super().sizeHint()
+        if self._compact:
+            # Leave room for the checked font and the dropdown glyph on Windows.
+            hint += QSize(12, 0)
+        return hint
 
     def _open_popup(self):
         self.setChecked(bool(self._selected))
@@ -1207,7 +1236,7 @@ class MultiFilterButton(QPushButton):
         if n == 0:
             self.setText(f"{base} ▾")
             self.setToolTip(base)
-        elif n == 1:
+        elif n == 1 and not self._compact:
             short = names[0] if len(names[0]) <= 18 else names[0][:17] + "…"
             self.setText(f"{base}: {short} ▾")
             self.setToolTip(f"{base}: {names[0]}")

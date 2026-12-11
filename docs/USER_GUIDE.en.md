@@ -1,6 +1,6 @@
 # Warehouse Management — Illustrated User Guide
 
-**Version 2.0.14** · Stock, location, usage and cycle-count tracking for a maintenance / spare-parts store
+**Version 2.0.19** · Stock, location, usage and cycle-count tracking for a maintenance / spare-parts store
 
 > The screenshots were taken with the sample factory dataset (automotive supplier: press, welding, paint shop,
 > assembly, machining, plastic injection). Your screens show your own product, shelf and machine names.
@@ -906,6 +906,10 @@ The most used page, *Products*, is at the top of the menu. During initial setup 
   **Stock in store** tab lists every location and lot (with expiry) in flow order; **Rules and machines** shows the
   assigned shelves, min / target and the machines it is used on; **Recent movements** the latest operations. Use
   **Edit** to change it.
+- **Google AI Search:** open a product form and copy its prepared query. Run the query in your browser, then paste the answer into the form. Check the manufacturer sources and select the fields to import before saving. For several products, open **Research with Google AI** from the product list.
+
+![Reviewing a Google AI Search response](guide/en/30_google_ai_search.png)
+
 - **New product:** only the **product name** and **category** are required. Leave out the brand, model or properties
   you do not know. The system gives the **stock code** when you save (e.g. `RLM-0009`); everyone works with it and it
   never changes.

@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Product, category and user dialogs."""
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QFrame, QGridLayout,
                              QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit,
                              QScrollArea, QSizePolicy, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
@@ -12,7 +13,7 @@ from ..i18n import t
 from ..services import auth, catalog, maintenance, stock
 from . import icons
 from .theme import T
-from .widgets import Badge, Card, button, dialog_header, divider, flow_host, label, qty_spin, set_qty_unit
+from .widgets import Badge, Card, button, dialog_header, divider, flow_host, label, no_wheel, qty_spin, set_qty_unit
 
 
 NO_PRICE = -0.01
@@ -40,6 +41,7 @@ class ProductDialog(QDialog):
         self.prefill = prefill or {}            # scanned barcode → maker code; or the values kept from the last product
         self.saved_id: int | None = None
         self.again = False                      # "Kaydet ve yeni" was pressed
+        self._pending_ai_fields: dict[int, dict] = {}
         self.read_only = not ctx.can("catalog")
         self.setWindowTitle("Ürün bilgileri" if self.read_only else ("Ürünü düzenle" if product_id else "Yeni ürün"))
         with ctx.scope() as s:
@@ -91,6 +93,11 @@ class ProductDialog(QDialog):
         self.quality_lbl.setVisible(bool(product_id))
         hcol.addWidget(self.quality_lbl)
         hl.addLayout(hcol, 1)
+        if not self.read_only:
+            ai_btn = button("Google AI Arama", "search",
+                            tip="Hazır ürün sorgusunu tarayıcıda açın ve yanıtı inceleyin.")
+            ai_btn.clicked.connect(self._ai_suggest)
+            hl.addWidget(ai_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         if not product_id and not self.read_only:
             like = button("Benzer üründen doldur…", "copy", tip="Kategori, marka, birim ve özellikleri seçtiğiniz üründen alır")
             like.clicked.connect(self._fill_from)
@@ -120,11 +127,17 @@ class ProductDialog(QDialog):
         self.name, self.code = QLineEdit(), QLineEdit()
         self.name.setPlaceholderText("örn. Servo motor 0,4 kW")
         self.category = QComboBox()
+        self.category.setEditable(True)
+        self.category.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.category.setMaxVisibleItems(20)
         self.category.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.category.addItem("— seçin —", None)
+        self.category.completer().setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self.category.completer().setFilterMode(Qt.MatchFlag.MatchContains)
+        self.category.lineEdit().setPlaceholderText("Kategori adı veya kodu ara (ör. 02.2, rulman)…")
+        self.category.lineEdit().setClearButtonEnabled(True)
         for c in self.cats:
             self.category.addItem(c["name"], c["id"])
+        self.category.setCurrentIndex(-1)
         for text, field in (("Ürün adı *", self.name), ("Kategori *", self.category)):
             lb = label(text)
             lb.setMinimumWidth(148)
@@ -324,13 +337,17 @@ class ProductDialog(QDialog):
         row.addWidget(cancel)
         if not self.read_only:
             if many and not product_id:
-                nxt = button("Kaydet ve yeni", "plus", tip="Kaydeder, marka, kategori ve birimi koruyarak yeni ürün açar")
+                nxt = button("Kaydet ve yeni", "plus", tip="Kaydeder, marka, kategori ve birimi koruyarak yeni ürün açar  (Ctrl+Shift+S)")
                 nxt.clicked.connect(lambda: self.save(again=True))
                 row.addWidget(nxt)
-            ok = button("Kaydet", "check", variant="primary")
+                QShortcut(QKeySequence("Ctrl+Shift+S"), self, activated=lambda: self.save(again=True))
+            ok = button("Kaydet", "check", variant="primary", tip="Ürünü kaydet  (Ctrl+S)")
             ok.setDefault(True)
             ok.clicked.connect(lambda: self.save())
             row.addWidget(ok)
+            QShortcut(QKeySequence("Ctrl+S"), self, activated=lambda: self.save())
+        no_wheel(self.category, self.unit, self.price, self.has_expiry, self.shelf,
+                 *[sp for pair in self.rule_spins.values() for sp in pair])
         lay.addLayout(row)
         if (screen := parent.screen() if parent else self.screen()) is not None:
             geometry = screen.availableGeometry()
@@ -340,6 +357,7 @@ class ProductDialog(QDialog):
 
         self.name.textChanged.connect(self._update_status)
         self.category.currentIndexChanged.connect(self._change_category)
+        self.category.editTextChanged.connect(self._cat_text_changed)
         self.unit.currentTextChanged.connect(self._unit_changed)
         self._load()
         if not self.data:
@@ -347,7 +365,9 @@ class ProductDialog(QDialog):
             self.brand.set_value(self.prefill.get("brand", ""))
             self.unit.setCurrentText(self.prefill.get("unit", "adet"))
             if self.prefill.get("category_id"):
-                self.category.setCurrentIndex(max(0, self.category.findData(self.prefill["category_id"])))
+                idx = self.category.findData(self.prefill["category_id"])
+                if idx >= 0:
+                    self.category.setCurrentIndex(idx)
             self.name.setFocus()
         self._unit_changed(self.unit.currentText())
         self._update_status()
@@ -374,8 +394,22 @@ class ProductDialog(QDialog):
             self.tabs.setTabIcon(idx, icons.icon(icon_name, T.c["muted"], 15))
         return scroll, layout
 
+    def _cat_id(self) -> int | None:
+        txt = self.category.currentText().strip()
+        if not txt:
+            return None
+        idx = self.category.findText(txt, Qt.MatchFlag.MatchFixedString)
+        return self.category.itemData(idx) if idx >= 0 else None
+
+    def _cat_text_changed(self, text: str):
+        idx = self.category.findText(text.strip(), Qt.MatchFlag.MatchFixedString)
+        if idx >= 0 and idx != self.category.currentIndex():
+            self.category.setCurrentIndex(idx)
+        elif idx < 0:
+            self._update_status()
+
     def _update_status(self):
-        cat_id = self.category.currentData()
+        cat_id = self._cat_id()
         if not self.data and not self.read_only:
             from ..services.spec_presets import suggested_category
             suggestion = suggested_category(self.name.text(), self.cats) if cat_id is None else None
@@ -386,9 +420,13 @@ class ProductDialog(QDialog):
         if not self.data:
             cat = next((c for c in self.cats if c["id"] == cat_id), None)
             if cat and cat.get("prefix"):
-                self.sku_badge.set(f"{cat['prefix']}-…", "primary")
+                with self.ctx.scope() as s:
+                    preview = catalog.next_sku(s, cat["prefix"])
+                self.sku_badge.set(preview, "primary")
+                self.sku_lbl.setText(f"{t('Oluşacak stok kodu')}: {preview}")
             else:
                 self.sku_badge.set("Otomatik kod", "muted")
+                self.sku_lbl.setText(t("Stok kodunu kaydedince sistem verir (ör. KNV-0001)."))
         if self.read_only:
             self.ready_lbl.setText("")
             return
@@ -402,11 +440,13 @@ class ProductDialog(QDialog):
 
     def _change_category(self):
         previous = self.specs.category_id
+        cid = self._cat_id()
         try:
-            self.specs.set_category(self.category.currentData())
+            self.specs.set_category(cid)
         except ValueError as error:
             self.category.blockSignals(True)
-            self.category.setCurrentIndex(self.category.findData(previous))
+            idx = self.category.findData(previous)
+            self.category.setCurrentIndex(idx)
             self.category.blockSignals(False)
             self.tabs.setCurrentWidget(self.spec_page)
             _show_err(self.err, str(error))
@@ -418,7 +458,7 @@ class ProductDialog(QDialog):
             self.brand.set_value(d["brand"])
             self.code.setText(d["model"])
             self.name.setText(d["raw_name"])
-            self.category.setCurrentIndex(max(0, self.category.findData(d["category_id"])))
+            self.category.setCurrentIndex(self.category.findData(d["category_id"]))
             if self.unit.findText(d["unit"]) < 0:          # an old unit outside the list stays visible
                 self.unit.addItem(d["unit"])
             self.unit.setCurrentText(d["unit"])
@@ -432,7 +472,7 @@ class ProductDialog(QDialog):
                     mn.setValue(r[0])
                     mx.setValue(r[1] or 0)
             self.specs.load(d["specs"])
-        self.specs.set_category(self.category.currentData())
+        self.specs.set_category(self._cat_id())
 
     def _show_ifs(self):
         """Everyone sees the code. The administrator changes it at once; what others enter waits for approval."""
@@ -470,8 +510,52 @@ class ProductDialog(QDialog):
         self.tabs.setCurrentWidget(self.basic_page)
         self.name.setFocus()
 
+    def _ai_suggest(self):
+        from .product_ai_dialog import ProductAISuggestDialog
+
+        try:
+            cur_specs = self.specs.value()
+        except ValueError as error:
+            self.tabs.setCurrentWidget(self.spec_page)
+            return _show_err(self.err, str(error))
+        cur_input = {
+            "name": self.name.text(), "brand": self.brand.value(), "code": self.code.text(),
+            "description": self.desc.text(), "category_id": self._cat_id(), "unit": self.unit.currentText(),
+            "specs": cur_specs,
+        }
+        dlg = ProductAISuggestDialog(self.ctx, cur_input, self)
+        if not dlg.exec():
+            return
+        ch = dlg.accepted_changes
+        if ch.get("name"):
+            self.name.setText(ch["name"])
+        if ch.get("brand"):
+            self.brand.set_value(ch["brand"])
+        if ch.get("code"):
+            self.code.setText(ch["code"])
+        if ch.get("description"):
+            self.desc.setText(ch["description"])
+        if ch.get("category_id"):
+            idx = self.category.findData(ch["category_id"])
+            if idx >= 0:
+                self.category.setCurrentIndex(idx)
+        target_cat_id = self._cat_id()
+        merged = {**cur_specs, **ch.get("specs", {})}
+        if dlg.add_category_fields and target_cat_id:
+            pending = self._pending_ai_fields.setdefault(target_cat_id, {})
+            for field in ch["new_category_fields"]:
+                key = catalog.slug(field["label"])
+                if key not in merged:
+                    pending[key] = {"key": key, **field}
+                    merged[key] = field["value"]
+            self.specs.cats = [{**c, "fields": [*c["fields"], *self._pending_ai_fields.get(c["id"], {}).values()]}
+                               for c in self.cats]
+        self.specs.load(merged)
+        self.specs.set_category(self._cat_id())
+        self.ctx.ok("Önerilen bilgiler forma uygulandı — kontrol edip Kaydet'e basın")
+
     def next_prefill(self) -> dict:
-        return {"brand": self.brand.value(), "category_id": self.category.currentData(), "unit": self.unit.currentText()}
+        return {"brand": self.brand.value(), "category_id": self._cat_id(), "unit": self.unit.currentText()}
 
     def _unit_changed(self, unit: str):
         for mn, mx in self.rule_spins.values():
@@ -483,7 +567,8 @@ class ProductDialog(QDialog):
             self.tabs.setCurrentWidget(self.basic_page)
             self.name.setFocus()
             return _show_err(self.err, "Ürün adını yazın (en az 3 harf)")
-        if self.category.currentData() is None:
+        cat_id = self._cat_id()
+        if cat_id is None:
             self.tabs.setCurrentWidget(self.basic_page)
             self.category.setFocus()
             return _show_err(self.err, "Kategori seçin: stok kodu kategoriye göre verilir")
@@ -510,7 +595,7 @@ class ProductDialog(QDialog):
         from ..services import data_quality as dq
         with self.ctx.scope() as s:
             twins = dq.product_entry_matches(s, self.product_id, self.name.text(), self.code.text(),
-                                              brand, self.category.currentData())
+                                              brand, cat_id)
         if twins:
             from PyQt6.QtWidgets import QMessageBox
             descriptions = [f"{p['sku']} · {p['title']}" + ("" if p["active"] else f" ({t('Pasif')})") for p in twins]
@@ -529,7 +614,7 @@ class ProductDialog(QDialog):
                 return
         data = {"brand": brand, "code": self.code.text().strip(),
                 "name": " ".join(self.name.text().split()),
-                "category_id": self.category.currentData(), "unit": self.unit.currentText().strip() or "adet",
+                "category_id": cat_id, "unit": self.unit.currentText().strip() or "adet",
                 "description": self.desc.text(), "specs": specs, "price": ((None if self.price.value() <= NO_PRICE + 1e-9 else round(self.price.value(), 2))
                           if self.can_cost and not self.read_only else (self.data or {}).get("price")),
                 "supplier": supplier, "consumable": consumable, "shelf_life_months": self.shelf.value(),
@@ -540,6 +625,10 @@ class ProductDialog(QDialog):
         error_page = None
         try:
             with self.ctx.scope() as s:
+                pending = self._pending_ai_fields.get(cat_id, {})
+                if proposed := [field for key, field in pending.items() if key in specs]:
+                    from ..services.product_ai import register_category_fields
+                    register_category_fields(s, cat_id, proposed)
                 p = catalog.save_product(s, self.product_id, data, actor=self.ctx.username)
                 self.saved_id = p.id
                 error_page = self.stock_page

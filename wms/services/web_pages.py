@@ -24,6 +24,7 @@ from ..models import Movement, Product
 from . import auth, catalog, counting, field_ops, maintenance, reservations, stock
 
 REG: dict[str, tuple] = {}          # name → (function, "r" | "w", permission | None)
+PREVIEW_ACTIONS = {"ai_prompt", "ai_parse", "ai_product_question"}
 EXPORT_NAMES = ("access_log", "stock", "movements", "products", "template_products", "template_machines",
                 "template_filled")
 
@@ -922,6 +923,10 @@ def product_save(s, user, p):
         data["has_expiry"] = p["has_expiry"]
     if "ifs" in p:
         data["ifs"] = str(p["ifs"] or "")
+    if data["category_id"] and p.get("ai_category_fields"):
+        from .product_ai import register_category_fields
+        fields = [f for f in p["ai_category_fields"] if catalog.slug(str(f.get("label", ""))) in data["specs"]]
+        register_category_fields(s, data["category_id"], fields)
     pr = catalog.save_product(s, pid, data, actor=user["username"])
     if "addresses" in p:
         stock.set_product_addresses(s, pr.id, [a for a in p["addresses"] if a], user=user["username"])
@@ -1197,6 +1202,83 @@ def user_unlock(s, user, p):
 def user_delete(s, user, p):
     auth.delete_user(s, _i(p, "id"), user["username"])
     return {"text": "Kullanıcı silindi"}
+
+
+# ================================================================ smart product lookup & enrichment
+def _ai_input(p):
+    return {
+        "name": p.get("name", ""), "brand": p.get("brand", ""), "code": p.get("code", ""),
+        "description": p.get("description", ""), "category_id": int(p["category_id"]) if p.get("category_id") else None,
+        "unit": p.get("unit", "adet"), "specs": p.get("specs") or {},
+    }
+
+
+@write("ai_product_question", "catalog")
+def ai_product_question(s, user, p):
+    from . import product_ai as pai, product_guide
+
+    product = _ai_input(p)
+    categories = catalog.list_categories(s)
+    field = str(p.get("field") or "")
+    result = product_guide.explain(product, categories, field)
+    result["prompt"] = product_guide.question_prompt(product, categories, field, p.get("question"))
+    result["search_url"] = pai.GOOGLE_AI_SEARCH_URL
+    return result
+
+
+def _ai_result(result, categories):
+    category = next((c for c in categories if c["id"] == result.get("category_id")), {})
+    new_fields = [{**f, "key": catalog.slug(f["label"])} for f in result.get("new_category_fields", [])]
+    return {**result, "new_category_fields": new_fields,
+            "field_labels": {field["key"]: field["label"] for field in category.get("fields", [])}}
+
+
+@write("ai_prompt", "catalog")
+def ai_prompt(s, user, p):
+    from . import product_ai as pai
+
+    return {"prompt": pai.build_ai_prompt(_ai_input(p), catalog.list_categories(s)),
+            "search_url": pai.GOOGLE_AI_SEARCH_URL}
+
+
+@write("ai_parse", "catalog")
+def ai_parse(s, user, p):
+    from . import product_ai as pai
+    cats = catalog.list_categories(s)
+    inp = _ai_input(p)
+    try:
+        return _ai_result(pai.parse_ai_response(str(p.get("raw", "")), inp, cats), cats)
+    except pai.ProductAIError as e:
+        raise PageError(str(e)) from None
+
+
+@read("ai_batch_candidates", "catalog")
+def ai_batch_candidates(s, user, p):
+    from . import product_ai as pai
+
+    rows = pai.candidates_for_enrichment(s, p.get("scope", "missing_specs"), max(1, min(int(p.get("limit", 30)), 300)))
+    return [{k: row[k] for k in ("id", "sku", "name", "brand", "model", "description", "category_id", "specs")}
+            for row in rows]
+
+
+@write("ai_batch_apply", "catalog")
+def ai_batch_apply(s, user, p):
+    from . import product_ai as pai
+    items = p.get("items") or []
+    if not isinstance(items, list) or len(items) > 300:
+        raise PageError("En çok 300 ürün seçin")
+    add_fields = bool(p.get("add_category_fields"))
+    applied, added_fields = 0, 0
+    for it in items:
+        try:
+            res = pai.apply_enrichment(s, int(it["id"]), it.get("changes") or {},
+                                       add_category_fields=bool(it.get("add_category_fields", add_fields)), username=user["username"])
+        except pai.ProductAIError as e:
+            raise PageError(str(e)) from None
+        applied += int(res["changed"])
+        added_fields += res.get("added_fields", 0)
+    return {"applied": applied, "added_fields": added_fields,
+            "text": f"{applied} ürün iyileştirildi" + (f" · {added_fields} yeni kategori özelliği eklendi" if added_fields else "")}
 
 
 # ================================================================ exports (Excel files)

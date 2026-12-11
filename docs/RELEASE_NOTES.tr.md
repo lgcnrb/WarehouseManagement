@@ -1,6 +1,27 @@
 # Sürüm notları
 
-**Sürüm 2.0.15**
+**Sürüm 2.0.19**
+
+## 2.0.19
+
+- Ürünleri tarayıcıda Google AI Arama ile araştırın. API anahtarı gerekmez.
+- Hazır sorgu tam üretici kodunu, kategoriye göre eksik teknik alanları, birimleri, malzemeyi ve üretici belgesini ister.
+- Yanıtı yapıştırın, kaynakları inceleyin ve kaydetmeden önce aktarılacak alanları seçin. Masaüstü ve web üzerinden ürünleri sırayla araştırabilirsiniz.
+
+## 2.0.18
+
+- Malzemeyi ve özellikleri sor ekranı, teknik alanların anlamını, doğrulama kaynaklarını ve seçim ölçütlerini gösterir.
+- Soruları tarayıcıda veya isteğe bağlı Gemini bağlantısıyla araştırabilirsiniz. Teknik önerileri kaydetmeden önce seçip inceleyebilirsiniz.
+
+## 2.0.17
+
+- Web arayüzü telefona uygulama gibi kurulabilir (PWA) hale getirildi; büyük dokunmatik alanlar, sayısal klavye, canlı rozetli alt menü (`Alana ver` dahil) ve parola kurtarma eklendi.
+- Masaüstü ve webde hızlı veri girişi güçlendirildi: miktar artırma/azaltma ve `Tümü` düğmeleri, hızlı SKT ve tarih seçimleri, son kullanılan ürünler çipleri ve canlı kategori araması.
+- Rezervasyonlar ve Hareketler ekranlarına özet kartlar, hızlı tarih aralığı seçici ve tek tık ürün bilgisi açma eklendi.
+
+## 2.0.16
+
+- Kart alanları düğmesi sütun ve fotoğraf kontrolleriyle aynı hizada. Düğme metni kesilmiyor ve dar pencerelerde alt satıra geçiyor.
 
 ## 2.0.15
 

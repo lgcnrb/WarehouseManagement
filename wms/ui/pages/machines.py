@@ -3,16 +3,17 @@
 # SPDX-License-Identifier: MIT
 """Machines: machine / line list, parts that fit each machine, replacement frequency; issue for consumption from here."""
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QPixmap
+from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
                              QMessageBox, QScrollArea, QTabWidget, QVBoxLayout, QWidget)
 
+from ...i18n import t as tr
 from ...services import catalog, maintenance, nameplate
 from ...units import fmt
 from ..base import Cell, Page, key_at, make_table, selected_key, set_rows
 from .. import icons
 from ..theme import T
-from ..widgets import Card, button, dialog_header, divider, flow_host, label, search_edit
+from ..widgets import Card, button, dialog_header, divider, flow_host, label, no_wheel, search_edit
 
 
 class MachineDialog(QDialog):
@@ -37,7 +38,10 @@ class MachineDialog(QDialog):
         with ctx.scope() as s:
             self.line.addItems(maintenance.line_names(s))
         self.line.setCurrentIndex(-1)
+        self.line.completer().setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self.line.completer().setFilterMode(Qt.MatchFlag.MatchContains)
         self.line.lineEdit().setPlaceholderText("Hat / bölüm seçin ya da yazın, örn. Hat 1, Paketleme")
+        no_wheel(self.line)
         self.info = {k: QLineEdit() for k in maintenance.MACHINE_INFO}
         for k, ph in (("station", "Hattaki yeri, örn. 2. istasyon, baskı 1"), ("maker", "örn. Örnek Makine, SMC"),
                       ("model", "Makine modeli"), ("serial", "Seri no")):
@@ -116,8 +120,9 @@ class MachineDialog(QDialog):
         row.addStretch(1)
         c = button("Vazgeç")
         c.clicked.connect(self.reject)
-        ok = button("Kaydet", "check", variant="primary")
+        ok = button("Kaydet", "check", variant="primary", tip="Makineyi kaydet  (Ctrl+S)")
         ok.clicked.connect(self.save)
+        QShortcut(QKeySequence("Ctrl+S"), self, activated=self.save)
         row.addWidget(c)
         row.addWidget(ok)
         lay.addLayout(row)
@@ -146,18 +151,24 @@ class MachinesPage(Page):
     def __init__(self, ctx):
         super().__init__(ctx)
         edit = ctx.can("catalog")
+        self._can_edit = edit
+        self._can_operate = ctx.can("operate")
         row = QHBoxLayout()
         row.setSpacing(14)
         self.body.addLayout(row, 1)
 
         left = Card("Makine / hat listesi", "Kullanım kayıtlarında makine yalnız bu listeden seçilir", icon_name="activity")
+        self.m_count = label("", muted=True)
+        left.actions.addWidget(self.m_count)
         top = QHBoxLayout()
         self.search = search_edit("Makine, hat, üretici, model ara…")
         self.search.changed.connect(self.refresh)
         top.addWidget(self.search, 1)
         self.f_line = QComboBox()                        # line filter
         self.f_line.setMinimumWidth(150)
+        self.f_line.setMinimumHeight(38)
         self.f_line.currentIndexChanged.connect(lambda *_: self.refresh() if not self._filling else None)
+        no_wheel(self.f_line)
         top.addWidget(self.f_line)
         left.body.addLayout(top)
         self._filling = False
@@ -167,11 +178,16 @@ class MachinesPage(Page):
         left.body.addWidget(self.table, 1)
         actions = flow_host(8)
         bl = actions.layout()
-        for text, ic, fn in (("Yeni makine", "plus", self.new), ("Makineyi düzenle", "edit", self.edit),
-                             ("Makineyi kaldır", "trash", self.archive)):
-            b = button(text, ic, variant="primary" if text == "Yeni makine" else "")
-            b.clicked.connect(fn)
-            b.setEnabled(edit)
+        self.b_new = button("Yeni makine", "plus", variant="primary")
+        self.b_new.clicked.connect(self.new)
+        self.b_new.setEnabled(edit)
+        self.b_edit = button("Makineyi düzenle", "edit")
+        self.b_edit.clicked.connect(self.edit)
+        self.b_edit.setEnabled(False)
+        self.b_arch = button("Makineyi kaldır", "trash")
+        self.b_arch.clicked.connect(self.archive)
+        self.b_arch.setEnabled(False)
+        for b in (self.b_new, self.b_edit, self.b_arch):
             bl.addWidget(b)
         self.include_inactive = QCheckBox("Pasifleri göster")
         self.include_inactive.toggled.connect(self.refresh)
@@ -180,6 +196,8 @@ class MachinesPage(Page):
         row.addWidget(left, 2)
 
         right = Card("Makineye uyan parçalar", "Elle eklenir; bir parça makineye verildikçe de öğrenilir", icon_name="box")
+        self.p_count = label("", muted=True)
+        right.actions.addWidget(self.p_count)
         self.head = label("Soldan bir makine seçin", h2=True)
         right.body.addWidget(self.head)
         self.head_sub = label("", muted=True, wrap=True)          # line · station · maker model · serial
@@ -194,6 +212,7 @@ class MachinesPage(Page):
         right.body.addLayout(hrow)
         self.parts = make_table(["Stok kodu", "Ürün", "Depoda", "Kullanım", "Son değişim", "Ort. aralık",
                                  "Değişim aralığı", "Sonraki değişim", "Kaynak"], stretch=1, keep=[0, 7])
+        self.parts.itemSelectionChanged.connect(self._sync_part_btns)
         self.parts.doubleClicked.connect(lambda *_: self.issue())
         right.body.addWidget(self.parts, 1)
         add_host = flow_host(8)                      # the buttons go on below in a narrow window
@@ -201,15 +220,32 @@ class MachinesPage(Page):
         self.f_part = QComboBox()
         self.f_part.setEditable(True)
         self.f_part.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.f_part.setMinimumHeight(36)
+        self.f_part.completer().setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self.f_part.completer().setFilterMode(Qt.MatchFlag.MatchContains)
         self.f_part.lineEdit().setPlaceholderText("Makineye uyan parça ekle (Stok kodu / ad)…")
-        self.f_part.setMinimumWidth(190)
+        self.f_part.lineEdit().setClearButtonEnabled(True)
+        self.f_part.lineEdit().returnPressed.connect(lambda: self.add_part() if self._can_edit else None)
+        self.f_part.setMinimumWidth(200)
+        self.f_part.setProperty("flowFill", True)
+        no_wheel(self.f_part)
         add.addWidget(self.f_part)
-        for text, ic, fn, ok in (("Ekle", "plus", self.add_part, edit), ("Çıkar", "trash", self.remove_part, edit),
-                                 ("Değişim aralığı…", "clock", self.set_interval, edit),
-                                 ("Tüketime ver", "upload", self.issue, ctx.can("operate"))):
-            b = button(text, ic, variant="primary" if text == "Tüketime ver" else "")
-            b.clicked.connect(fn)
-            b.setEnabled(ok)
+        self.b_add_part = button("Ekle", "plus")
+        self.b_add_part.clicked.connect(self.add_part)
+        self.b_add_part.setEnabled(edit)
+        self.b_rm_part = button("Çıkar", "trash")
+        self.b_rm_part.clicked.connect(self.remove_part)
+        self.b_rm_part.setEnabled(False)
+        self.b_interval = button("Değişim aralığı…", "clock")
+        self.b_interval.clicked.connect(self.set_interval)
+        self.b_interval.setEnabled(False)
+        self.b_part_info = button("Ürün bilgisi", "info", tip="Seçili parçanın ürün kartını aç")
+        self.b_part_info.clicked.connect(self._open_part_info)
+        self.b_part_info.setEnabled(False)
+        self.b_issue = button("Tüketime ver", "upload", variant="primary")
+        self.b_issue.clicked.connect(self.issue)
+        self.b_issue.setEnabled(False)
+        for b in (self.b_add_part, self.b_rm_part, self.b_interval, self.b_part_info, self.b_issue):
             add.addWidget(b)
         right.body.addWidget(add_host)
         self.hint = label("Değişim aralığı: parçanın kaç günde bir değişmesi gerektiği (ya da periyodik olmadığı). "
@@ -242,6 +278,7 @@ class MachinesPage(Page):
         set_rows(self.table, [[m["name"], m["line"] or "—", m["station"] or "—", m["parts"],
                                Cell("Kullanımda" if m["active"] else "Pasif", tone="success" if m["active"] else "muted")]
                               for m in self.machines], [m["id"] for m in self.machines])
+        self.m_count.setText(f"{len(self.machines)} {tr('makine')}")
         self.table.empty_text = "Makine yok — 'Yeni makine' ile ekleyin"
         self.f_part.clear()
         for p in prods:
@@ -287,8 +324,33 @@ class MachinesPage(Page):
                                 else f"her {r['interval']} gün"),
                                self._next_cell(r),
                                "kullanımdan" if r["source"] == "kullanım" else "elle"] for r in self.rows],
-                 [r["product_id"] for r in self.rows])
+                 [r["product_id"] for r in self.rows], preserve_selection=True)
         self.parts.empty_text = "Bu makineye henüz parça bağlanmadı" if m else ""
+        late = sum(1 for r in self.rows if r.get("status") == "GECİKTİ")
+        if m:
+            self.p_count.setText(f"{len(self.rows)} {tr('parça')}"
+                                 + (f" · {late} {tr('geciken')}" if late else ""))
+        else:
+            self.p_count.setText("")
+        self.b_edit.setEnabled(self._can_edit and m is not None)
+        self.b_arch.setEnabled(self._can_edit and m is not None and bool(m["active"]))
+        self.b_add_part.setEnabled(self._can_edit and m is not None)
+        self._sync_part_btns()
+
+    def _sync_part_btns(self):
+        m = self._machine()
+        pid = selected_key(self.parts)
+        has_part = m is not None and pid is not None
+        self.b_rm_part.setEnabled(self._can_edit and has_part)
+        self.b_interval.setEnabled(self._can_edit and has_part)
+        self.b_part_info.setEnabled(has_part)
+        self.b_issue.setEnabled(self._can_operate and m is not None)
+
+    def _open_part_info(self):
+        pid = selected_key(self.parts)
+        if pid:
+            from ..product_info import ProductInfoDialog
+            ProductInfoDialog(self.ctx, pid, self).exec()
 
     @staticmethod
     def _next_cell(r: dict):

@@ -11,11 +11,13 @@ Working with QR: a label is scanned into the scan box.
 """
 
 from PyQt6.QtCore import QEvent, QObject, QStringListModel, Qt, pyqtSlot
+from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QCompleter, QFormLayout, QFrame, QHBoxLayout,
                              QLabel, QLineEdit, QSizePolicy, QVBoxLayout, QWidget)
 
 
 from ... import units
+from ...i18n import t as tr
 from ...services import catalog, maintenance, stock
 from ...units import fmt
 from .. import icons
@@ -25,7 +27,7 @@ from ..label_panel import LabelPanel
 from ..theme import T
 
 _log = applog.get("işlemler")
-from ..widgets import (Card, Segmented, button, divider, flow_host, label, qty_spin, set_qty_unit)
+from ..widgets import (Card, Segmented, button, clear_layout, divider, flow_host, label, qty_spin, set_qty_unit)
 
 from .operations_defs import (AREA_OPS, AREA_SOURCE_WH, AUTO, GROUP_OF, GROUPS, INBOUND, MACHINE_OPS, OP_ALIAS, OPS, PICK_OPS, REASONS,
                               TRANSIT_SOURCE, USE_OPS, WHEN)
@@ -179,6 +181,10 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         card.body.addWidget(self.scan)
         self.scan_info = _AutoLabel(muted=True)
         card.body.addWidget(self.scan_info)
+        self._recent_pids: list[int] = []
+        self._recent_bar = flow_host(6)
+        self._recent_bar.hide()
+        card.body.addWidget(self._recent_bar)
         T.changed.connect(self._restyle_op_chrome)
 
         form = QFormLayout()
@@ -209,8 +215,26 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         self.f_batch.currentIndexChanged.connect(self._update_summary)
         self.f_qty = qty_spin("adet", 1)
         self.f_qty.setMinimumHeight(38)
+        self.f_qty.setMinimumWidth(110)
+        self.f_qty.setProperty("flowFill", True)
         self.f_qty.valueChanged.connect(self._update_area_info)
         self.f_qty.valueChanged.connect(self._update_pick)
+        self.qty_row = flow_host(6)
+        ql = self.qty_row.layout()
+        ql.addWidget(self.f_qty)
+        self._qty_step_btns = []
+        for delta, txt in ((-1, "−1"), (1, "+1"), (5, "+5"), (10, "+10")):
+            qb = button(txt)
+            qb.setMinimumHeight(34)
+            qb.setToolTip(tr("Miktarı {} değiştir").format(txt))
+            qb.clicked.connect(lambda _=False, d=delta: self._bump_qty(d))
+            ql.addWidget(qb)
+            self._qty_step_btns.append(qb)
+        self.b_qty_max = button("Tümü", tip="Seçili kaynak adresteki / partideki tüm miktarı doldur")
+        self.b_qty_max.setMinimumHeight(34)
+        self.b_qty_max.clicked.connect(self._fill_max_qty)
+        self.b_qty_max.hide()
+        ql.addWidget(self.b_qty_max)
         self._info_base: list[str] = []
         self.f_damaged = QCheckBox("Hasarlı (karantinaya al)")
         from PyQt6.QtCore import QDate
@@ -228,6 +252,10 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         self.expiry_row = flow_host(6)                  # the buttons go on below in a narrow window
         expiry_layout = self.expiry_row.layout()
         expiry_layout.addWidget(self.f_expiry)
+        for months, lbl in ((6, "+6 ay"), (12, "+1 yıl"), (24, "+2 yıl")):
+            eb = button(lbl, tip="Bugünden itibaren son kullanma tarihi ata")
+            eb.clicked.connect(lambda _=False, m=months: self.f_expiry.setDate(QDate.currentDate().addMonths(m)))
+            expiry_layout.addWidget(eb)
         choose_date = button("Tarih gir", "clock")
         clear_date = button("Temizle", "x")
         choose_date.clicked.connect(lambda: self.f_expiry.setDate(
@@ -317,7 +345,7 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         sb.addWidget(self.f_shelf)
         sb.addWidget(self.shelf_note)
         for key, text, w in (("product", "Ürün", prod_box), ("wh", "Depo", self.f_wh), ("from", "Kaynak adres", self.f_from),
-                             ("to", "Hedef adres", self.f_to), ("batch", "Parti", batch_box), ("qty", "Miktar", self.f_qty),
+                             ("to", "Hedef adres", self.f_to), ("batch", "Parti", batch_box), ("qty", "Miktar", self.qty_row),
                              ("shelf", "Raf (tanımlı adres)", shelf_box),
                              ("expiry", "Son kullanma (SKT)", self.expiry_row),
                              ("damaged", "", self.f_damaged),
@@ -436,6 +464,10 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
                     self.f_wh.currentIndexChanged, self.f_damaged.toggled, self.f_product.currentIndexChanged,
                     self.f_from.currentTextChanged):
             sig.connect(self._update_summary)
+        for sig in (self.f_from.currentTextChanged, self.f_batch.currentTextChanged, self.f_product.currentIndexChanged):
+            sig.connect(self._sync_qty_helpers)
+        QShortcut(QKeySequence("Ctrl+Return"), self, activated=self._shortcut_save)
+        QShortcut(QKeySequence("Ctrl+Enter"), self, activated=self._shortcut_save)
         self.set_op("receive")
 
     # ---- veri ----
@@ -733,6 +765,77 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
             from ..product_info import ProductInfoDialog
             ProductInfoDialog(self.ctx, pid, self).exec()
 
+    def _shortcut_save(self):
+        if self.isVisible() and self.go.isEnabled():
+            self.save()
+
+    def _available_qty(self) -> float:
+        if self.op in INBOUND or self.op == "putaway":
+            return 0.0
+        loc = self._from_addr()
+        if not loc:
+            return 0.0
+        lots = (getattr(self, "_lots", {}) or {}).get(loc, [])
+        batch = self._batch_value()
+        if batch:
+            return units.norm(sum(q for b, q in lots if b == batch))
+        return units.norm(sum(q for _, q in lots))
+
+    def _bump_qty(self, delta: float):
+        if self.f_qty.isReadOnly():
+            return
+        low = self.f_qty.minimum()
+        cur = self.f_qty.value()
+        new_val = max(low, units.norm(cur + delta))
+        avail = self._available_qty()
+        if avail > 0 and delta > 0 and new_val > avail:
+            new_val = avail
+        self.f_qty.setValue(new_val)
+
+    def _fill_max_qty(self):
+        avail = self._available_qty()
+        if avail > 0:
+            self.f_qty.setValue(avail)
+
+    def _sync_qty_helpers(self, *_):
+        locked = self.op == "putaway"
+        for qb in self._qty_step_btns:
+            qb.setVisible(not locked)
+        avail = self._available_qty()
+        show_max = (not locked) and (self.op not in INBOUND) and avail > 0
+        self.b_qty_max.setVisible(show_max)
+        if show_max:
+            self.b_qty_max.setText(f"{tr('Tümü')} ({fmt(avail)})")
+
+    def _remember_product(self, pid: int | None):
+        if not pid:
+            return
+        self._recent_pids = [pid, *[x for x in self._recent_pids if x != pid]][:5]
+        self._render_recent_chips()
+
+    def _render_recent_chips(self):
+        clear_layout(self._recent_bar.layout())
+        shown = 0
+        for pid in self._recent_pids:
+            p = next((x for x in self.products if x["id"] == pid), None)
+            if p is None:
+                continue
+            if shown == 0:
+                self._recent_bar.layout().addWidget(label("Son ürünler:", muted=True))
+            chip = button(p["sku"], variant="ghost", tip=f"{p['sku']} — {p['name']}")
+            chip.setProperty("seg", True)
+            chip.clicked.connect(lambda _=False, i=pid: self._select_recent_product(i))
+            self._recent_bar.layout().addWidget(chip)
+            shown += 1
+        self._recent_bar.setVisible(shown > 0)
+
+    def _select_recent_product(self, pid: int):
+        idx = self.f_product.findData(pid)
+        if idx >= 0:
+            self.f_product.setCurrentIndex(idx)
+            self.f_qty.setFocus()
+            self.f_qty.selectAll()
+
     def set_op(self, op):
         self.op = op
         lab, hint, frm, to, wh, qlabel = OPS[op]
@@ -762,6 +865,7 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         self.f_qty.setEnabled(True)
         self.f_qty.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons if op == "putaway"
                                     else QAbstractSpinBox.ButtonSymbols.UpDownArrows)
+        self._sync_qty_helpers()
         for k, (lb, w) in self.rows.items():
             lb.setVisible(show[k])
             w.setVisible(show[k])

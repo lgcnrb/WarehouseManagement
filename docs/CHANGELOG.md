@@ -2,6 +2,27 @@
 
 Newest first. "Schema N" means the database is upgraded to version N automatically on the first start, after a backup.
 
+## 2.0.19
+
+- Use Google AI Search in the browser for product research on desktop and web. Removed the Gemini API integration and its key settings.
+- Prepare queries with the exact manufacturer part number, missing category specifications, expected units and sources.
+- Paste the answer and approve individual fields before saving. Review several products in a queue while keeping existing catalog values.
+
+## 2.0.18
+
+- Added a part and specification guide with optional Gemini questions and browser research on desktop and web.
+- Improved technical data previews, unit conversion and approval of catalog updates.
+
+## 2.0.17
+
+- Added installable PWA support (`manifest.webmanifest`), mobile touch ergonomics, numeric keypads and live-badged bottom navigation including Issue to Area on web.
+- Added administrator-verified password recovery and eye toggle to the web login screen.
+- Added fast data-entry controls across desktop and web (quantity steppers, expiry and date presets, recent-product chips, live category search, and KPI summaries on Reservations and Movements).
+
+## 2.0.16
+
+- Aligned the Stock by part card fields button with the desktop view controls and prevented its caption from clipping.
+
 ## 2.0.15
 
 - Added IFS codes and selectable fields to Stock by part cards on desktop and web.

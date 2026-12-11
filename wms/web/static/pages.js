@@ -197,7 +197,7 @@ ROUTES.dashboard = async root => {
     qty: kpi(t("kQty"), "layers", "primary", navTo("stock")),
     crit: kpi(t("kCrit"), "alert", "danger", can("rules") && mine.has("rules") ? () => go("#/rules") : navTo("reports", "#/reports/shortage")),
     small: kpi(t("kSmall"), "truck", "warning", op ? () => go("#/operations/transfer") : navTo("stock")),
-    area: kpi(t("kArea"), "archive", "warning", op ? () => go("#/operations/issue") : navTo("stock")),
+    area: kpi(t("kArea"), "archive", "warning", mine.has("area_ops") ? () => go("#/area_ops") : op ? () => go("#/operations/issue") : navTo("stock")),
     today: kpi(t("kToday"), "activity", "success", navTo("movements")),
     use: kpi(t("kUse"), "activity", "primary", navTo("reports", "#/reports/usage_summary")),
   };
@@ -748,13 +748,64 @@ function withUnit(input, unit) {          // "2 adet" like the desktop spin box 
   box.setUnit = x => (u_.textContent = x);
   return box;
 }
+function addMonthsIso(months) {
+  const d = new Date();
+  d.setMonth(d.getMonth() + months);
+  return iso(d);
+}
+function qtyStepper(qtyInput, unitBox, getMax, onUpdate) {
+  const step = delta => {
+    const cur = Number(qtyInput.value) || 0;
+    const max = getMax ? getMax() : 0;
+    let next = Math.max(0, Number((cur + delta).toFixed(3)));
+    if (max > 0 && delta > 0 && next > max) next = max;
+    qtyInput.value = next;
+    onUpdate?.();
+  };
+  const maxBtn = btn(t("all"), null, "", () => {
+    const max = getMax ? getMax() : 0;
+    if (max > 0) { qtyInput.value = Number(max.toFixed(3)); onUpdate?.(); }
+  });
+  maxBtn.hidden = true;
+  const pills = h("div", { class: "quick-pills" },
+    ...[-1, 1, 5, 10].map(d => btn(d < 0 ? "−1" : "+" + d, null, "", () => step(d))),
+    maxBtn);
+  const el = h("div", { class: "qty-stepper" }, unitBox, pills);
+  el.sync = () => {
+    const max = getMax ? getMax() : 0;
+    maxBtn.hidden = !(max > 0);
+    if (max > 0) maxBtn.textContent = `${t("all")} (${fmt(max)})`;
+  };
+  return el;
+}
+function rememberRecentProduct(p) {
+  if (!p || !p.id || !p.sku) return;
+  try {
+    const cur = JSON.parse(sessionStorage.getItem("wms-recent-prods") || "[]");
+    const next = [{ id: p.id, sku: p.sku, name: p.name || "" }, ...cur.filter(x => x.id !== p.id)].slice(0, 5);
+    sessionStorage.setItem("wms-recent-prods", JSON.stringify(next));
+  } catch (e) { /* storage unavailable */ }
+}
+function recentChipsBar(onPick) {
+  const box = h("div", { class: "recent-chips", hidden: true });
+  box.draw = () => {
+    let list = [];
+    try { list = JSON.parse(sessionStorage.getItem("wms-recent-prods") || "[]"); } catch (e) { list = []; }
+    box.hidden = !list.length;
+    box.replaceChildren(...(list.length ? [h("span", { class: "muted small", text: tr("Son ürünler:") }),
+      ...list.map(p => btn(p.sku, null, "chip-btn", () => onPick(p), `${p.sku} — ${p.name}`))] : []));
+  };
+  box.draw();
+  return box;
+}
 async function opReceive(left, side, out, showInfo, done) {
   let P = null, D = null;
   const combo = productCombo("receive", p => look({ id: p.id }));
-  const newB = can("catalog") ? btn(t("newProduct"), "plus", "", () => productEdit(null)) : null;
   const qty = inp("number", 1, { min: 0, step: "any" });
   const qtyBox = withUnit(qty, tr("adet"));
   const expSel = sel([["", t("noExpiry")], ["d", t("enterDate")]]), exp = inp("date", "", { hidden: true });
+  const expQuick = h("div", { class: "quick-pills" }, ...[[6, "+6 ay"], [12, "+1 yıl"], [24, "+2 yıl"]].map(([m, lbl]) =>
+    btn(tr(lbl), null, "", () => { expSel.value = "d"; exp.hidden = false; exp.value = addMonthsIso(m); sum(); })));
   const noExpiry = h("span", { class: "muted", text: t("expiryFree"), hidden: true });
   let lookupVersion = 0, previousId, saving = false;
   function resetExpiry() { expSel.value = ""; exp.value = ""; exp.hidden = true; }
@@ -777,13 +828,16 @@ async function opReceive(left, side, out, showInfo, done) {
       { op: "receive", id: P.id, qty: q, expiry: expSel.value === "d" ? exp.value : "" });
     if (saving) save.disabled = true;
   };
+  const qtyCtrl = qtyStepper(qty, qtyBox, null, sum);
   [qty, exp].forEach(x => x.addEventListener("input", sum)); shelf.addEventListener("change", sum);
+  const recentBar = recentChipsBar(p => look({ id: p.id }));
   const save = btn(t("saveOp"), "check", "primary big", async () => {
     if (saving || !P) return;
     saving = true;
     save.disabled = true;
     try { const r = await act("receive", { product_id: P.id, wh: "ANA", qty: qty.value,
         expiry: expSel.value === "d" ? exp.value : "", shelf: D.defined.length ? "" : shelf.value });
+      rememberRecentProduct(P); recentBar.draw();
       done(r, lotsBox(r.lots)); resetExpiry(); await look({ id: P.id }, false); } catch (e) { out.replaceChildren(msg("err", e.message)); }
     saving = false; sum();
   });
@@ -803,6 +857,7 @@ async function opReceive(left, side, out, showInfo, done) {
     previousId = P.id;
     noExpiry.hidden = P.has_expiry !== false;
     expSel.hidden = !noExpiry.hidden;
+    expQuick.hidden = !noExpiry.hidden;
     combo.setId(P.id);
     qtyBox.setUnit(tr(P.unit)); qty.step = P.whole ? 1 : "any";
     if (D.defined.length) {
@@ -818,8 +873,9 @@ async function opReceive(left, side, out, showInfo, done) {
     showInfo(P.id); sum();
   };
   sum();
-  left.append(scanInput(t("scanRecv"), code => look({ code })), numRows([[t("fProduct"), h("div", { class: "bar nowrap" }, h("div", { class: "grow" }, combo), newB)],
-    [t("qty"), qtyBox], [t("fShelf"), h("div", {}, shelfSel, shelf, dl, shelfNote)], [t("fExpiry"), h("div", {}, expSel, exp, noExpiry)]]),
+  left.append(scanInput(t("scanRecv"), code => look({ code })), recentBar, numRows([[t("fProduct"), combo],
+    [t("qty"), qtyCtrl], [t("fShelf"), h("div", {}, shelfSel, shelf, dl, shelfNote)],
+    [t("fExpiry"), h("div", { class: "bar" }, expSel, exp, expQuick, noExpiry)]]),
     summary, out, save);
   side.remove();                                     // the desktop shows only the product info on the right here
 }
@@ -974,9 +1030,13 @@ async function opField(op, left, side, out, showInfo, done, preset) {
   let summary, busy = false, reservationAck = "", scannedKey = "", scannedQty = 0;
   let lookupQueue = Promise.resolve(), pendingLookups = 0, targetVersion = 0;
   const locs = () => [...new Set(SRC.map(s => s.location))];
+  const maxHere = () => SRC.filter(s_ => s_.location === from.value && (!batch.value || s_.batch === batch.value))
+    .reduce((a, s_) => a + s_.qty, 0);
+  let qtyCtrl;
   const fillLots = () => { const l = SRC.filter(s => s.location === from.value);
     batch.replaceChildren(h("option", { value: "", text: t("autoLot") }), ...l.map(s => h("option", { value: s.batch, text: `${s.batch || t("noLot")} · ${fmt(s.qty)}` })));
-    if (op === "transfer") qty.value = l.reduce((a, s) => a + s.qty, 0); };
+    if (op === "transfer") qty.value = l.reduce((a, s) => a + s.qty, 0);
+    qtyCtrl?.sync(); };
   const fillTo = async () => {
     if (op === "issue" || !P) return;
     const version = ++targetVersion;
@@ -987,7 +1047,7 @@ async function opField(op, left, side, out, showInfo, done, preset) {
     if (op === "transfer" && list.length) to.value = list[0];   // the product's shelf in the other store / the suggested free shelf
   };
   from.addEventListener("change", async () => { fillLots(); const ready = fillTo(); sum(); await ready; sum(); });
-  [to, batch, qty, mach].forEach(e => e.addEventListener("input", () => sum()));
+  [to, batch, qty, mach].forEach(e => e.addEventListener("input", () => { qtyCtrl?.sync(); sum(); }));
   const sum = () => {
     if (busy || pendingLookups) return;
     if (!P) return summary.set(tf("sNeedProd"), "need");
@@ -1039,6 +1099,7 @@ async function opField(op, left, side, out, showInfo, done, preset) {
       if (r.lot) qty.value = SRC.find(s => s.location === from.value && s.batch === r.lot).qty;
     }
     qtyWithUnit.setUnit(tr(P.unit));
+    qtyCtrl?.sync();
     await fillTo(); qty.step = P.whole ? 1 : "any"; showInfo(P.id);
   };
   const enqueuePick = load => {
@@ -1084,19 +1145,22 @@ async function opField(op, left, side, out, showInfo, done, preset) {
       }
       reservationAck = "";
       const r = await submitField(values);
+      rememberRecentProduct(P); recentBar.draw();
       toast(r.text, "ok"); refreshShell(); const code = P.sku; P = null; await prodBtn.reload();
       await byCode(code); done(r, lotsBox(r.new_lots), transferShelves); loadSide(); }
     catch (e) { out.replaceChildren(msg("err", e.message)); }
-    finally { busy = false; sum(); }
+    finally { busy = false; qtyCtrl?.sync(); sum(); }
   });
   summary = summaryBox(save);
-  [to, batch, qty, mach, why].forEach(e_ => e_.addEventListener("change", sum));
+  qtyCtrl = qtyStepper(qty, qtyWithUnit, maxHere, sum);
+  const recentBar = recentChipsBar(p => byCode(p.sku));
+  [to, batch, qty, mach, why].forEach(e_ => e_.addEventListener("change", () => { qtyCtrl?.sync(); sum(); }));
   const qtyLabel = { transfer: "fQtyMove", area_out: "fQtyGive", issue: "fQtyUse", area_close: "fQtyBack" }[op];
   const rows = [[t("fProduct"), prodBtn], [t(op === "area_close" ? "fEqArea" : "fFrom"), from],
-    op !== "issue" ? [t({ transfer: "fTo", area_out: "fArea", area_close: "fRetWh" }[op]), to] : null, [t("fBatch"), batch], [t(qtyLabel), op === "transfer" ? qtyWithUnit : qty]];
+    op !== "issue" ? [t({ transfer: "fTo", area_out: "fArea", area_close: "fRetWh" }[op]), to] : null, [t("fBatch"), batch], [t(qtyLabel), qtyCtrl]];
   if (op === "issue") { opts = await api("options"); mach.replaceChildren(h("option", { value: "", text: t("chooseMachine"), disabled: true }), ...opts.machines.map(m => h("option", { value: m, text: m }))); mach.value = "";
     why.replaceChildren(...opts.reasons.map(r => h("option", { value: r.value, text: r.label }))); rows.push([t("fMachine"), h("div", { class: "row" }, h("div", {}, mach, ml), why)]); }
-  left.append(scanInput(t("scanAny"), byCode), numRows(rows), summary, out, save);
+  left.append(scanInput(t("scanAny"), byCode), recentBar, numRows(rows), summary, out, save);
   sum();
   const transferShelves = op === "transfer" ? mountTransferShelves(side, async row => {
     await enqueuePick(() => rd("transfer_pick", { id: row.product_id, location: row.location, batch: row.batch }));
@@ -1154,6 +1218,9 @@ ROUTES.labels = async root => {
   tb.el.querySelector("thead").hidden = true;
   const tpl = sel(tpls.map(x => [x.name, `${x.name}`]), (tpls.find(x => x.current) || tpls[0] || {}).name);
   const qty = inp("number", "", { min: 0, step: "any" }), copies = inp("number", 1, { min: 1, max: 50 }), skip = inp("number", 0, { min: 0 });
+  const copyPills = h("div", { class: "quick-pills" }, ...[1, 2, 5, 10].map(n =>
+    btn("×" + n, null, "", () => { copies.value = String(n); copies.dispatchEvent(new Event("input")); })));
+  const copiesBox = h("div", { class: "qty-stepper" }, h("div", { class: "unitbox" }, copies), copyPills);
   const pic = h("div", { class: "lprev" }), payload = h("div", { class: "muted small" }), tinfo = h("b", { class: "small" });
   const label = it => it.kind === "location" ? it.full : it.kind === "equipment" ? `${it.title}  ·  ${it.name}` : it.kind === "lot" ? `${it.sku}  ·  ${it.batch}  ·  ${it.location}  ·  ${fmt(it.qty)} ${tr(it.unit)}  —  ${it.name}` : [it.sku, it.maker, it.name].filter(Boolean).join("  ·  ");
   const chosen = () => tb.selected().map(i => items[i]);
@@ -1213,7 +1280,7 @@ ROUTES.labels = async root => {
   };
   root.append(h("div", { class: "row fill" }, h("div", { class: "w3" }, card(t("what"), t("whatSub"), [], s, tb.el, h("div", { class: "bar" },
     btn(t("selectAll"), null, "", () => tb.selectAll(true)), btn(t("clear"), null, "", () => tb.selectAll(false)), h("span", { class: "grow" }), cnt))),
-    h("div", { class: "w2" }, card(t("tpl"), null, [], form([[t("template"), tpl], [t("labelQty"), qty], [t("copies"), copies], [t("skip"), skip]]),
+    h("div", { class: "w2" }, card(t("tpl"), null, [], form([[t("template"), tpl], [t("labelQty"), qty], [t("copies"), copiesBox], [t("skip"), skip]]),
       contentBox, pic, payload, tinfo, h("div", { class: "bar" },
         btn(tr("Tasarla…"), "edit", "", () => labelDesign(tpls.find(x => x.name === tpl.value), render).catch(fail)),
         btn(t("history"), "clock", "", hist), h("span", { class: "grow" }),
@@ -1228,6 +1295,7 @@ async function addrTransfer(root, own) {               // own page, or the Addre
   if (own) header(root, "addr_transfer");
   const srcs = await rd("addr_sources").catch(() => []);
   const srcSel = sel([["", t("srcPick")], ...srcs]);
+  const rowFilter = srch(tr("Raftaki ürün, stok kodu veya parti ara…"), () => applyRowFilter());
   const body = h("div", { class: "tbl" }), to = sel([["", t("dstPick")]]), note = sel([["", t("reasonOpt")]]);   // fixed reasons, not typed
   api("options").then(o => note.append(...(o.move_reasons || []).map(r => h("option", { value: r.value, text: r.label })))).catch(() => {});
   const status = msg("info", t("srcFirst")), out = h("div");
@@ -1246,21 +1314,33 @@ async function addrTransfer(root, own) {               // own page, or the Addre
     const n = rows.filter(r => r.c.checked).length; const bad = [...new Set(rows.filter(r => r.c.checked && r.ifs_warning).map(r => `${r.sku} · ${r.ifs_warning}`))];
     status.replaceChildren(SRC ? `${SRC}: ${n} / ${rows.length}` : t("srcFirst"), ...bad.slice(0, 4).map(x => h("div", { class: "tone-danger", text: "⚠ " + x })), bad.length > 4 ? `… (+${bad.length - 4})` : "");
   };
+  const applyRowFilter = () => {
+    const q = searchFold(rowFilter.input.value.trim());
+    rows.forEach(r => {
+      if (!r.tr) return;
+      const hay = searchFold(`${r.sku} ${r.name} ${r.batch_label || ""}`);
+      r.tr.hidden = !!q && !hay.includes(q);
+    });
+  };
   async function loadSrc(addr) {
     SRC = addr.replace(/^L\|/, "").trim().toUpperCase(); srcSel.value = SRC;
     const d = await rd("addr_contents", { addr: SRC }).catch(e => { fail(e); return null; }); if (!d) return;
     rows = d.rows.map(r => ({ ...r, c: chk(false), q: inp("number", r.qty, { min: 0, max: r.qty, step: "any" }) }));
-    rows.forEach(r => r.c.addEventListener("change", refreshTo));
+    rows.forEach(r => {
+      r.c.addEventListener("change", refreshTo);
+      r.tr = h("tr", {}, h("td", { class: "c" }, r.c), h("td", { class: "b", text: r.sku }), h("td", { class: "wrap", text: r.name }),
+        h("td", { text: r.batch_label || t("noLot") }), h("td", { class: "n", text: `${fmt(r.qty)} ${tr(r.unit)}` }), h("td", {}, r.q));
+    });
     body.replaceChildren(h("table", {}, h("thead", {}, h("tr", {}, ["", t("stockCode"), t("product"), t("lot"), t("have"), t("toMove")].map(x => h("th", { text: x })))),
-      h("tbody", {}, rows.length ? rows.map(r => h("tr", {}, h("td", { class: "c" }, r.c), h("td", { class: "b", text: r.sku }), h("td", { class: "wrap", text: r.name }),
-        h("td", { text: r.batch_label || t("noLot") }), h("td", { class: "n", text: `${fmt(r.qty)} ${tr(r.unit)}` }), h("td", {}, r.q)))
+      h("tbody", {}, rows.length ? rows.map(r => r.tr)
         : h("tr", {}, h("td", { colspan: 6, class: "empty", text: t("noStock") })))));
+    applyRowFilter();
     refreshTo();
   }
   srcSel.addEventListener("change", () => srcSel.value && loadSrc(srcSel.value));
   body.append(h("div", { class: "empty", text: t("srcFirst") }));
-  root.append(h("div", { class: "row fill" }, h("div", { class: "w3" }, card(t("srcCard"), t("srcSub"), [], h("div", { class: "row" }, srcSel, scanInput(t("srcScan"), loadSrc)), body,
-    h("div", { class: "bar" }, btn(t("selectAll"), null, "", () => { rows.forEach(r => (r.c.checked = true)); refreshTo(); }), btn(t("none"), null, "", () => { rows.forEach(r => (r.c.checked = false)); refreshTo(); })))),
+  root.append(h("div", { class: "row fill" }, h("div", { class: "w3" }, card(t("srcCard"), t("srcSub"), [], h("div", { class: "row" }, srcSel, scanInput(t("srcScan"), loadSrc)), rowFilter, body,
+    h("div", { class: "bar" }, btn(t("selectAll"), null, "", () => { rows.forEach(r => { if (!r.tr?.hidden) r.c.checked = true; }); refreshTo(); }), btn(t("none"), null, "", () => { rows.forEach(r => (r.c.checked = false)); refreshTo(); })))),
     h("div", { class: "w2" }, card(t("dstCard"), null, [], to, note, status, moveB, out))));
 }
 
@@ -1268,24 +1348,48 @@ async function addrTransfer(root, own) {               // own page, or the Addre
 ROUTES.reservations = async root => {
   let open = "1", PID = null, data = null;
   header(root, "reservations");
+  const kOpen = kpi(tr("Açık rezervasyon"), "archive", "primary");
+  const kLate = kpi(tr("Geciken"), "clock", "danger");
+  const kShort = kpi(tr("Stok yetersiz"), "alert", "warning");
+  root.append(h("div", { class: "kpis" }, kOpen, kLate, kShort));
   const wo = inp("text", "", { placeholder: t("wo") }), mach = sel([]), ml = h("span");
-  const needOn = chk(false, t("needDate")), need = inp("date", iso(new Date())), prodB = btn(t("chooseProduct"), "search", "", () => pickProduct(p => { PID = p.id; prodB.replaceChildren(ic("box"), `${p.sku} · ${p.name}`); }));
+  const needOn = chk(false, t("needDate")), need = inp("date", iso(new Date(Date.now() + 3 * 864e5)));
+  const prodB = btn(t("chooseProduct"), "search", "", () => pickProduct(p => { PID = p.id; prodB.replaceChildren(ic("box"), `${p.sku} · ${p.name}`); }));
   const qty = inp("number", 1, { min: 0, step: "any" }), note = inp("text", "", { placeholder: t("noteL") });
+  const datePills = h("div", { class: "quick-pills" }, ...[[0, "Bugün"], [3, "+3 gün"], [7, "+7 gün"]].map(([days, lbl]) =>
+    btn(tr(lbl), null, "", () => { needOn.input.checked = true; need.value = iso(new Date(Date.now() + days * 864e5)); })));
+  const qtyPills = h("div", { class: "quick-pills" }, ...[1, 5].map(d =>
+    btn("+" + d, null, "", () => { qty.value = Number(((Number(qty.value) || 0) + d).toFixed(3)); })));
+  const resSearch = srch(tr("İş emri, ürün, stok kodu veya makine ara…"), () => drawRows());
   const tb = table([{ t: t("stockCode"), b: 1 }, { t: t("product"), wrap: 1 }, { t: t("qty"), n: 1 }, { t: t("workOrder") }, { t: t("machine") }, { t: t("needed") },
-    { t: t("status") }, { t: t("inStoreRes"), n: 1 }, { t: t("by") }], [], { select: "single" });
+    { t: t("status") }, { t: t("inStoreRes"), n: 1 }, { t: t("by") }], [], {
+    select: "single",
+    onOpen: k => { const r = data?.rows?.find(x => x.id === k); if (r) productInfo(r.product_id); },
+  });
+  const drawRows = () => {
+    if (!data) return;
+    const q = searchFold(resSearch.input.value.trim());
+    const rows = data.rows.filter(r => !q || searchFold(`${r.sku} ${r.name} ${r.work_order} ${r.machine || ""} ${r.user || ""}`).includes(q));
+    tb.setRows(rows.map(r => ({ key: r.id, cells: [r.sku, r.name, { t: `${fmt(r.qty)} ${tr(r.unit)}`, v: r.qty }, r.work_order, r.machine || "—", day(r.needed),
+      { node: h("span", {}, pill(r.status_text, r.status === "ACIK" ? (r.short ? "danger" : r.late ? "warning" : "primary") : "")), v: r.status }, `${fmt(r.on_hand)} / ${fmt(r.reserved)}`, r.user] })), true);
+  };
   live(() => load());                  // data saved elsewhere: reload
   const load = async () => {
     data = await rd("reservations", { open }); const mc = mach.value;
     mach.replaceChildren(h("option", { value: "", text: t("machineOpt") }), ...data.machines.map(m => h("option", { value: m, text: m }))); mach.value = data.machines.includes(mc) ? mc : "";
-    tb.setRows(data.rows.map(r => ({ key: r.id, cells: [r.sku, r.name, { t: `${fmt(r.qty)} ${tr(r.unit)}`, v: r.qty }, r.work_order, r.machine || "—", day(r.needed),
-      { node: h("span", {}, pill(r.status_text, r.status === "ACIK" ? (r.short ? "danger" : r.late ? "warning" : "primary") : "")), v: r.status }, `${fmt(r.on_hand)} / ${fmt(r.reserved)}`, r.user] })), true);
+    const openRows = data.rows.filter(r => r.status === "ACIK");
+    const late = openRows.filter(r => r.late).length, short = openRows.filter(r => r.short).length;
+    kOpen.set(fmt(openRows.length), tr(openRows.length ? "bekleyen iş emri parçası" : "açık rezervasyon yok"));
+    kLate.set(fmt(late), tr(late ? "tarihi geçen" : "geciken yok"), late ? "danger" : "muted");
+    kShort.set(fmt(short), tr(short ? "depoda eksik" : "stok yeterli"), short ? "warning" : "muted");
+    drawRows();
   };
   const setSt = s => selRow(tb, async id => { try { await act("reservation_status", { id, status: s }); load(); } catch (e) { fail(e); } });
-  if (can("plan")) root.append(card(t("resForm"), t("resFormSub"), [], h("div", { class: "bar" }, wo, h("div", { class: "grow", style: "min-width:160px" }, mach, ml), needOn, need),
-    h("div", { class: "bar" }, prodB, qty, h("div", { class: "grow" }, note), btn(t("reserve"), "check", "primary", async () => {
+  if (can("plan")) root.append(card(t("resForm"), t("resFormSub"), [], h("div", { class: "bar" }, wo, h("div", { class: "grow", style: "min-width:160px" }, mach, ml), needOn, need, datePills),
+    h("div", { class: "bar" }, prodB, qty, qtyPills, h("div", { class: "grow" }, note), btn(t("reserve"), "check", "primary", async () => {
       try { await act("reservation_create", { product_id: PID, qty: qty.value, work_order: wo.value, machine: mach.value,
         needed: needOn.input.checked ? need.value + "T00:00" : "", note: note.value }); wo.value = ""; note.value = ""; load(); } catch (e) { fail(e); } }))));
-  const c = card(t("resList"), null, [seg([["1", t("open")], ["0", t("all")]], open, v => { open = v; load(); })], tb.el,
+  const c = card(t("resList"), null, [seg([["1", t("open")], ["0", t("all")]], open, v => { open = v; load(); })], resSearch, tb.el,
     can("plan") ? h("div", { class: "bar" }, h("span", { class: "grow" }), btn(t("used"), "check", "", () => setSt("KULLANILDI")), btn(t("unreserve"), "x", "danger", () => setSt("IPTAL"))) : null);
   c.classList.add("fill"); root.append(c);
   load();
@@ -1433,9 +1537,20 @@ ROUTES.terminal = async root => {
       item = null; draw(); loadArea(); } catch (e) { out.replaceChildren(msg("err", e.message)); }
     finally { saving = false; draw(); }
   });
+  const bumpTermQty = delta => {
+    const cap = Number(qty.max) || Infinity;
+    const min = Number(qty.min) || 0;
+    const next = Math.min(cap, Math.max(min, Number(qty.value || 0) + delta));
+    qty.value = String(Number(next.toFixed(3)));
+  };
+  const maxBtn = btn(t("all"), null, "", () => { if (item && qty.max) qty.value = String(qty.max); });
+  maxBtn.disabled = true;
   const setMode = m => { if (saving) return; scanVersion++; mode = m; item = null; out.replaceChildren(); draw(); loadArea(); };
   const draw = () => {
     save.disabled = !item || saving;
+    const cap = item ? Number(qty.max || 0) : 0;
+    maxBtn.disabled = !cap;
+    maxBtn.textContent = cap ? `${t("all")} (${fmt(cap)})` : t("all");
     modes.replaceChildren(...[["area_out", "upload", "tAreaOut"], ["issue", "check", "tIssue"], ["area_close", "undo", "tBack"]].map(([k, i, l]) =>
       h("button", { type: "button", class: k === mode ? "on" : "", onclick: () => setMode(k) }, ic(i), h("span", { text: t(l) }))));
     const st2 = { area_out: "st2a", issue: "st2i", area_close: "st2r" }[mode];
@@ -1475,7 +1590,8 @@ ROUTES.terminal = async root => {
       h("button", { class: "todo primary", type: "button", onclick: () => look(r.sku), text: `${r.sku} · ${r.name} — ${fmt(r.qty)} ${tr(r.unit)}` })))));
   };
   root.append(h("div", { class: "term" }, modes, steps, hint, scan, box, extra,
-    h("div", { class: "qtyrow" }, btn("−", null, "", () => (qty.value = Math.max(0, Number(qty.value) - 1))), qty, btn("+", null, "", () => (qty.value = Number(qty.value) + 1))),
+    h("div", { class: "qtyrow" }, btn("−", null, "", () => bumpTermQty(-1)), qty, btn("+", null, "", () => bumpTermQty(1)),
+      btn("+5", null, "", () => bumpTermQty(5)), btn("+10", null, "", () => bumpTermQty(10)), maxBtn),
     save, out, areaBox));
   draw(); loadArea(); setTimeout(() => scan.input.focus(), 50);
 };
@@ -1486,10 +1602,15 @@ ROUTES.movements = async root => {
   let sequence = 0;
   const end = new Date(), start = new Date(Date.now() - 29 * 864e5);
   const s = srch(t("movSearch")), type = sel([["", t("allOps")]]), user = sel([["", t("allUsers")]]), d1 = inp("date", iso(start)), d2 = inp("date", iso(end)), cnt = h("span", { class: "muted" });
+  const infoB = btn(t("productInfo"), "info", "", () => selRow(tb, id => {
+    const m = data?.rows?.find(r => r.id === id);
+    if (m) productInfo(m.product_id);
+  }));
+  infoB.disabled = true;
   const tb = table([{ t: t("time") }, { t: t("op") }, { t: t("stockCode"), b: 1 }, { t: t("lot") }, { t: t("product"), wrap: 1 }, { t: t("qty"), n: 1, b: 1 },
     { t: t("unit") }, { t: t("from") }, { t: t("to") }, { t: t("ref") }, { t: t("userH") }, { t: t("noteL") }], [], { select: "single",
       empty: t("emptyMovementFilter"), onOpen: k => productInfo(data.rows.find(r => r.id === k).product_id),
-      onSelect: k => { const m = data.rows.find(r => r.id === k[0]); undoB.disabled = !m || m.reversed || m.type === "REVERSE" || !can("operate"); } });
+      onSelect: k => { const m = data.rows.find(r => r.id === k[0]); infoB.disabled = !m; undoB.disabled = !m || m.reversed || m.type === "REVERSE" || !can("operate"); } });
   const xl = linkBtn(t("excelOut"), "download", "/api/x/movements");
   const undoB = btn(t("cancelSelOp"), "undo", "", () => selRow(tb, async id => {
     const m = data.rows.find(r => r.id === id), reasons = await rd("cancel_reasons");
@@ -1498,10 +1619,21 @@ ROUTES.movements = async root => {
       [{ text: t("undo"), icon: "undo", onclick: async () => { try { await act("cancel", { movement_id: id, reason: why.value, note: note.value }); load(); } catch (e) { fail(e); return false; } } }]);
   }));
   undoB.disabled = true;
-  header(root, "movements", [xl, undoB]);
+  header(root, "movements", [infoB, xl, undoB]);
   live(() => load());                  // data saved elsewhere: reload
+  const rangeSeg = seg([["1", tr("Bugün")], ["7", tr("7 gün")], ["30", tr("30 gün")], ["90", tr("90 gün")], ["all", t("all")]], "30", v => {
+    if (v === "all") { d1.value = ""; d2.value = ""; }
+    else {
+      const days = Number(v) - 1;
+      d1.value = iso(new Date(Date.now() - days * 864e5));
+      d2.value = iso(new Date());
+    }
+    load();
+  });
   const load = async () => {
-    const revision = ++sequence, filters = { q: s.input.value, types: type.value, user: user.value, start: d1.value, end: d2.value };
+    const revision = ++sequence;
+    const filters = { q: s.input.value, types: type.value, user: user.value, start: d1.value, end: d2.value };
+    if (rangeSeg.value === "all" && !d1.value) filters.days = 0;
     xl.removeAttribute("href");
     const result = await rd("movements", filters).catch(e => { fail(e); return null; });
     if (!result || revision !== sequence) return;
@@ -1516,9 +1648,9 @@ ROUTES.movements = async root => {
   };
   s.input.addEventListener("input", debounce(load)); [type, user, d1, d2].forEach(e => e.addEventListener("change", load));
   const reset = btn(t("resetFilters"), "x", "", () => {
-    s.input.value = ""; type.value = ""; user.value = ""; d1.value = iso(start); d2.value = iso(end); load();
+    s.input.value = ""; type.value = ""; user.value = ""; d1.value = iso(start); d2.value = iso(end); rangeSeg.set("30"); load();
   });
-  root.append(h("div", { class: "bar" }, s, type, user, h("span", { class: "muted", text: t("date") }), d1, "–", d2, reset, cnt), card(null, null, null, tb.el));
+  root.append(h("div", { class: "bar" }, s, type, user, rangeSeg, d1, "–", d2, reset, cnt), card(null, null, null, tb.el));
   root.lastChild.classList.add("fill");
   load();
 };
@@ -1698,15 +1830,25 @@ async function ifsApproval(onDone) {                       // administrator: cod
 
 // ================================================================ Ürünler (+ ürün kartı, kategoriler)
 ROUTES.products = async (root, openId) => {
-  let q = "", catId = "", inactive = false, rows = [];
+  let q = "", catId = "", inactive = false, statusFilter = "", rows = [];
   let sequence = 0;
   const xl = linkBtn(t("excelOut"), "download", "/api/x/products");
   const cat = sel([["", t("allCats")]]), ina = chk(false, t("showInactive")), cnt = h("span", { class: "muted" });
+  const kTotal = kpi(tr("Toplam ürün"), "box", "primary", () => { statusFilter = ""; statusSeg.set(""); drawRows(); });
+  const kCrit = kpi(tr("Kritik stok"), "alert", "danger", () => { statusFilter = "KRİTİK"; statusSeg.set("KRİTİK"); drawRows(); });
+  const kIfs = kpi(tr("IFS eksik"), "tag", "warning", () => { statusFilter = "NO_IFS"; statusSeg.set("NO_IFS"); drawRows(); });
+  const kSarf = kpi(tr("Sarf"), "layers", "muted", () => { statusFilter = "SARF"; statusSeg.set("SARF"); drawRows(); });
+  const statusSeg = seg([["", t("all")], ["KRİTİK", tr("Kritik")], ["UYARI", tr("Uyarı")], ["NO_IFS", tr("IFS eksik")], ["SARF", tr("Sarf")]], "", v => {
+    statusFilter = v;
+    drawRows();
+  });
   const tb = table([{ t: t("stockCode"), b: 1 }, { t: t("ifsL") }, { t: t("brand") }, { t: t("maker") }, { t: t("product"), wrap: 1 }, { t: t("category") }, { t: t("specs") },
     { t: t("main"), n: 1 }, { t: t("small"), n: 1 }, { t: t("inArea2"), n: 1 }, { t: t("status") }, { t: t("expiry") }, { t: t("sarf") }], [],
     { select: "single", empty: t("emptyProductFilter"), onOpen: k => productInfo(k),
-      onSelect: k => { const p = rows.find(r => r.id === k[0]); infoB.disabled = !p; if (actB) { actB.disabled = !p; actB.replaceChildren(ic("archive"), p && !p.active ? t("activate") : t("deactivate")); } } });
+      onSelect: k => { const p = rows.find(r => r.id === k[0]); infoB.disabled = !p; if (editB) editB.disabled = !p; if (actB) { actB.disabled = !p; actB.replaceChildren(ic("archive"), p && !p.active ? t("activate") : t("deactivate")); } } });
   const infoB = btn(t("productInfo"), "info", "", () => selRow(tb, productInfo)); infoB.disabled = true;
+  const editB = can("catalog") ? btn(t("edit"), "edit", "", () => selRow(tb, id => productEdit(id))) : null;
+  if (editB) editB.disabled = true;
   const actB = can("catalog") ? btn(t("deactivate"), "archive", "", () => selRow(tb, async id => { const p = rows.find(r => r.id === id);
     if (!p.active) { try { await act("product_active", { id, active: true }); load(); } catch (e) { fail(e); } return; }
     const why = sel([["", "— " + t("choose") + " —"], ...DEACT.map(r => [r, tr(r)])]), note = inp("text", "", { placeholder: t("deactNote") });
@@ -1716,8 +1858,20 @@ ROUTES.products = async (root, openId) => {
   })) : null;
   if (actB) actB.disabled = true;
   header(root, "products", can("catalog") ? [can("ifs") ? btn(t("ifsApproval"), "check", "", () => ifsApproval(() => load())) : null, excelImportButton("products", t("importX"), () => load()), btn(t("categories"), "tag", "", () => go("#/picklists/categories")),
-    xl, actB, btn(t("newProduct"), "plus", "primary", () => productEdit(null))] : [xl]);
+    btn(tr("Google AI ile araştır"), "search", "", () => batchEnrichDialog(() => load())),
+    xl, editB, actB, btn(t("newProduct"), "plus", "primary", () => productEdit(null))] : [xl]);
   live(() => load());                  // data saved elsewhere: reload
+  const drawRows = () => {
+    const shown = rows.filter(p => !statusFilter
+      || (statusFilter === "NO_IFS" ? p.ifs_state !== "approved"
+        : statusFilter === "SARF" ? Boolean(p.consumable)
+        : p.status === statusFilter));
+    cnt.textContent = statusFilter ? `${fmt(shown.length)} / ${fmt(rows.length)} ${t("products2")}` : `${fmt(rows.length)} ${t("products2")}`;
+    tb.setRows(shown.map(p => ({ key: p.id, cls: p.active ? "" : "dim", cells: [p.sku, ifsCell(p), clip(p.brand), clip(modelOf(p)), p.name, tr(p.category) || "—", { t: p.specs, tip: p.specs, cls: "ell" },
+      { t: fmt(p.ana), v: p.ana }, { t: fmt(p.kucuk), v: p.kucuk }, { t: fmt(p.area), v: p.area }, { node: p.status ? pill(p.status, tone(p.status)) : "", v: p.status },
+      p.has_expiry || p.shelf_life_months ? t("expiryTracked") : p.has_expiry === false ? t("expiryFree") : "—", p.consumable || "—"] })), true);
+    tb.sync();
+  };
   const load = async () => {
     const revision = ++sequence, filters = { q, cat: catId, inactive: inactive ? "1" : "0" };
     xl.removeAttribute("href");
@@ -1725,14 +1879,20 @@ ROUTES.products = async (root, openId) => {
     if (!d || revision !== sequence) return;
     xl.href = "/api/x/products?" + new URLSearchParams(filters);
     if (cat.options.length === 1) d.categories.forEach(c => cat.append(h("option", { value: c.id, text: c.name })));
-    rows = d.rows; cnt.textContent = `${fmt(rows.length)} ${t("products2")}`;
-    tb.setRows(rows.map(p => ({ key: p.id, cls: p.active ? "" : "dim", cells: [p.sku, ifsCell(p), clip(p.brand), clip(modelOf(p)), p.name, tr(p.category) || "—", { t: p.specs, tip: p.specs, cls: "ell" },
-      { t: fmt(p.ana), v: p.ana }, { t: fmt(p.kucuk), v: p.kucuk }, { t: fmt(p.area), v: p.area }, { node: p.status ? pill(p.status, tone(p.status)) : "", v: p.status },
-      p.has_expiry || p.shelf_life_months ? t("expiryTracked") : p.has_expiry === false ? t("expiryFree") : "—", p.consumable || "—"] })), true);
-    tb.sync();
+    rows = d.rows;
+    const nCrit = rows.filter(p => p.status === "KRİTİK").length;
+    const nWarn = rows.filter(p => p.status === "UYARI").length;
+    const nNoIfs = rows.filter(p => p.ifs_state !== "approved").length;
+    const nSarf = rows.filter(p => p.consumable).length;
+    kTotal.set(fmt(rows.length), inactive ? tr("Pasife alınanlar") : t("activeItems"));
+    kCrit.set(fmt(nCrit), nWarn ? `${fmt(nWarn)} ${t("inWarning")}` : tr(nCrit ? "sipariş / transfer" : "kritik yok"), nCrit ? "danger" : nWarn ? "warning" : "success");
+    kIfs.set(fmt(nNoIfs), tr(nNoIfs ? "onaylı IFS yok" : "tümü onaylı"), nNoIfs ? "warning" : "success");
+    kSarf.set(fmt(nSarf), tr("Yalnız sarf"));
+    drawRows();
   };
   cat.addEventListener("change", () => { catId = cat.value; load(); }); ina.input.addEventListener("change", () => { inactive = ina.input.checked; load(); });
-  root.append(h("div", { class: "bar" }, srch(t("prodSearch"), v => { q = v; load(); }), cat, ina, cnt, infoB), card(null, null, null, tb.el));
+  root.append(h("div", { class: "kpis" }, kTotal, kCrit, kIfs, kSarf),
+    h("div", { class: "bar" }, srch(t("prodSearch"), v => { q = v; load(); }), cat, statusSeg, ina, cnt, infoB), card(null, null, null, tb.el));
   root.lastChild.classList.add("fill");
   await load();
   if (root.isConnected && openId === "new" && can("catalog")) productEdit(null);
@@ -1756,6 +1916,14 @@ async function productEdit(id, keep = {}) {
   brand.addEventListener("change", syncBrowse);
   syncBrowse();
   const cat = sel([["", "— " + t("choose") + " —"], ...d.categories.map(c => [c.id, c.name])], p.category_id ?? ""), unit = sel(d.units.map(x => [x, tr(x)]), p.unit);
+  const catSearch = inp("search", "", { placeholder: tr("Kategori adı veya kodu ara (ör. 02.2, rulman)…") });
+  catSearch.addEventListener("input", () => {
+    const q = searchFold(catSearch.value.trim());
+    for (const o of cat.options) {
+      o.hidden = !!q && o.value !== "" && o.value !== cat.value && !searchFold(o.text).includes(q);
+    }
+  });
+  const catPicker = h("div", { class: "cat-picker" }, d.categories.length >= 12 ? catSearch : null, cat);
   const ifsStart = d.can_ifs ? d.ifs.code : d.ifs.request || d.ifs.code, ifs = inp("text", ifsStart, { placeholder: t("ifsOptional"), maxlength: 40 });
   const ifsNote = d.can_ifs ? (d.ifs.request ? `${t("ifsApproval")}: ${d.ifs.request}` : "")
     : t({ pending: "ifsPending", approved: "ifsHave", none: "ifsNone" }[d.ifs.state]);
@@ -1822,10 +1990,38 @@ async function productEdit(id, keep = {}) {
       specs.load(q.specs); name.focus();
     } catch (e) { fail(e); }
   }));
+  const pendingAiFields = new Map();
   const body = h("div", { class: "col" }, h("div", { class: "bar" }, h("span", { class: "muted", text: p.sku ? `${t("stockCode")}: ${p.sku}` : t("skuAuto") }), h("span", { class: "grow" }), like),
-    h("div", { class: "row" }, h("div", { class: "col" }, card(t("basic"), null, [], form([[t("name") + " *", name], [t("category") + " *", cat],
+    h("div", { class: "row" }, h("div", { class: "col" }, card(t("basic"), null, [], form([[t("name") + " *", name], [t("category") + " *", catPicker],
       [t("brand"), picklistControl("brand", brand)],
-      [t("modelL"), h("div", { class: "bar product-model-search" }, code, browse)], [t("unit"), unit], [t("ifsL"), ifs]]),
+      [t("modelL"), h("div", { class: "bar product-model-search" }, code, browse,
+        btn(tr("Google AI Arama"), "search", "", () => openProductAiModal({
+          name: name.value, brand: brand.value, code: code.value, description: desc.value,
+          category_id: cat.value || null, unit: unit.value, specs: (() => { try { return specs.value(); } catch (_) { return {}; } })(),
+        }, res => {
+          if (res.name) name.value = res.name;
+          if (res.brand) {
+            if (![...brand.options].some(o => o.value === res.brand)) brand.append(h("option", { value: res.brand, text: res.brand }));
+            brand.value = res.brand;
+          }
+          if (res.code) code.value = res.code;
+          if (res.description) desc.value = res.description;
+          if (res.category_id && !cat.value) { cat.value = String(res.category_id); cat.dispatchEvent(new Event("change")); }
+          if (Object.keys(res.specs).length || res.new_category_fields.length) {
+            let cur = {};
+            try { cur = specs.value(); } catch (_) { cur = {}; }
+            const target = d.categories.find(c => String(c.id) === cat.value);
+            if (target) for (const field of res.new_category_fields) {
+              if (target.fields.some(f => f.key === field.key) || Object.hasOwn(cur, field.key)) continue;
+              target.fields.push(field);
+              pendingAiFields.set(field.key, { ...field, category_id: target.id });
+              cur[field.key] = field.value;
+            }
+            specs.load({ ...cur, ...res.specs });
+            specs.draw();
+          }
+          toast(tr("Önerilen bilgiler forma uygulandı — kontrol edip Kaydet'e basın"), "ok");
+        })))], [t("unit"), unit], [t("ifsL"), ifs]]),
       ifsNote ? h("div", { class: "muted small", text: ifsNote }) : null)),
       h("div", { class: "col" }, card(t("tech"), null, [], specs.el))), more, out);
   const submit = again => async () => {
@@ -1839,6 +2035,8 @@ async function productEdit(id, keep = {}) {
       specs: sp, barcodes: bars.value.split(/\n|,/).map(x => x.trim()).filter(Boolean), alternatives: alts.value.split(",").map(x => x.trim()).filter(Boolean),
       addresses: [...addr.selectedOptions].map(o => o.value) };
     if (ifs.value.trim() !== ifsStart) b.ifs = ifs.value.trim();      // untouched: neither the code nor a request changes
+    if (pendingAiFields.size) b.ai_category_fields = [...pendingAiFields.values()]
+      .filter(f => String(f.category_id) === cat.value && Object.hasOwn(sp, f.key));
     if (d.can_rules) b.rules = { ANA: { min: R.ANA[0].value, max: R.ANA[1].value }, KUCUK: { min: R.KUCUK[0].value, max: R.KUCUK[1].value } };
     try {
       const matches = await rd("product_matches", { id: p.id || 0, name: b.name, code: b.code, brand: b.brand, category_id: b.category_id });
@@ -1860,6 +2058,173 @@ async function productEdit(id, keep = {}) {
   };
   dialog(id ? t("editProduct") : t("newProduct"), body, [...(id ? [] : [{ text: t("saveNew"), icon: "plus", cls: "", onclick: submit(true) }]),
     { text: t("save"), icon: "check", onclick: submit(false) }], true);
+}
+
+function openProductAiModal(product, onApply) {
+  let entries = [], latest = null, busy = false, apply;
+  const status = h("p", { class: "muted small", role: "status" });
+  const prompt = h("textarea", { rows: 4, readonly: true, "aria-label": tr("Hazır araştırma sorgusu") });
+  const paste = h("textarea", { rows: 4, placeholder: tr("Google AI Arama’nın yanıtını buraya yapıştırın.") });
+  const preview = h("div", { class: "col" });
+  const search = h("a", { class: "btn", target: "_blank", rel: "noopener", text: tr("Google AI Arama’yı aç") });
+  const copy = btn(tr("Sorguyu kopyala"), "copy", "", async () => {
+    if (!prompt.value) return;
+    prompt.focus();
+    prompt.select();
+    try {
+      await navigator.clipboard.writeText(prompt.value);
+      status.textContent = tr("Hazır soru panoya kopyalandı.");
+    } catch (_) { status.textContent = tr("Seçili sorguyu Ctrl+C ile kopyalayın."); }
+  });
+  const sync = () => { apply.disabled = busy || !entries.some(row => row.control.checked); };
+  const parse = btn(tr("Yanıtı ayrıştır"), "check", "", async () => {
+    if (busy) return;
+    busy = true;
+    entries = [];
+    latest = null;
+    preview.replaceChildren();
+    sync();
+    try {
+      const result = await api("w/ai_parse", { ...product, raw: paste.value });
+      latest = result;
+      const add = (kind, key, title, old, value, display = value) => {
+        const control = h("input", { type: "checkbox", "aria-label": title, onchange: sync });
+        entries.push({ kind, key, value, control, row: h("tr", {},
+          h("td", {}, control), h("th", { scope: "row", text: title }), h("td", { text: old ?? "—" }),
+          h("td", { text: display })) });
+      };
+      for (const [key, title] of [["name", "Ürün adı"], ["brand", "Marka"], ["code", "Model / üretici kodu"], ["description", "Açıklama"]]) {
+        if (result[key] && result[key] !== product[key]) add("meta", key, tr(title), product[key] || "—", result[key]);
+      }
+      if (result.category_id && String(result.category_id) !== String(product.category_id))
+        add("meta", "category_id", tr("Kategori"), "—", result.category_id, result.category_name);
+      for (const [key, value] of Object.entries(result.specs || {})) {
+        const old = product.specs?.[key];
+        if (String(old ?? "") !== String(value)) add("spec", key, result.field_labels?.[key] || key, old, value);
+      }
+      for (const f of result.new_category_fields || [])
+        add("field", f.key, "+ " + f.label, null, f, [f.value, f.unit].filter(Boolean).join(" "));
+      const links = (result.sources || []).map(s => h("a", { href: s.url, target: "_blank", rel: "noopener", text: s.title }));
+      preview.replaceChildren(entries.length ? h("div", { class: "tbl cap product-ai-preview" }, h("table", {},
+        h("thead", {}, h("tr", {}, ["", tr("Alan"), tr("Mevcut"), tr("Önerilen")].map(x => h("th", { scope: "col", text: x })))),
+        h("tbody", {}, entries.map(row => row.row)))) :
+        h("p", { class: "muted", text: tr("Yanıtta aktarılabilecek yeni bilgi bulunamadı.") }),
+      links.length ? h("div", { class: "bar" }, tr("Yanıttaki kaynaklar"), links) : null);
+      status.textContent = result.notes;
+    } catch (error) { status.textContent = error.message; }
+    finally { busy = false; sync(); }
+  });
+  const modal = dialog(tr("Google AI Arama ile ürün araştır"), h("div", { class: "col" },
+    h("p", { class: "muted", text: tr("Hazır sorguyu Google AI Arama’da çalıştırın. Yanıtı buraya yapıştırıp aktarılacak alanları seçin.") }),
+    prompt, h("div", { class: "bar" }, search, copy,
+      btn(tr("Malzemeyi ve özellikleri sor"), "search", "", () => openProductQuestion(product))),
+    paste, h("div", { class: "bar" }, parse), status, preview), [{
+    text: tr("Seçilenleri forma uygula"), icon: "check", onclick: () => {
+      const approved = { specs: {}, new_category_fields: [] };
+      for (const row of entries.filter(e => e.control.checked)) {
+        if (row.kind === "meta") approved[row.key] = row.value;
+        else if (row.kind === "spec") approved.specs[row.key] = row.value;
+        else approved.new_category_fields.push(row.value);
+      }
+      if ((Object.keys(approved.specs).length || approved.new_category_fields.length) && !approved.category_id &&
+          (!product.category_id || String(latest.category_id) !== String(product.category_id))) {
+        status.textContent = tr("Teknik özellikleri aktarmak için bir kategori seçin.");
+        return false;
+      }
+      approved.expected_fields = Object.fromEntries(Object.keys(approved.specs)
+        .filter(key => Object.hasOwn(latest.field_schema || {}, key)).map(key => [key, latest.field_schema[key]]));
+      onApply(approved);
+    }
+  }], true);
+  apply = modal.box.querySelector(".dlg-actions button:last-child");
+  sync();
+  api("w/ai_prompt", product).then(result => {
+    prompt.value = result.prompt;
+    search.href = result.search_url;
+  }).catch(error => { status.textContent = error.message; });
+}
+
+function openProductQuestion(product) {
+  const topic = sel([["", tr("Parçayı tanı")]], "");
+  topic.setAttribute("aria-label", tr("Özellik veya konu"));
+  const guide = h("div", { class: "product-question-guide" });
+  const status = h("p", { class: "muted small", role: "status" });
+  const question = h("textarea", { rows: 3, maxlength: 1000, "aria-label": tr("Sorunuz"),
+    placeholder: tr("Örn. Gövde malzemesini nasıl doğrularım? Bu değer çalışma sıcaklığına göre değişir mi?") });
+  const prompt = h("textarea", { rows: 4, readonly: true, hidden: true, "aria-label": tr("Hazır sorgu") });
+  const browser = h("a", { class: "btn", target: "_blank", rel: "noopener", text: tr("Google AI Arama’yı aç") });
+  const request = () => api("w/ai_product_question", { ...product, field: topic.value, question: question.value });
+  let revision = 0;
+  const refresh = async () => {
+    const current = ++revision;
+    prompt.hidden = true;
+    try {
+      const result = await request();
+      if (current !== revision) return;
+      if (topic.options.length === 1) {
+        topic.replaceChildren(...result.topics.map(f => h("option", {
+          value: f.key, text: [tr(f.label), f.unit && "(" + f.unit + ")"].filter(Boolean).join(" ")
+        })));
+      }
+      browser.href = result.search_url;
+      const attrs = [["Ne anlama gelir?", tr(result.meaning)], ["Neye göre değişir?", tr(result.depends)],
+        ["Nereden doğrulanır?", tr(result.verify)], ["Uygun değer nasıl seçilir?", tr(result.selection)]];
+      if (result.saved != null && result.saved !== "") attrs.unshift(["Karttaki değer", String(result.saved)]);
+      guide.replaceChildren(h("dl", {}, attrs.flatMap(([key, value]) => [h("dt", { text: tr(key) }), h("dd", { text: value })])));
+    } catch (error) { if (current === revision) status.textContent = error.message; }
+  };
+  topic.addEventListener("change", refresh);
+  const copy = btn(tr("Soruyu kopyala"), "copy", "", async () => {
+    try {
+      prompt.value = (await request()).prompt;
+      prompt.hidden = false;
+      prompt.focus();
+      prompt.select();
+      await navigator.clipboard.writeText(prompt.value);
+      status.textContent = tr("Hazır soru panoya kopyalandı.");
+    } catch (error) { status.textContent = prompt.hidden ? error.message : tr("Seçili sorguyu Ctrl+C ile kopyalayın."); }
+  });
+  dialog(tr("Malzemeyi ve özellikleri sor"), h("div", { class: "col" },
+    h("label", { class: "col" }, tr("Özellik veya konu"), topic), guide, question,
+    h("div", { class: "bar" }, copy, browser), prompt, status), [], true);
+  refresh();
+}
+
+function batchEnrichDialog(onDone) {
+  const reviewed = new Map();
+  const scope = sel([["missing_specs", tr("Teknik özelliği eksik ürünler")], ["any_missing", tr("Herhangi bir eksiği olanlar")],
+    ["missing_brand", tr("Markası eksik ürünler")], ["all", tr("Tüm aktif ürünler")]], "missing_specs");
+  const status = h("p", { class: "muted", role: "status" });
+  const list = h("div", { class: "col" });
+  const load = btn(tr("Ürünleri listele"), "search", "", async () => {
+    load.disabled = true;
+    try {
+      const products = await rd("ai_batch_candidates", { scope: scope.value });
+      list.replaceChildren(...products.map(product => {
+        const undo = btn(tr("Ürün onayını kaldır"), "x", "ghost", () => {
+          reviewed.delete(product.id);
+          undo.hidden = true;
+          status.textContent = tr("Onaylanan ürünler") + " · " + reviewed.size;
+        });
+        undo.hidden = !reviewed.has(product.id);
+        const search = btn(tr("Seçili ürünü araştır"), "search", "", () => openProductAiModal(
+          { ...product, code: product.model }, approved => {
+            const changes = { ...approved, expected_category_id: product.category_id };
+            reviewed.set(product.id, { id: product.id, changes, add_category_fields: !!approved.new_category_fields.length });
+            status.textContent = tr("Onaylanan ürünler") + " · " + reviewed.size;
+            undo.hidden = false;
+          }));
+        return h("div", { class: "bar" }, h("span", { class: "grow", text: product.sku + " · " + product.name }), search, undo);
+      }));
+    } catch (error) { status.textContent = error.message; }
+    finally { load.disabled = false; }
+  });
+  dialog(tr("Google AI Arama ile ürünleri incele"), h("div", { class: "col" }, h("div", { class: "bar" }, scope, load),
+    status, list), [{ text: tr("Onaylananları kaydet"), icon: "check", onclick: async () => {
+    if (!reviewed.size) return false;
+    await act("ai_batch_apply", { items: [...reviewed.values()] });
+    onDone?.();
+  } }], true);
 }
 
 function specEditor(data, category) {                      // all technical properties in one list (as on the desktop)
@@ -2321,10 +2686,20 @@ ROUTES.equipment = async (root, view = "all") => {
       table([{ t: t("eqWhen") }, { t: t("eqChange"), wrap: 1 }, { t: t("eqUser") }], hist.map(x => ({ cells: [day(x.ts), tr(x.text), x.user || "—"] }))).el);
   }
   header(root, "equipment");
+  const kEqTotal = kpi(tr("Toplam ekipman"), "tool", "primary", () => go("#/equipment/all"));
+  const kEqPerson = kpi(tr("Kişilerde"), "users", "success", () => go("#/equipment/person"));
+  const kEqBroken = kpi(tr("Arızalı / bakımda"), "alert", "warning");
+  const kEqCal = kpi(tr("Kalibrasyon"), "clock", "danger", () => go("#/equipment/cal"));
+  kEqTotal.set(fmt(S.total), `${fmt(S.pieces)} ${tr("adet")}`);
+  kEqPerson.set(fmt(S.person), tr(S.person ? "zimmetli / kişilerde" : "kimsede değil"));
+  kEqBroken.set(fmt(S.broken), tr(S.broken ? "ilgilenilmeli" : "tümü kullanımda"), S.broken ? "danger" : "success");
+  const calAlerts = S.cal_late + S.cal_soon;
+  kEqCal.set(fmt(calAlerts), S.cal_late ? tf("eqCalLate", { n: S.cal_late }) : S.cal_soon ? tf("eqCalSoon", { n: S.cal_soon }) : tr("geciken yok"),
+    S.cal_late ? "danger" : S.cal_soon ? "warning" : "success");
   const views = [["all", t("eqAll")], ["person", t("eqPerson")], ["place", t("eqPlace")], ["cal", t("eqCal")]];
   const sum = [tf("eqSum", { n: S.total, p: S.pieces, w: S.person }), S.broken ? tf("eqBroken", { n: S.broken }) : "",
     S.cal_late ? tf("eqCalLate", { n: S.cal_late }) : "", S.cal_soon ? tf("eqCalSoon", { n: S.cal_soon }) : ""].filter(Boolean).join(" · ");
-  root.append(seg(views, view, v => go("#/equipment/" + v)),
+  root.append(h("div", { class: "kpis" }, kEqTotal, kEqPerson, kEqBroken, kEqCal), seg(views, view, v => go("#/equipment/" + v)),
     h("div", { class: "row fill" }, h("div", { class: "w3" }, card(t("eqList"), t("eqListSub"), [], h("div", { class: "bar" }, s, who, type, scrap),
       h("div", { class: "muted small", text: sum }), tb.el, h("div", { class: "muted small", text: t("eqEditDesk") }))), h("div", { class: "w2" }, right)));
   fillWho();

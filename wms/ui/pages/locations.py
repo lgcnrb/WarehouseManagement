@@ -7,9 +7,10 @@ from PyQt6.QtWidgets import QComboBox, QFormLayout, QHBoxLayout, QLineEdit, QSpi
 
 from ...config import LOCATION_KINDS
 from ...db import SMALL_STOCK
+from ...i18n import t as tr
 from ...services import stock
 from ..base import Cell, Page, make_table, selected_key, set_rows
-from ..widgets import Card, Segmented, button, label
+from ..widgets import Card, Segmented, button, flow_host, label, no_wheel, search_edit
 
 
 class LocationsPage(Page):
@@ -21,20 +22,43 @@ class LocationsPage(Page):
         row = QHBoxLayout()
         row.setSpacing(14)
         self.body.addLayout(row, 1)
-        left = Card()
+        left = Card("Adres listesi", icon_name="pin")
+        self.count = label("", muted=True)
+        left.actions.addWidget(self.count)
         self.wh = Segmented([("", "Tümü"), ("ANA", "Ana depo"), ("KUCUK", "Küçük depo"), ("EKIPMAN", "Ekipman alanı")], "")
         self.wh.changed.connect(self.refresh)
         left.body.addWidget(self.wh)
+        fbar = flow_host(8)
+        self.search = search_edit("Adres ara (ör. A1, V-4)…")
+        self.search.setProperty("flowFill", True)
+        self.search.setMinimumWidth(160)
+        self.search.changed.connect(self._fill_table)
+        self.occ = Segmented([("all", "Tümü"), ("full", "Dolu"), ("empty", "Boş")], "all")
+        self.occ.changed.connect(self._fill_table)
+        fbar.layout().addWidget(self.search)
+        fbar.layout().addWidget(self.occ)
+        left.body.addWidget(fbar)
         self.table = make_table(["Adres", "Depo", "Tür", "Ürün çeşidi", "Adet"], stretch=[0])
+        self.table.empty_text = "Bu süzgeçlere uyan adres yok."
         left.body.addWidget(self.table, 1)
+        lbtns = QHBoxLayout()
+        lbtns.setSpacing(8)
         self.edit_btn = button("Düzenle / sil…", "edit", tip="Raf kodu, rafa tanımlı ürünler ve silme (çift tıklama da açar)")
         self.edit_btn.setEnabled(False)
         self.edit_btn.clicked.connect(self.edit)
+        self.stock_btn = button("Stokta gör", "search", tip="Seçili adresteki ürünleri Stok sayfasında göster")
+        self.stock_btn.setEnabled(False)
+        self.stock_btn.clicked.connect(self._open_stock)
         self.table.itemSelectionChanged.connect(self._sync)
         self.table.doubleClicked.connect(lambda *_: self.edit())
-        left.body.addWidget(self.edit_btn, 0, Qt.AlignmentFlag.AlignLeft)
+        lbtns.addWidget(self.edit_btn)
+        lbtns.addWidget(self.stock_btn)
+        lbtns.addStretch(1)
+        left.body.addLayout(lbtns)
         self.edit_btn.setVisible(ctx.can("catalog"))          # after placement (a parentless widget flashes as a window)
         self.kinds: dict[str, str] = {}
+        self._locs: list[dict] = []
+        self._agg: dict[int, list] = {}
         row.addWidget(left, 3)
 
         right = QVBoxLayout_()
@@ -70,6 +94,7 @@ class LocationsPage(Page):
         self.g_levels = QSpinBox()
         self.g_levels.setRange(1, 20)
         self.g_levels.setValue(3)
+        no_wheel(self.one_wh, self.g_wh, self.g_bays, self.g_levels)
         f.addRow("Depo", self.g_wh)
         f.addRow("Raf harfleri", self.g_rows)
         f.addRow("Bölme sayısı", self.g_bays)
@@ -136,18 +161,45 @@ class LocationsPage(Page):
             a = agg.setdefault(lid, [0, 0])
             a[0] += 1
             a[1] += q
-        tones = {"NORMAL": "primary", "GIRIS": "warning", "TRANSIT": "warning", "KARANTINA": "danger", "ALAN": "success"}
+        self._locs, self._agg = locs, agg
         for form in self.shelf_forms:
             form.setVisible(self.wh.current in ("", "ANA"))
-        set_rows(self.table, [[Cell("Küçük depo" if l["full"] == SMALL_STOCK else l["full"], bold=True), l["wh"],
-                               Cell("Rafsız stok alanı" if l["full"] == SMALL_STOCK else LOCATION_KINDS[l["kind"]], tones[l["kind"]]),
-                               agg.get(l["id"], [0, 0])[0], agg.get(l["id"], [0, 0])[1]] for l in locs],
-                 [l["full"] for l in locs], preserve_selection=True)
         self.kinds = {l["full"]: l["kind"] for l in locs if l["wh"] == "ANA"}
+        self._fill_table()
+
+    def _fill_table(self, *_):
+        q = self.search.text().strip().lower()
+        occ = self.occ.current
+        tones = {"NORMAL": "primary", "GIRIS": "warning", "TRANSIT": "warning", "KARANTINA": "danger", "ALAN": "success"}
+        full_cnt = sum(1 for l in self._locs if self._agg.get(l["id"], [0, 0])[1] > 0)
+        empty_cnt = len(self._locs) - full_cnt
+        filtered = []
+        for l in self._locs:
+            cnt, qty = self._agg.get(l["id"], [0, 0])
+            label_addr = "Küçük depo" if l["full"] == SMALL_STOCK else l["full"]
+            if q and q not in f"{label_addr} {l['full']} {l['wh']} {LOCATION_KINDS[l['kind']]}".lower():
+                continue
+            if occ == "full" and qty <= 0:
+                continue
+            if occ == "empty" and qty > 0:
+                continue
+            filtered.append((l, label_addr, cnt, qty))
+        set_rows(self.table, [[Cell(label_addr, bold=True), l["wh"],
+                               Cell("Rafsız stok alanı" if l["full"] == SMALL_STOCK else LOCATION_KINDS[l["kind"]], tones[l["kind"]]),
+                               cnt, qty] for l, label_addr, cnt, qty in filtered],
+                 [l["full"] for l, _, _, _ in filtered], preserve_selection=True)
+        self.count.setText(f"{len(filtered)} {tr('adres')} · {full_cnt} {tr('dolu')} · {empty_cnt} {tr('boş')}")
         self._sync()
 
     def _sync(self):
-        self.edit_btn.setEnabled(self.ctx.can("catalog") and self.kinds.get(selected_key(self.table)) == "NORMAL")
+        sel = selected_key(self.table)
+        self.edit_btn.setEnabled(self.ctx.can("catalog") and self.kinds.get(sel) == "NORMAL")
+        self.stock_btn.setEnabled(sel is not None)
+
+    def _open_stock(self):
+        sel = selected_key(self.table)
+        if sel:
+            self.ctx.navigate.emit("stock", {"search": sel, "wh": ""})
 
     def edit(self):
         if self.edit_btn.isEnabled():

@@ -6,10 +6,11 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QListWidget, QListWidgetItem, QMessageBox, QWidget
 
 from ...config import PERMISSION_LABELS, PERMISSIONS, ROLE_INFO, ROLES
+from ...i18n import t as tr
 from ...services import auth
 from ..base import Cell, Page, make_table, selected_key, set_rows
 from ..dialogs import ResetPasswordDialog, UserDialog
-from ..widgets import Badge, Card, KpiCard, Segmented, button, flow_host, label, search_edit
+from ..widgets import Badge, Card, KpiCard, Segmented, button, divider, flow_host, label, no_wheel, search_edit
 
 STATUS_TONE = {"Aktif": "success", "Pasif": "muted", "Kilitli": "danger", "Parola bekliyor": "warning"}
 
@@ -35,6 +36,10 @@ class UsersPage(Page):
         self.k_active = KpiCard("Aktif", "user-check", "success")
         self.k_locked = KpiCard("Kilitli", "lock", "danger")
         self.k_pending = KpiCard("Parola bekleyen", "alert", "warning")
+        self.k_total.set_clickable(lambda: self._quick_status(""))
+        self.k_active.set_clickable(lambda: self._quick_status("Aktif"))
+        self.k_locked.set_clickable(lambda: self._quick_status("Kilitli"))
+        self.k_pending.set_clickable(lambda: self._quick_status("Parola bekliyor"))
         for k in (self.k_total, self.k_active, self.k_locked, self.k_pending):
             kpis.addWidget(k, 1)
         self.body.addLayout(kpis)
@@ -48,9 +53,13 @@ class UsersPage(Page):
         self.users_box = QHBoxLayout(self.users_wrap)
         self.users_box.setContentsMargins(0, 0, 0, 0)
         self.users_box.setSpacing(14)
-        self.ucard = Card()
-        bar = QHBoxLayout()
+        self.ucard = Card("Kullanıcı listesi", icon_name="users")
+        self.u_count = label("", muted=True)
+        self.ucard.actions.addWidget(self.u_count)
+        bar = flow_host(8)
         self.search = search_edit("Kullanıcı adı veya ad soyad ara…")
+        self.search.setProperty("flowFill", True)
+        self.search.setMinimumWidth(180)
         self.search.changed.connect(self._fill_users)
         self.role_f = QComboBox()
         self.role_f.setMinimumHeight(38)
@@ -58,9 +67,16 @@ class UsersPage(Page):
         for k, v in ROLES.items():
             self.role_f.addItem(v, k)
         self.role_f.currentIndexChanged.connect(self._fill_users)
-        bar.addWidget(self.search, 1)
-        bar.addWidget(self.role_f)
-        self.ucard.body.addLayout(bar)
+        self.status_f = QComboBox()
+        self.status_f.setMinimumHeight(38)
+        self.status_f.addItem("Tüm durumlar", "")
+        for st in STATUS_TONE:
+            self.status_f.addItem(st, st)
+        self.status_f.currentIndexChanged.connect(self._fill_users)
+        no_wheel(self.role_f, self.status_f)
+        for w in (self.search, self.role_f, self.status_f):
+            bar.layout().addWidget(w)
+        self.ucard.body.addWidget(bar)
         self.utable = make_table(["Kullanıcı", "Ad soyad", "Rol", "Durum", "Son giriş", "30 gün"], stretch=[1],
                                  keep=[0, 2, 3, 4])
         self.utable.horizontalHeaderItem(5).setToolTip("Son 30 günde yaptığı stok işlemi sayısı")
@@ -98,6 +114,7 @@ class UsersPage(Page):
         self.dcard.body.addWidget(self.d_meta)
         self.dcard.body.addLayout(self.d_status)
         self.dcard.body.addWidget(self.d_role)
+        self.dcard.body.addWidget(divider())
         self.dcard.body.addWidget(label("Son etkinlik", muted=True))
         self.dcard.body.addWidget(self.d_activity, 1)
         self.users_box.addWidget(self.dcard, 4)
@@ -153,14 +170,24 @@ class UsersPage(Page):
         self.k_locked.set(str(locked), "Kilidi aç ile açılır" if locked else "kilitli hesap yok",
                           "danger" if locked else "muted")
         pending = sum(u["must_change"] for u in users)
-        self.k_pending.set(str(pending), "ilk girişte parola belirleyecek" if pending else "yok")
+        self.k_pending.set(str(pending), "ilk girişte parola belirleyecek" if pending else "yok",
+                           "warning" if pending else "muted")
         self._fill_users()
 
+    def _quick_status(self, status: str):
+        self.seg.set_current("users")
+        idx = self.status_f.findData(status)
+        if idx >= 0:
+            self.status_f.setCurrentIndex(idx)
+
     def _fill_users(self, *_):
-        t, role = self.search.text().strip().lower(), self.role_f.currentData()
+        t, role, st = self.search.text().strip().lower(), self.role_f.currentData(), self.status_f.currentData()
         keep = selected_key(self.utable)
         users = [u for u in self.users.values()
-                 if (not role or u["role"] == role) and (not t or t in f"{u['username']} {u['full_name']}".lower())]
+                 if (not role or u["role"] == role) and (not st or u["status"] == st)
+                 and (not t or t in f"{u['username']} {u['full_name']}".lower())]
+        self.u_count.setText(f"{len(users)} / {len(self.users)} {tr('hesap')}"
+                             if len(users) != len(self.users) else f"{len(users)} {tr('hesap')}")
         set_rows(self.utable, [[Cell(u["username"] + ("  (siz)" if u["username"] == self.ctx.username else ""), bold=True),
                                 u["full_name"], u["role_label"], Cell(u["status"], STATUS_TONE[u["status"]]),
                                 Cell(_dt(u["last_login"], "%d.%m.%y %H:%M"),

@@ -7,14 +7,14 @@ filters and Excel export. Refreshes itself every few seconds while it is on scre
 from datetime import datetime, timedelta
 
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtWidgets import (QComboBox, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QSpinBox, QTabWidget,
-                             QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QApplication, QComboBox, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QSpinBox,
+                             QTabWidget, QVBoxLayout, QWidget)
 
 from ...config import ROLES
 from ...services import auth, web_log
 from .. import web_control
 from ..base import Cell, Page, make_table, selected_key, set_rows
-from ..widgets import Card, KpiCard, Segmented, button, flow_host, label, search_edit
+from ..widgets import Card, KpiCard, Segmented, button, flow_host, label, no_wheel, search_edit
 
 REFRESH_MS = 5000
 
@@ -43,7 +43,8 @@ class WebAdminPage(Page):
             kp.addWidget(k, 0, i)
         self.body.addLayout(kp)
 
-        conn = Card("Bağlantı", "Telefonda bu adresi açın veya QR'ı okutun. Port değişirse sunucu yeniden başlar.")
+        conn = Card("Bağlantı", "Telefonda bu adresi açın veya QR'ı okutun; tarayıcıdan 'Ana ekrana ekle' ile uygulama gibi kurulabilir.")
+        self._primary_url = ""
         row = QHBoxLayout()
         self.qr = QLabel()
         self.qr.setFixedSize(120, 120)
@@ -61,6 +62,10 @@ class WebAdminPage(Page):
         b = button("Portu uygula")
         b.clicked.connect(self.apply_port)
         pr.addWidget(b)
+        self.copy_url_btn = button("Bağlantıyı kopyala", "copy", tip="Birincil telefon / tarayıcı bağlantısını panoya kopyala")
+        self.copy_url_btn.setEnabled(False)
+        self.copy_url_btn.clicked.connect(self.copy_url)
+        pr.addWidget(self.copy_url_btn)
         pr.addStretch(1)
         box.addLayout(pr)
         cr = QHBoxLayout()                                   # the local CA: trusted once per device, no warning
@@ -93,6 +98,7 @@ class WebAdminPage(Page):
         sl.addLayout(bar)
         self.sess = make_table(["Kullanıcı", "Ad soyad", "Rol", "IP adresi", "Cihaz", "Giriş", "Son etkinlik", "İstek"],
                                stretch=[1], keep=[5, 6])
+        self.sess.itemSelectionChanged.connect(lambda: self.kick_btn.setEnabled(selected_key(self.sess) is not None))
         sl.addWidget(self.sess, 1)
         self.tabs.addTab(sw, "Açık oturumlar")
         # access log
@@ -109,6 +115,7 @@ class WebAdminPage(Page):
         self.user = QComboBox()
         self.user.setMinimumWidth(150)
         self.user.currentIndexChanged.connect(lambda *_: self.load_log())
+        no_wheel(self.port, self.user)
         self.search = search_edit("IP, cihaz, ayrıntı ara…")
         self.search.changed.connect(self.load_log)
         ex = button("Excel'e aktar", "download")
@@ -182,10 +189,14 @@ class WebAdminPage(Page):
                               + f"<br><span style='color:gray'>{_t('Sertifika:')} {fp}… · {_t('geçerlilik')} "
                                 f"{srv.cert_until}</span>")
             if srv.urls:
+                self._primary_url = srv.urls[0]
                 self.qr.setPixmap(web_control.qr_pixmap(srv.urls[0], 120))
                 self.ca_hint.setText(_t("Telefonda uyarı çıkmaması için cihaz başına bir kez:") +
                                      f" <b>{srv.urls[0]}/ca</b> — " + _t("iPhone profili, Android / Windows / Mac dosyası."))
+            else:
+                self._primary_url = ""
         else:
+            self._primary_url = ""
             err = ctl.error if ctl else "Bu oturumda kullanılamıyor"
             self.k_state.set("Kapalı", err or "Başlat ile açın", "danger" if err else "muted")
             self.start_btn.setText("Başlat")
@@ -195,6 +206,7 @@ class WebAdminPage(Page):
             self.ca_hint.setText("")
         self.start_btn.setEnabled(ctl is not None)
         self.restart_btn.setEnabled(srv is not None)
+        self.copy_url_btn.setEnabled(bool(self._primary_url))
         self.k_req.set(str(sm["requests"]), f"{sm['ips']} farklı IP · {sm['users']} kullanıcı")
         self.k_ops.set(str(sm["operations"]), "taşıma, alan, tüketim, iade, sayım")
         self.k_fail.set(str(sm["failed_logins"]), "hatalı parola veya izinsiz hesap",
@@ -209,7 +221,7 @@ class WebAdminPage(Page):
                  [r["sid"] for r in rows])
         self.sess.empty_text = "Açık oturum yok" if srv else "Sunucu kapalı"
         self.k_sess.set(str(len(rows)), ", ".join(sorted({r["username"] for r in rows}))[:60] or "—")
-        self.kick_btn.setEnabled(bool(rows))
+        self.kick_btn.setEnabled(selected_key(self.sess) is not None)
         self.kick_all_btn.setEnabled(bool(rows))
 
     def _fill_users(self):
@@ -269,6 +281,12 @@ class WebAdminPage(Page):
         self._audit("yeniden başlatıldı")
         self.ctx.ok("Web sunucusu yeniden başlatıldı") if ctl.running else self.ctx.fail(ctl.error)
         self.tick()
+
+    def copy_url(self):
+        if not self._primary_url:
+            return
+        QApplication.clipboard().setText(self._primary_url)
+        self.ctx.ok(f"Bağlantı kopyalandı · {self._primary_url}", keep=False)
 
     def apply_port(self):
         ctl = self._ctl()

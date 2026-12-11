@@ -2,7 +2,7 @@
 # Depo Yönetimi (WarehouseManagement): https://github.com/lgcnrb — see LICENSE.
 # SPDX-License-Identifier: MIT
 """Product catalogue."""
-from PyQt6.QtWidgets import QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLineEdit, QVBoxLayout
+from PyQt6.QtWidgets import QCheckBox, QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QLineEdit, QVBoxLayout
 
 from sqlalchemy import select
 
@@ -12,7 +12,7 @@ from ...models import Warehouse
 from ...services import auth, catalog, importer, stock
 from ..base import Cell, Page, make_table, selected_key, set_rows
 from ..dialogs import ProductDialog
-from ..widgets import Card, MultiFilterButton, Segmented, button, flow_host, label, search_edit
+from ..widgets import Card, KpiCard, MultiFilterButton, Segmented, button, flow_host, label, no_wheel, search_edit
 
 
 def ifs_cell(p: dict) -> Cell:
@@ -35,6 +35,10 @@ class ProductsPage(Page):
             b = button("Kategoriler", "tag")
             b.clicked.connect(self.categories)
             self.actions.addWidget(b)
+            b = button("Google AI ile araştır", "search",
+                       tip="Eksik bilgisi olan ürünler için araştırma sırasını açın.")
+            b.clicked.connect(self.enrich_products)
+            self.actions.addWidget(b)
         b = button("Dışa aktar", "download")
         b.clicked.connect(self.export)
         self.actions.addWidget(b)
@@ -43,8 +47,13 @@ class ProductsPage(Page):
         self.info_btn.setEnabled(False)
         self.info_btn.clicked.connect(lambda: self.show_info(selected_key(self.table)))
         self.actions.addWidget(self.info_btn)          # top row: select a product, then Ürün bilgisi (or double click)
+        self.edit_btn = None
         self.toggle_btn = None
         if ctx.can("catalog"):
+            self.edit_btn = button("Düzenle", "edit", tip="Seçili ürünü doğrudan düzenle")
+            self.edit_btn.setEnabled(False)
+            self.edit_btn.clicked.connect(lambda: self.edit(selected_key(self.table)))
+            self.actions.addWidget(self.edit_btn)
             self.toggle_btn = button("Pasife al", "archive", tip="Ürün silinmez: listeden kalkar, 'Pasife alınanlar' "
                                                                  "bölümünde bilgileriyle durur ve yeniden aktifleştirilebilir")
             self.toggle_btn.setEnabled(False)
@@ -53,6 +62,20 @@ class ProductsPage(Page):
             b = button("Yeni ürün", "plus", variant="primary")
             b.clicked.connect(lambda: self.edit(None))
             self.actions.addWidget(b)
+
+        kp = QGridLayout()
+        kp.setSpacing(12)
+        self.k_total = KpiCard("Toplam ürün", "box", "primary")
+        self.k_total.set_clickable(self._reset_filters)
+        self.k_crit = KpiCard("Kritik stok", "alert", "danger")
+        self.k_crit.set_clickable(lambda: self._quick_status("KRİTİK"))
+        self.k_ifs = KpiCard("IFS eksik", "tag", "warning")
+        self.k_ifs.set_clickable(lambda: self._quick_status("NO_IFS"))
+        self.k_inactive = KpiCard("Pasife alınan", "archive", "muted")
+        self.k_inactive.set_clickable(lambda: self.view.set_current("inactive"))
+        for i, k in enumerate((self.k_total, self.k_crit, self.k_ifs, self.k_inactive)):
+            kp.addWidget(k, 0, i)
+        self.body.addLayout(kp)
 
         bar_host = flow_host(8)
         bar = bar_host.layout()
@@ -112,6 +135,8 @@ class ProductsPage(Page):
         self._shown_prods: list[dict] = []
 
     def _reset_filters(self):
+        if self.view.current != "active":
+            self.view.set_current("active", emit=False)
         self.cat.clear()
         self.f_brand.clear()
         self.f_status.clear()
@@ -119,6 +144,12 @@ class ProductsPage(Page):
         self.only_sarf.setChecked(False)
         self.only_sarf.blockSignals(False)
         self.search.clear()
+        self.refresh()
+
+    def _quick_status(self, code: str):
+        if self.view.current != "active":
+            self.view.set_current("active", emit=False)
+        self.f_status.set_selected({code}, emit=False)
         self.refresh()
 
     def refresh(self, *_):
@@ -151,13 +182,8 @@ class ProductsPage(Page):
         prods = []
         rows = []
         order = {"YETERLİ": 0, "UYARI": 1, "KRİTİK": 2}
+        n_crit = n_warn = n_no_ifs = n_sarf = 0
         for p in all_prods:
-            if self.only_sarf.isChecked() and not p.get("consumable"):
-                continue
-            if sel_cats and (p.get("category_id") or 0) not in sel_cats:
-                continue
-            if sel_brands and (p["brand"] or "").strip() not in sel_brands:
-                continue
             a, k = av.get((p["id"], whs["ANA"]), 0), av.get((p["id"], whs["KUCUK"]), 0)
             st = Cell("—", "muted")
             worst = None
@@ -167,6 +193,20 @@ class ProductsPage(Page):
                     v = stock.status_for(q, r[0], factor)
                     if worst is None or order[v] > order[worst]:
                         worst = v
+            if worst == "KRİTİK":
+                n_crit += 1
+            elif worst == "UYARI":
+                n_warn += 1
+            if p.get("ifs_state") != "approved":
+                n_no_ifs += 1
+            if p.get("consumable"):
+                n_sarf += 1
+            if self.only_sarf.isChecked() and not p.get("consumable"):
+                continue
+            if sel_cats and (p.get("category_id") or 0) not in sel_cats:
+                continue
+            if sel_brands and (p["brand"] or "").strip() not in sel_brands:
+                continue
             if sel_status:
                 hit = (worst in sel_status
                        or ("NONE" in sel_status and worst is None)
@@ -195,6 +235,12 @@ class ProductsPage(Page):
         self.clear_btn.setVisible(filtered)
         self.count.setText(f"{len(prods)} / {len(all_prods)} ürün" if filtered and len(prods) != len(all_prods)
                            else f"{len(prods)} ürün")
+        self.k_total.set(str(len(all_prods)), f"{n_sarf} sarf" if n_sarf else "aktif kalem")
+        self.k_crit.set(str(n_crit), f"{n_warn} uyarıda" if n_warn else ("kritik yok" if not n_crit else "sipariş / transfer"),
+                        "danger" if n_crit else "warning" if n_warn else "success")
+        self.k_ifs.set(str(n_no_ifs), "onaylı IFS yok" if n_no_ifs else "tümü onaylı",
+                       "warning" if n_no_ifs else "success")
+        self.k_inactive.set(str(n_gone), "arşivde" if n_gone else "pasif ürün yok")
         self.view.set_text("inactive", f"Pasife alınanlar ({n_gone})" if n_gone else "Pasife alınanlar")
         self.table.empty_text = ("Pasife alınmış ürün yok" if gone else
                                  "Eşleşen ürün yok. Aramayı temizleyin veya başka bir kategori seçin.")
@@ -208,6 +254,8 @@ class ProductsPage(Page):
     def _sync_toggle(self):
         pid = selected_key(self.table)
         self.info_btn.setEnabled(pid is not None)
+        if self.edit_btn is not None:
+            self.edit_btn.setEnabled(pid is not None)
         if not self.toggle_btn:
             return
         self.toggle_btn.setEnabled(pid is not None)
@@ -274,6 +322,12 @@ class ProductsPage(Page):
         self.ctx.navigate.emit("picklists", {"section": "categories"})
         self.ctx.data_changed.emit()
 
+    def enrich_products(self):
+        from ..product_ai_dialog import BatchEnrichDialog
+        dlg = BatchEnrichDialog(self.ctx, parent=self)
+        if dlg.exec() and dlg.applied_count:
+            self.refresh()
+
     def export(self):
         path, _ = QFileDialog.getSaveFileName(self, "Kaydet", "urunler.xlsx", "Excel (*.xlsx)")
         if not path:
@@ -300,6 +354,7 @@ def deactivate_reason(parent) -> str:
     box = QComboBox()
     box.addItems(DEACTIVATE_REASONS)
     box.setMinimumHeight(36)
+    no_wheel(box)
     lay.addWidget(box)
     note = QLineEdit()
     note.setPlaceholderText("Açıklama (zorunlu): neden pasife alınıyor?")
