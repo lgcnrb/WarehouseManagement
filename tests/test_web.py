@@ -72,6 +72,21 @@ def test_stock_rows_filter_the_line_side_store(web):
         assert {row["wh"]: row["qty"] for row in result["rows"]} == expected
 
 
+def test_receiving_document_route_previews_without_receiving_stock(web):
+    import base64
+
+    from test_receiving_document import example_pdf
+
+    srv, _, pid, _, changes = web
+    client = Client(srv)
+    assert client.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 200
+    data = "data:application/pdf;base64," + base64.b64encode(example_pdf("6204")).decode()
+    status, result, _ = client.req("/api/w/receive_document", {"file": data})
+    assert status == 200
+    assert [(r["id"], r["qty"]) for r in result["rows"]] == [(pid, 24)]
+    assert not changes
+
+
 def test_mobile_operation_product_search_applies_scope_before_result_limit(web):
     srv, engine, pid, _, _ = web
     with session_scope(engine) as s:
@@ -1044,10 +1059,12 @@ def test_web_google_search_prompt_paste_and_review_queue(web):
     assert adm.req("/api/w/ai_batch_scan")[0] == 404
     st, question, _ = adm.req("/api/w/ai_product_question", {**inp, "field":"@material", "question":"Malzeme nedir?"})
     assert st == 200 and question["search_url"] == "https://www.google.com/ai"
+    assert question["chatgpt_url"] == "https://chatgpt.com/"
     assert question["field"]["label"] == "Malzeme" and "6204-2RS" in question["prompt"]
     assert "answer" not in question
     st, request, _ = adm.req("/api/w/ai_prompt", inp)
     assert st == 200 and request["search_url"] == "https://www.google.com/ai" and "İç çap" in request["prompt"]
+    assert request["chatgpt_url"] == "https://chatgpt.com/" and "Web’de arama yap." in request["prompt"]
     st, queue, _ = adm.req("/api/r/ai_batch_candidates?scope=missing_specs")
     assert st == 200 and any(product["id"] == pid for product in queue)
     raw = '{"brand":"SKF","code":"6204-2RS","specs":{"İç çap":"20 mm"}}'

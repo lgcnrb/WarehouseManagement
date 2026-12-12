@@ -2,6 +2,12 @@
 
 Newest first. "Schema N" means the database is upgraded to version N automatically on the first start, after a backup.
 
+## 2.0.22
+
+- Preview packing lists, delivery notes and invoices in goods receipt on desktop and mobile web. Recognize text from PDFs and use Windows OCR for photos and scanned pages.
+- Match registered stock codes, manufacturer codes and supplier barcodes. Review the quantity and transfer one line to the normal goods receipt form.
+- Open ChatGPT or Google AI Search with a prepared product research query. Paste the response and select the fields to import.
+
 ## 2.0.21
 
 - Administrators can correct individual lots from the web stock list and product card. The form shows the current quantity and difference, requires a reason, and checks that the stock has not changed before saving.

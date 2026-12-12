@@ -6,6 +6,7 @@
 # false alarms more often. A folder installation starts fast, and updating just means replacing the folder.
 import os
 from pathlib import Path
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, copy_metadata
 
 # All application modules (from the file system; independent of the build environment's sys.path)
 WMS_MODULES = sorted(".".join(p.with_suffix("").parts).removesuffix(".__init__")
@@ -18,7 +19,7 @@ VERSION_FILE = os.path.join("build", "version_info.txt")     # produced by build
 a = Analysis(
     ["run.py"],
     pathex=["build"],              # _wmskey (produced by tools/protect_build.py)
-    binaries=[],
+    binaries=collect_dynamic_libs("pypdfium2_raw"),
     datas=[("assets/wms.ico", "assets"), ("assets/wms.png", "assets"),
            # illustrated user guide (menu → User guide): Markdown + screenshots
            ("docs/USER_GUIDE.tr.md", "docs"), ("docs/USER_GUIDE.en.md", "docs"),
@@ -30,12 +31,13 @@ a = Analysis(
            # Settings → About: MIT licence + usage information, personal data text (also in the zip package)
            ("LICENSE", "docs/legal"), ("docs/legal", "docs/legal"),
            # built-in web UI (Settings → Web UI): the page served to phones / tablets / browsers
-           ("wms/web/static", "wms/web/static")],
+           ("wms/web/static", "wms/web/static")] + collect_data_files("pypdfium2_raw") + copy_metadata("pypdfium2"),
     # Pages are loaded by name with importlib in the main window (wms.ui.pages.*): PyInstaller cannot see them by itself.
     # The QtSvg binding (unsigned .pyd, may be blocked by Smart App Control) is deliberately NOT included: icons are drawn
     # by Qt's image plug-in (imageformats/qsvg.dll, shipped with QtGui) — see wms/ui/icons.py render_svg.
     hiddenimports=WMS_MODULES + ["PyQt6.QtPrintSupport", "PyQt6.QtNetwork",                   # Network: tek kopya
-                                 "wms_loader", "_wmskey"],
+                                 "wms_loader", "_wmskey", "winrt.windows.foundation",
+                                 "winrt.windows.foundation.collections"],
     excludes=[
         "tkinter", "pytest", "_pytest",
         "numpy", "pandas", "matplotlib", "scipy", "cv2", "IPython",       # optional imports, not needed

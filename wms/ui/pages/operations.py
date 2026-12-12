@@ -179,6 +179,10 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         self._scan_act = self.scan.addAction(icons.icon("scan", T.c["faint"], 16), QLineEdit.ActionPosition.LeadingPosition)
         self.scan.returnPressed.connect(self.on_scan)
         card.body.addWidget(self.scan)
+        self.document_button = button("Belgeyi oku…", "upload")
+        self.document_button.clicked.connect(self._receive_document)
+        self.document_review = {"pages": [], "rows": []}
+        card.body.addWidget(self.document_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.scan_info = _AutoLabel(muted=True)
         card.body.addWidget(self.scan_info)
         self._recent_pids: list[int] = []
@@ -846,6 +850,7 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         self.allowed = self.ctx.can("operate")
         self.go.setToolTip("" if self.allowed else "Bu işlem için yetkiniz yok")
         rcv = op == "receive"                  # goods receipt: product + qty in the package (+ manufacturer expiry); the lot code is assigned on save
+        self.document_button.setVisible(rcv and self.allowed)
         show = {"product": True, "wh": wh and not rcv, "from": frm is not None, "to": to is not None,
                 "batch": op not in INBOUND, "qty": op != "putaway",     # for putaway the quantity = the whole lot
                 "shelf": rcv, "expiry": rcv, "damaged": False,

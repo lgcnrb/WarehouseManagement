@@ -3535,6 +3535,28 @@ Büyük fotoğraf || Large photo
 Varsayılan tarayıcı açılamadı. || Could not open the default browser.
 Stok düzelt || Correct stock
 Daha fazla göster || Show more
+Belgeyi oku… || Read document…
+Mal kabul belgesi || Goods receipt document
+İrsaliye, packing list veya fatura || Delivery note, packing list or invoice
+PDF veya fotoğraf seç… || Choose a PDF or photo…
+Belge sayfası || Document page
+Belge önizlemesi || Document preview
+Okunan metin || Extracted text
+Eşleşen ürünler || Matching products
+Mal Geldi formuna aktar || Fill the goods receipt form
+Belge okunuyor… || Reading the document…
+Belge açılamadı. || The document could not be opened.
+Belge satırı forma aktarılamadı. || The document line could not be transferred to the form.
+Belgede kayıtlı bir ürün kodu bulunamadı. || No registered product code was found in the document.
+16 MB veya daha küçük bir belge seçin. || Choose a document of 16 MB or less.
+En fazla 12 sayfalık bir belge seçin. || Choose a document with at most 12 pages.
+Belge okuma meşgul. Biraz sonra yeniden deneyin. || The document reader is busy. Try again shortly.
+PDF, JPG, PNG veya WebP dosyası seçin. || Choose a PDF, JPG, PNG or WebP file.
+Fotoğrafın boyutu çok büyük. || The photo dimensions are too large.
+Fotoğraf yazısı okunamadı. Belgeyi önizleyip ürünü ve miktarı elle seçebilirsiniz. || The photo text could not be read. Preview it and select the product and quantity manually.
+Belge açılamadı. Dosyayı ve varsa PDF parolasını kontrol edin. || The document could not be opened. Check the file and any PDF password.
+PDF sayfa boyutu geçersiz. || Invalid PDF page size.
+Belge sayfasında çok fazla metin var. || The document page contains too much text.
 Stok düzeltme || Stock correction
 Düzeltmeyi kaydet || Save correction
 Doğru miktar || Correct quantity
@@ -3763,6 +3785,11 @@ Google AI Arama || Google AI Search
 Google AI ile araştır || Research with Google AI
 Google AI Arama ile ürün araştır || Research a part in Google AI Search
 Google AI Arama’yı aç || Open Google AI Search
+ChatGPT’yi aç || Open ChatGPT
+Ürün araştır || Research a product
+Ürünleri araştır || Research products
+Araştırma yanıtını buraya yapıştırın. || Paste the research response here.
+Hazır sorguyu Google AI Arama veya ChatGPT’de çalıştırın. Yanıtı yapıştırıp aktarılacak alanları seçin. || Run the prepared query in Google AI Search or ChatGPT. Paste the response and choose fields to import.
 Google AI Arama’nın yanıtını buraya yapıştırın. || Paste the answer from Google AI Search here.
 Hazır sorguyu Google AI Arama’da çalıştırın. Yanıtı buraya yapıştırıp aktarılacak alanları seçin. || Run the prepared query in Google AI Search. Paste the answer and choose fields to import.
 Hazır araştırma sorgusu || Prepared research query

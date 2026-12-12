@@ -48,9 +48,12 @@ class ProductQuestionDialog(QDialog):
         copy = button("Soruyu kopyala", "copy")
         copy.clicked.connect(self._copy)
         browser = button("Google AI Arama’yı aç", "search")
-        browser.clicked.connect(self._browser)
+        browser.clicked.connect(lambda: self._browser(pai.GOOGLE_AI_SEARCH_URL))
+        chatgpt = button("ChatGPT’yi aç", "search")
+        chatgpt.clicked.connect(lambda: self._browser(pai.CHATGPT_SEARCH_URL))
         actions.layout().addWidget(copy)
         actions.layout().addWidget(browser)
+        actions.layout().addWidget(chatgpt)
         layout.addWidget(actions)
         self.status = label(muted=True, wrap=True)
         layout.addWidget(self.status)
@@ -80,12 +83,12 @@ class ProductQuestionDialog(QDialog):
         QApplication.clipboard().setText(self._prompt())
         self.status.setText("Hazır soru panoya kopyalandı.")
 
-    def _browser(self):
+    def _browser(self, url):
         self._copy()
-        QDesktopServices.openUrl(QUrl(pai.GOOGLE_AI_SEARCH_URL))
+        QDesktopServices.openUrl(QUrl(url))
 
 class ProductAISuggestDialog(QDialog):
-    """Prepare a Google AI Search query and review the pasted response."""
+    """Prepare a browser research query and review the pasted response."""
 
     def __init__(self, ctx, product_input: dict, parent=None):
         super().__init__(parent)
@@ -98,7 +101,7 @@ class ProductAISuggestDialog(QDialog):
         with ctx.scope() as s:
             self.categories = catalog.list_categories(s)
 
-        self.setWindowTitle(t("Google AI Arama ile ürün araştır"))
+        self.setWindowTitle(t("Ürün araştır"))
         area = (parent.screen() if parent else self.screen()).availableGeometry()
         self.resize(min(840, area.width() - 40), min(680, area.height() - 60))
 
@@ -106,12 +109,12 @@ class ProductAISuggestDialog(QDialog):
         lay.setContentsMargins(20, 16, 20, 16)
         lay.setSpacing(10)
         lay.addWidget(dialog_header(
-            "Google AI Arama ile ürün araştır",
+            "Ürün araştır",
             " · ".join(str(self.product_input[k]) for k in ("name", "brand", "code") if self.product_input.get(k)),
             "search",
         ))
 
-        layout_help = label("Hazır sorguyu Google AI Arama’da çalıştırın. Yanıtı buraya yapıştırıp aktarılacak alanları seçin.",
+        layout_help = label("Hazır sorguyu Google AI Arama veya ChatGPT’de çalıştırın. Yanıtı yapıştırıp aktarılacak alanları seçin.",
                             muted=True, wrap=True)
         lay.addWidget(layout_help)
         self.prompt = QPlainTextEdit()
@@ -122,11 +125,12 @@ class ProductAISuggestDialog(QDialog):
         lay.addWidget(self.prompt)
         self.paste_box = QPlainTextEdit()
         self.paste_box.setMaximumHeight(85)
-        self.paste_box.setPlaceholderText(t("Google AI Arama’nın yanıtını buraya yapıştırın."))
+        self.paste_box.setPlaceholderText(t("Araştırma yanıtını buraya yapıştırın."))
         lay.addWidget(self.paste_box)
         actions = flow_host(8)
         for caption, symbol, method in (
-            ("Google AI Arama’yı aç", "search", self._ask_in_browser),
+            ("Google AI Arama’yı aç", "search", lambda: self._ask_in_browser(pai.GOOGLE_AI_SEARCH_URL)),
+            ("ChatGPT’yi aç", "search", lambda: self._ask_in_browser(pai.CHATGPT_SEARCH_URL)),
             ("Sorguyu kopyala", "copy", self._copy_prompt),
             ("Yanıtı ayrıştır", "check", self._parse_pasted),
         ):
@@ -180,9 +184,9 @@ class ProductAISuggestDialog(QDialog):
         QApplication.clipboard().setText(prompt)
         self.status_lbl.setText("Hazır soru panoya kopyalandı.")
 
-    def _ask_in_browser(self):
+    def _ask_in_browser(self, url):
         self._copy_prompt()
-        QDesktopServices.openUrl(QUrl(pai.GOOGLE_AI_SEARCH_URL))
+        QDesktopServices.openUrl(QUrl(url))
 
     def _parse_pasted(self):
         self._items = []
@@ -300,7 +304,7 @@ class BatchEnrichDialog(QDialog):
         self.products = []
         self.reviewed = {}
         self.applied_count = 0
-        self.setWindowTitle(t("Google AI Arama ile ürünleri incele"))
+        self.setWindowTitle(t("Ürünleri araştır"))
         self.resize(900, 650)
         layout = QVBoxLayout(self)
         layout.addWidget(dialog_header(self.windowTitle(),

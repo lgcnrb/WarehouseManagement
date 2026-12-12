@@ -79,6 +79,46 @@ def run(report: str | None = None) -> int:
         rx.to_excel(r, str(tmp / "rapor.xlsx"))
         return key
 
+    def receipt_document():
+        from PyQt6.QtGui import QFont, QImage, QPainter, QPdfWriter
+
+        from .services import receiving_document, stock
+
+        paper = tmp / "receipt.pdf"
+        writer = QPdfWriter(str(paper))
+        writer.setResolution(72)
+        painter = QPainter(writer)
+        painter.setFont(QFont("Arial", 12))
+        painter.drawText(36, 60, st["sku"] + "   24 pcs")
+        painter.end()
+        del writer
+
+        def verify_document(path):
+            pages = receiving_document.read_document(path.read_bytes())
+            with session_scope(eng) as s:
+                prior = stock.stock_rows(s)
+                result = receiving_document.review_document(s, pages)
+                _need([(row["sku"], row["qty"]) for row in result["rows"]] == [(st["sku"], 24)],
+                      "belge ürün ve miktar eşleşmesi başarısız")
+                _need(stock.stock_rows(s) == prior, "belge önizlemesi stoğu değiştirdi")
+
+        verify_document(paper)
+        if sys.platform == "win32":
+            from winrt.windows.media.ocr import OcrEngine
+
+            if OcrEngine.try_create_from_user_profile_languages() is not None:
+                photo = tmp / "receipt.png"
+                image = QImage(1200, 260, QImage.Format.Format_RGB32)
+                image.fill(0xFFFFFFFF)
+                painter = QPainter(image)
+                painter.setFont(QFont("Arial", 32))
+                painter.drawText(40, 110, st["sku"] + "   24 pcs")
+                painter.end()
+                _need(image.save(str(photo)), "OCR örneği yazılamadı")
+                verify_document(photo)
+                return "PDF + fotoğraf OCR · stok değişmedi"
+        return "PDF · stok değişmedi"
+
     def maint():
         from datetime import date
         from .services import mailer, maintenance as mt, report_builder as rb, stock
@@ -141,7 +181,8 @@ def run(report: str | None = None) -> int:
     lines.append(f"Depo Yönetimi {VERSION} öz denetim · {sys.version.split()[0]}"
                  + (" · paket" if getattr(sys, "frozen", False) else ""))
     for name, fn in (("Veritabanı", db), ("Stok hareketi", stock_flow), ("Etiket", label_pdf),
-                     ("Excel raporu", excel), ("Bakım modülü", maint), ("Arayüz", ui), ("Web arayüzü", web)):
+                     ("Mal kabul belgesi", receipt_document), ("Excel raporu", excel), ("Bakım modülü", maint),
+                     ("Arayüz", ui), ("Web arayüzü", web)):
         step(name, fn)
     lines.append("SONUÇ: " + ("BAŞARILI" if ok else "BAŞARISIZ"))
     text = "\n".join(lines)

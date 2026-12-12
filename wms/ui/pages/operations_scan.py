@@ -18,6 +18,28 @@ from .operations_defs import OPS, INBOUND
 
 
 class _OpsScan:
+    def _receive_document(self):
+        from ..receiving_document import ReceiveDocumentDialog
+
+        if self.op != "receive" or not self.ctx.can("operate"):
+            return
+        dialog = ReceiveDocumentDialog(self.ctx, self.document_review, self)
+        dialog.exec()
+        self.document_review = dialog.review
+        if dialog.choice is None:
+            return
+        product_id, quantity = dialog.choice
+        index = self.f_product.findData(product_id)
+        if index < 0:
+            self.refresh()
+            index = self.f_product.findData(product_id)
+        if index < 0 or quantity > self.f_qty.maximum():
+            self.ctx.fail("Belge satırı forma aktarılamadı.")
+            return
+        self.f_product.setCurrentIndex(index)
+        self.f_qty.setValue(quantity)
+        self.f_qty.setFocus()
+
     def _search_edited(self, text):
         if self.op == "receive":
             self.f_product.setCurrentIndex(-1)

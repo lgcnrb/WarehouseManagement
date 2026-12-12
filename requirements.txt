@@ -6,3 +6,9 @@ SQLAlchemy>=2.0,<3     # database (SQLite, WAL)
 openpyxl>=3.1,<4       # Excel import / export, report packs
 qrcode>=7.4            # QR code matrix (labels)
 Pillow>=10.0           # legacy PNG label output (services/labels.py)
+pypdfium2>=5.0,<6      # local PDF text and page previews
+winrt-Windows.Media.Ocr>=3,<4; sys_platform == "win32"
+winrt-Windows.Graphics.Imaging>=3,<4; sys_platform == "win32"
+winrt-Windows.Storage.Streams>=3,<4; sys_platform == "win32"
+winrt-Windows.Foundation>=3,<4; sys_platform == "win32"
+winrt-Windows.Foundation.Collections>=3,<4; sys_platform == "win32"

@@ -1,6 +1,12 @@
 # Release notes
 
-**Version 2.0.21**
+**Version 2.0.22**
+
+## 2.0.22
+
+- Preview delivery notes, packing lists and invoices in Goods arrived. Read PDFs and recognize printed text in photos on supported Windows hosts.
+- Review matching product codes and proposed quantities before filling the regular receipt form. Stock changes only when the receipt is saved.
+- Use ChatGPT or Google AI Search for browser-based product research without an API key.
 
 ## 2.0.21
 

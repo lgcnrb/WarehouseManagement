@@ -35,7 +35,7 @@ class ProductsPage(Page):
             b = button("Kategoriler", "tag")
             b.clicked.connect(self.categories)
             self.actions.addWidget(b)
-            b = button("Google AI ile araştır", "search",
+            b = button("Ürünleri araştır", "search",
                        tip="Eksik bilgisi olan ürünler için araştırma sırasını açın.")
             b.clicked.connect(self.enrich_products)
             self.actions.addWidget(b)

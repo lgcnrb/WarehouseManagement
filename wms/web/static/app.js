@@ -166,7 +166,7 @@ const searchFold = text => String(text ?? "").toLocaleLowerCase("tr").normalize(
 function debounce(fn, ms = 250) { let tm; return (...a) => { clearTimeout(tm); tm = setTimeout(() => fn(...a), ms); }; }
 const isObj = c => c !== null && typeof c === "object" && !(c instanceof Node);
 
-const AI_PREVIEW_ENDPOINTS = new Set(["w/ai_prompt", "w/ai_parse", "w/ai_product_question"]);
+const AI_PREVIEW_ENDPOINTS = new Set(["w/ai_prompt", "w/ai_parse", "w/ai_product_question", "w/receive_document"]);
 async function api(path, data) {
   const owner = ME;
   const read = data === undefined || path === "i18n" || path === "scan";

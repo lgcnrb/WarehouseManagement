@@ -25,7 +25,7 @@ from ..models import Movement, Product
 from . import auth, catalog, counting, field_ops, maintenance, reservations, stock
 
 REG: dict[str, tuple] = {}          # name → (function, "r" | "w", permission | None)
-PREVIEW_ACTIONS = {"ai_prompt", "ai_parse", "ai_product_question"}
+PREVIEW_ACTIONS = {"ai_prompt", "ai_parse", "ai_product_question", "receive_document"}
 EXPORT_NAMES = ("access_log", "stock", "movements", "products", "template_products", "template_machines",
                 "template_filled")
 
@@ -266,6 +266,20 @@ def part_stock_catalog(s, user, p):
 
 
 # ================================================================ operations (desktop: İşlemler)
+@write("receive_document", "operate")
+def receive_document(s, user, p):
+    from . import receiving_document
+
+    data = p.get("file", "")
+    if not isinstance(data, str) or "," not in data:
+        raise PageError("PDF, JPG, PNG veya WebP dosyası seçin.")
+    try:
+        content = base64.b64decode(data.split(",", 1)[1], validate=True)
+        return receiving_document.review_document(s, receiving_document.read_document(content))
+    except receiving_document.DocumentError as error:
+        raise PageError(str(error)) from None
+
+
 @read("transfer_shelves", "operate")
 def transfer_shelves(s, user, p):
     wh = p.get("wh", "ANA")
@@ -1253,6 +1267,7 @@ def ai_product_question(s, user, p):
     result = product_guide.explain(product, categories, field)
     result["prompt"] = product_guide.question_prompt(product, categories, field, p.get("question"))
     result["search_url"] = pai.GOOGLE_AI_SEARCH_URL
+    result["chatgpt_url"] = pai.CHATGPT_SEARCH_URL
     return result
 
 
@@ -1268,7 +1283,7 @@ def ai_prompt(s, user, p):
     from . import product_ai as pai
 
     return {"prompt": pai.build_ai_prompt(_ai_input(p), catalog.list_categories(s)),
-            "search_url": pai.GOOGLE_AI_SEARCH_URL}
+            "search_url": pai.GOOGLE_AI_SEARCH_URL, "chatgpt_url": pai.CHATGPT_SEARCH_URL}
 
 
 @write("ai_parse", "catalog")

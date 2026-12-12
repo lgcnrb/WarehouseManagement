@@ -94,7 +94,7 @@ class ProductDialog(QDialog):
         hcol.addWidget(self.quality_lbl)
         hl.addLayout(hcol, 1)
         if not self.read_only:
-            ai_btn = button("Google AI Arama", "search",
+            ai_btn = button("Ürün araştır", "search",
                             tip="Hazır ürün sorgusunu tarayıcıda açın ve yanıtı inceleyin.")
             ai_btn.clicked.connect(self._ai_suggest)
             hl.addWidget(ai_btn, 0, Qt.AlignmentFlag.AlignVCenter)

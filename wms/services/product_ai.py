@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Selim Birincioğlu. MIT License.
 # Depo Yönetimi (WarehouseManagement): https://github.com/lgcnrb — see LICENSE.
 # SPDX-License-Identifier: MIT
-"""Offline extraction and reviewed product suggestions prepared through Google AI Search."""
+"""Offline extraction and reviewed product suggestions from browser research."""
 from __future__ import annotations
 
 import json
@@ -17,6 +17,7 @@ from ..models import Category, Product
 from . import auth, catalog, picklists, spec_presets
 
 GOOGLE_AI_SEARCH_URL = "https://www.google.com/ai"
+CHATGPT_SEARCH_URL = "https://chatgpt.com/"
 
 # Common industrial automation, mechanical, electrical, pneumatic, and MRO brands.
 KNOWN_BRANDS: tuple[str, ...] = (
@@ -498,9 +499,9 @@ def analyze_local(product_input: dict[str, Any], categories: list[dict]) -> dict
     }
 
 
-# ---------------------------------------------------------------- Layer 1B: Browser Google AI Prompt + Paste Parser
+# ---------------------------------------------------------------- Browser research prompt and paste parser
 def build_ai_prompt(product_input: dict[str, Any], categories: list[dict]) -> str:
-    """Prepare the catalog research request for Google AI Search."""
+    """Prepare a catalog research request for browser search tools."""
     name = _clean_text(product_input.get("name"))[:200]
     brand = _clean_text(product_input.get("brand"))[:100]
     code = _clean_text(product_input.get("code"))[:100]
@@ -517,7 +518,7 @@ def build_ai_prompt(product_input: dict[str, Any], categories: list[dict]) -> st
             field_lines.append(f"- {f['label']} [{f.get('type', 'text')}]{u}")
 
     parts = [
-        "Google AI Arama ile aşağıdaki endüstriyel yedek parçayı üretici kataloğu, teknik veri sayfası veya ölçü çiziminde araştır. Yalnız geçerli JSON döndür.",
+        "Web’de arama yap. Aşağıdaki endüstriyel yedek parçayı resmi üretici kataloğu, teknik veri sayfası veya ölçü çiziminde araştır. Yalnız geçerli JSON döndür.",
         "Marka ve modelin tüm son ekleriyle tam eşleşmesini doğrula. Seri adı veya benzer model yeterli değil.",
         "Her teknik değer için kaynakta yazan birimi ve varsa çalışma koşulunu koru. Gövde, kaplama ve temas yüzeyi malzemesini ayrı belirt.",
         "Tam eşleşme veya üretici belgesi bulunamazsa özellikleri boş bırak; notes alanına etiketten hangi bilginin okunması gerektiğini yaz.",
@@ -572,7 +573,7 @@ def _extract_json_block(text: str) -> dict[str, Any] | None:
 
 def parse_ai_response(raw_text: str, product_input: dict[str, Any], categories: list[dict],
                       source_label: str = "paste") -> dict[str, Any]:
-    """Parse a Google AI Search response or a technical data table into structured suggestions."""
+    """Parse a browser research response or a technical data table into structured suggestions."""
     text = (raw_text or "").strip()
     if not text:
         raise ProductAIError("Ayrıştırılacak metin boş")

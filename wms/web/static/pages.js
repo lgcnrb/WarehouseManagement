@@ -860,8 +860,95 @@ function recentChipsBar(onPick) {
   box.draw();
   return box;
 }
+
+function receiveDocumentDialog(initial, remember, onApply) {
+  let data = initial, selected, reading = false, save;
+  const file = inp("file", "", { accept: ".pdf,.jpg,.jpeg,.png,.webp", hidden: true });
+  const chooseFile = btn(tr("PDF veya fotoğraf seç…"), "upload", "", () => file.click());
+  const page = sel([], "", { "aria-label": tr("Belge sayfası") });
+  const image = h("img", { class: "receipt-document-image", alt: tr("Belge önizlemesi"), hidden: true });
+  const text = h("pre", { class: "receipt-document-text" });
+  const transcript = h("details", { hidden: true }, h("summary", { text: tr("Okunan metin") }), text);
+  const rows = h("div", { class: "receipt-document-rows" });
+  const status = h("div", { class: "muted small", role: "status" });
+  const warning = h("div", { class: "muted small" });
+  const quantity = inp("number", "", { min: 0.001, max: 1e7, step: 0.001, "aria-label": t("qty") });
+  const quantityField = h("label", { class: "receipt-document-quantity", hidden: true },
+    h("span", { text: t("qty") }), quantity);
+  const line = h("div", { class: "muted small" });
+  const sync = () => { save.disabled = reading || !selected || !quantity.value || !quantity.validity.valid; };
+  quantity.addEventListener("input", sync);
+
+  function showPage() {
+    const active = data.pages[Number(page.value) - 1];
+    image.hidden = transcript.hidden = !active;
+    if (active) image.src = "data:image/jpeg;base64," + active.image;
+    else image.removeAttribute("src");
+    text.textContent = active?.text || "";
+    warning.textContent = tr(active?.warning || "");
+  }
+  page.addEventListener("change", showPage);
+  function draw() {
+    selected = null;
+    line.textContent = "";
+    quantityField.hidden = true;
+    page.replaceChildren(...data.pages.map(p => h("option", { value: p.number, text: tr("Sayfa") + " " + p.number })));
+    page.hidden = !data.pages.length;
+    const choices = data.rows.map(row => {
+      const choice = h("button", { type: "button", class: "operation-product-option", "aria-pressed": "false", onclick: () => {
+        for (const button of rows.children) button.setAttribute("aria-pressed", String(button === choice));
+        selected = row;
+        page.value = String(row.page);
+        showPage();
+        line.textContent = row.line;
+        quantityField.hidden = false;
+        quantity.step = row.decimals ? 0.001 : 1;
+        quantity.min = quantity.step;
+        quantity.value = row.qty ?? "";
+        sync();
+      } }, h("strong", { text: row.name }), h("span", { class: "muted",
+        text: [row.sku, tr("Sayfa") + " " + row.page, row.qty == null ? "—" : fmt(row.qty) + " " + tr(row.unit)].join(" · ") }));
+      return choice;
+    });
+    if (data.pages.length && !choices.length) choices.push(h("p", { class: "muted", text: tr("Belgede kayıtlı bir ürün kodu bulunamadı.") }));
+    rows.replaceChildren(...choices);
+    showPage();
+    sync();
+  }
+  file.addEventListener("change", async () => {
+    const choice = file.files[0];
+    if (!choice || reading) return;
+    if (choice.size > 16 * 1024 * 1024) {
+      status.textContent = tr("16 MB veya daha küçük bir belge seçin.");
+      return;
+    }
+    reading = file.disabled = chooseFile.disabled = true;
+    sync();
+    status.textContent = tr("Belge okunuyor…");
+    try {
+      const result = await api("w/receive_document", { file: await fileB64(choice) });
+      if (!modal.box.isConnected) return;
+      data = result;
+      remember(data);
+      status.textContent = "";
+      draw();
+    } catch (error) { status.textContent = error.message; }
+    finally { reading = file.disabled = chooseFile.disabled = false; file.value = ""; sync(); }
+  });
+  const modal = dialog(tr("Mal kabul belgesi"), h("div", { class: "col" },
+    h("p", { class: "muted", text: tr("İrsaliye, packing list veya fatura") }),
+    h("div", { class: "bar" }, chooseFile, file), status,
+    h("div", { class: "receipt-document-review" },
+      h("div", { class: "col receipt-document-preview" }, page, image, warning, transcript),
+      h("div", { class: "col" }, rows, line, quantityField))),
+    [{ text: tr("Mal Geldi formuna aktar"), icon: "check", onclick: () => onApply(selected.id, Number(quantity.value)) }], true);
+  save = modal.box.querySelector(".dlg-actions .btn:last-child");
+  draw();
+}
+
 async function opReceive(left, side, out, showInfo, done) {
   let P = null, D = null;
+  let documentReview = { pages: [], rows: [] };
   const combo = productCombo("receive", p => look({ id: p.id }));
   const qty = inp("number", 1, { min: 0, step: "any" });
   const qtyBox = withUnit(qty, tr("adet"));
@@ -933,9 +1020,16 @@ async function opReceive(left, side, out, showInfo, done) {
       shelfNote.textContent = D.free.length ? t("shelfNew") : t("noFreeShelfNote");
     }
     showInfo(P.id); sum();
+    return true;
   };
   sum();
-  left.append(scanInput(t("scanRecv"), code => look({ code })), recentBar, numRows([[t("fProduct"), combo],
+  const documents = btn(tr("Belgeyi oku…"), "upload", "", () => receiveDocumentDialog(documentReview,
+    result => { documentReview = result; }, async (id, quantity) => {
+      if (!await look({ id })) throw new Error(tr("Belge satırı forma aktarılamadı."));
+      qty.value = quantity;
+      sum();
+    }));
+  left.append(scanInput(t("scanRecv"), code => look({ code })), h("div", { class: "bar" }, documents), recentBar, numRows([[t("fProduct"), combo],
     [t("qty"), qtyCtrl], [t("fShelf"), h("div", {}, shelfSel, shelf, dl, shelfNote)],
     [t("fExpiry"), h("div", { class: "bar" }, expSel, exp, expQuick, noExpiry)]]),
     summary, out, save);
@@ -1920,7 +2014,7 @@ ROUTES.products = async (root, openId) => {
   })) : null;
   if (actB) actB.disabled = true;
   header(root, "products", can("catalog") ? [can("ifs") ? btn(t("ifsApproval"), "check", "", () => ifsApproval(() => load())) : null, excelImportButton("products", t("importX"), () => load()), btn(t("categories"), "tag", "", () => go("#/picklists/categories")),
-    btn(tr("Google AI ile araştır"), "search", "", () => batchEnrichDialog(() => load())),
+    btn(tr("Ürünleri araştır"), "search", "", () => batchEnrichDialog(() => load())),
     xl, editB, actB, btn(t("newProduct"), "plus", "primary", () => productEdit(null))] : [xl]);
   live(() => load());                  // data saved elsewhere: reload
   const drawRows = () => {
@@ -2057,7 +2151,7 @@ async function productEdit(id, keep = {}) {
     h("div", { class: "row" }, h("div", { class: "col" }, card(t("basic"), null, [], form([[t("name") + " *", name], [t("category") + " *", catPicker],
       [t("brand"), picklistControl("brand", brand)],
       [t("modelL"), h("div", { class: "bar product-model-search" }, code, browse,
-        btn(tr("Google AI Arama"), "search", "", () => openProductAiModal({
+        btn(tr("Ürün araştır"), "search", "", () => openProductAiModal({
           name: name.value, brand: brand.value, code: code.value, description: desc.value,
           category_id: cat.value || null, unit: unit.value, specs: (() => { try { return specs.value(); } catch (_) { return {}; } })(),
         }, res => {
@@ -2126,9 +2220,10 @@ function openProductAiModal(product, onApply) {
   let entries = [], latest = null, busy = false, apply;
   const status = h("p", { class: "muted small", role: "status" });
   const prompt = h("textarea", { rows: 4, readonly: true, "aria-label": tr("Hazır araştırma sorgusu") });
-  const paste = h("textarea", { rows: 4, placeholder: tr("Google AI Arama’nın yanıtını buraya yapıştırın.") });
+  const paste = h("textarea", { rows: 4, placeholder: tr("Araştırma yanıtını buraya yapıştırın.") });
   const preview = h("div", { class: "col" });
-  const search = h("a", { class: "btn", target: "_blank", rel: "noopener", text: tr("Google AI Arama’yı aç") });
+  const search = h("a", { class: "btn", target: "_blank", rel: "noopener noreferrer", text: tr("Google AI Arama’yı aç") });
+  const chatgpt = h("a", { class: "btn", target: "_blank", rel: "noopener noreferrer", text: tr("ChatGPT’yi aç") });
   const copy = btn(tr("Sorguyu kopyala"), "copy", "", async () => {
     if (!prompt.value) return;
     prompt.focus();
@@ -2176,9 +2271,9 @@ function openProductAiModal(product, onApply) {
     } catch (error) { status.textContent = error.message; }
     finally { busy = false; sync(); }
   });
-  const modal = dialog(tr("Google AI Arama ile ürün araştır"), h("div", { class: "col" },
-    h("p", { class: "muted", text: tr("Hazır sorguyu Google AI Arama’da çalıştırın. Yanıtı buraya yapıştırıp aktarılacak alanları seçin.") }),
-    prompt, h("div", { class: "bar" }, search, copy,
+  const modal = dialog(tr("Ürün araştır"), h("div", { class: "col" },
+    h("p", { class: "muted", text: tr("Hazır sorguyu Google AI Arama veya ChatGPT’de çalıştırın. Yanıtı yapıştırıp aktarılacak alanları seçin.") }),
+    prompt, h("div", { class: "bar" }, copy, search, chatgpt,
       btn(tr("Malzemeyi ve özellikleri sor"), "search", "", () => openProductQuestion(product))),
     paste, h("div", { class: "bar" }, parse), status, preview), [{
     text: tr("Seçilenleri forma uygula"), icon: "check", onclick: () => {
@@ -2203,6 +2298,7 @@ function openProductAiModal(product, onApply) {
   api("w/ai_prompt", product).then(result => {
     prompt.value = result.prompt;
     search.href = result.search_url;
+    chatgpt.href = result.chatgpt_url;
   }).catch(error => { status.textContent = error.message; });
 }
 
@@ -2214,7 +2310,8 @@ function openProductQuestion(product) {
   const question = h("textarea", { rows: 3, maxlength: 1000, "aria-label": tr("Sorunuz"),
     placeholder: tr("Örn. Gövde malzemesini nasıl doğrularım? Bu değer çalışma sıcaklığına göre değişir mi?") });
   const prompt = h("textarea", { rows: 4, readonly: true, hidden: true, "aria-label": tr("Hazır sorgu") });
-  const browser = h("a", { class: "btn", target: "_blank", rel: "noopener", text: tr("Google AI Arama’yı aç") });
+  const browser = h("a", { class: "btn", target: "_blank", rel: "noopener noreferrer", text: tr("Google AI Arama’yı aç") });
+  const chatgpt = h("a", { class: "btn", target: "_blank", rel: "noopener noreferrer", text: tr("ChatGPT’yi aç") });
   const request = () => api("w/ai_product_question", { ...product, field: topic.value, question: question.value });
   let revision = 0;
   const refresh = async () => {
@@ -2229,6 +2326,7 @@ function openProductQuestion(product) {
         })));
       }
       browser.href = result.search_url;
+      chatgpt.href = result.chatgpt_url;
       const attrs = [["Ne anlama gelir?", tr(result.meaning)], ["Neye göre değişir?", tr(result.depends)],
         ["Nereden doğrulanır?", tr(result.verify)], ["Uygun değer nasıl seçilir?", tr(result.selection)]];
       if (result.saved != null && result.saved !== "") attrs.unshift(["Karttaki değer", String(result.saved)]);
@@ -2248,7 +2346,7 @@ function openProductQuestion(product) {
   });
   dialog(tr("Malzemeyi ve özellikleri sor"), h("div", { class: "col" },
     h("label", { class: "col" }, tr("Özellik veya konu"), topic), guide, question,
-    h("div", { class: "bar" }, copy, browser), prompt, status), [], true);
+    h("div", { class: "bar" }, copy, browser, chatgpt), prompt, status), [], true);
   refresh();
 }
 
@@ -2281,7 +2379,7 @@ function batchEnrichDialog(onDone) {
     } catch (error) { status.textContent = error.message; }
     finally { load.disabled = false; }
   });
-  dialog(tr("Google AI Arama ile ürünleri incele"), h("div", { class: "col" }, h("div", { class: "bar" }, scope, load),
+  dialog(tr("Ürünleri araştır"), h("div", { class: "col" }, h("div", { class: "bar" }, scope, load),
     status, list), [{ text: tr("Onaylananları kaydet"), icon: "check", onclick: async () => {
     if (!reviewed.size) return false;
     await act("ai_batch_apply", { items: [...reviewed.values()] });

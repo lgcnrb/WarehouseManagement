@@ -97,7 +97,7 @@ def question_prompt(product, categories, field, question=""):
     identity = "\n".join(f"{title}: {' '.join(str(product.get(k) or '').split())[:200] or 'belirtilmedi'}"
                          for title, k in (("Ürün", "name"), ("Marka", "brand"), ("Üretici kodu", "code")))
     return (
-        "Endüstriyel yedek parça için Türkçe teknik açıklama yaz.\n"
+        "Web’de üretici kaynaklarını ara ve endüstriyel yedek parça için Türkçe teknik açıklama yaz.\n"
         f"{identity}\nKategori: {category or 'belirtilmedi'}\nKonu: {label}\n"
         f"Soru: {str(question or '').strip()[:1000] or 'Bu nedir, özellikleri neye göre değişir ve nereden doğrulanır?'}\n\n"
         "Yanıtı kısa başlıklarla düzenle: Ne anlama gelir? Neye göre değişir? Nereden doğrularım? "

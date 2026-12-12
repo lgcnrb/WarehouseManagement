@@ -1,6 +1,12 @@
 # Sürüm notları
 
-**Sürüm 2.0.21**
+**Sürüm 2.0.22**
+
+## 2.0.22
+
+- Mal Geldi ekranında irsaliye, packing list ve faturaları önizleyin. PDF metnini okuyun ve desteklenen Windows bilgisayarlarda fotoğraftaki yazıyı tanıyın.
+- Eşleşen ürün kodunu ve belge miktarını kontrol edip normal mal kabul formuna aktarın. Stok, mal kabulü kaydedince değişir.
+- Ürün araştırması için API anahtarı olmadan tarayıcıda ChatGPT veya Google AI Arama’yı açın.
 
 ## 2.0.21
 
