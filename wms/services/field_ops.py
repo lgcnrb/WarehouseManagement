@@ -29,18 +29,26 @@ class FieldError(Exception):
 
 
 # ---------------------------------------------------------------- lookup
-def search_products(s: Session, text: str = "", limit: int = 40) -> list[dict]:
+def search_products(s: Session, text: str = "", limit: int = 40, operation: str = "") -> list[dict]:
     """Product list with the quantities per warehouse (for the search box)."""
     from .reports import tr_lower
     t = tr_lower(text.strip())
     tot = _wh_totals(s)
     out = []
+    if operation and operation not in (*OPS, "receive"):
+        raise FieldError("Bilinmeyen işlem")
     for p in catalog.list_products(s):
         if t and t not in tr_lower(f"{p['sku']} {p['brand']} {p['code']} {p['name']} {p['category']}"):
             continue
         q = tot.get(p["id"], {})
+        ana, kucuk, area = (q.get(wh, 0) for wh in ("ANA", "KUCUK", "ALAN"))
+        if operation and not {
+            "receive": True, "transfer": ana + kucuk > 0, "area_out": kucuk > 0,
+            "issue": ana + kucuk + area > 0, "area_close": area > 0,
+        }[operation]:
+            continue
         out.append({"id": p["id"], "sku": p["sku"], "name": p["name"], "brand": p["brand"], "code": p["model"], "model": p["model"],
-                    "unit": p["unit"], "ana": q.get("ANA", 0), "kucuk": q.get("KUCUK", 0), "area": q.get("ALAN", 0)})
+                    "unit": p["unit"], "ana": ana, "kucuk": kucuk, "area": area})
         if len(out) >= limit:
             break
     return out

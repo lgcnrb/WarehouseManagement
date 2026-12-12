@@ -10,6 +10,7 @@ Each handler is (s, user, p) → JSON-ready data. The page permission in the reg
 catalog / count services check their own permission again (authz) and every business rule (flow, assigned shelves,
 lots, ledger seal) — the web cannot do anything the desktop would refuse. Quantities only: never price / value."""
 import base64
+import math
 import re
 import tempfile
 import uuid
@@ -207,6 +208,35 @@ def catalog_list(s, user, p):
 def stock_list(s, user, p):
     from . import web_views
     return web_views.stock_rows(s, p.get("q", ""), p.get("wh", ""), 1500)
+
+
+@read("stock_correction", "stock_correct")
+def stock_correction(s, user, p):
+    pid = _i(p, "id")
+    locations = stock.correction_locations(s, pid)
+    product = s.get(Product, pid)
+    return {"sku": product.sku, "name": product.name, "unit": product.unit,
+            "decimals": units.decimals_for(product.unit), "has_expiry": product.has_expiry,
+            "locations": locations}
+
+
+@write("stock_correct", "stock_correct")
+def stock_correct(s, user, p):
+    pid = _i(p, "id")
+    address, batch, reason = p.get("address"), p["batch"], p.get("reason")
+    if not isinstance(address, str) or not isinstance(reason, str) or (batch is not None and not isinstance(batch, str)):
+        raise PageError("Geçersiz istek")
+    try:
+        quantity, expected = (float(str(p[key]).replace(",", ".")) for key in ("quantity", "expected"))
+    except ValueError:
+        raise PageError("Geçerli bir stok miktarı girin.") from None
+    if any(not math.isfinite(n) or n < 0 or n > 1e12 for n in (quantity, expected)):
+        raise PageError("Geçerli bir stok miktarı girin.")
+    expiry = date.fromisoformat(p["expiry"]) if p.get("expiry") else None
+    result = stock.correct_stock(s, pid, address, batch, units.norm(quantity), units.norm(expected), reason, expiry)
+    if result is None:
+        raise PageError("Miktar değişmedi.")
+    return {"movement_id": result.id, "text": "Stok düzeltmesi kaydedildi."}
 
 
 @read("part_quantities")

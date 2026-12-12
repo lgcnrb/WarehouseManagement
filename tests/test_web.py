@@ -72,6 +72,56 @@ def test_stock_rows_filter_the_line_side_store(web):
         assert {row["wh"]: row["qty"] for row in result["rows"]} == expected
 
 
+def test_mobile_operation_product_search_applies_scope_before_result_limit(web):
+    srv, engine, pid, _, _ = web
+    with session_scope(engine) as s:
+        small = catalog.save_product(s, None, {"code": "6204-S", "name": "Rulman küçük depo"}).id
+        stock.receive(s, small, 3, "KUCUK", user="admin")
+    client = Client(srv)
+    assert client.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 200
+    status, rows, _ = client.req("/api/products?q=6204&operation=area_out&limit=1")
+    assert status == 200
+    assert [(row["id"], row["ana"], row["kucuk"]) for row in rows] == [(small, 0, 3)]
+    status, rows, _ = client.req("/api/products?q=6204&operation=receive")
+    assert status == 200 and {row["id"] for row in rows} == {pid, small}
+
+
+def test_web_stock_correction_requires_admin_and_checks_lot_balance(web):
+    srv, engine, pid, lot, changes = web
+    with session_scope(engine) as s:
+        s.scalar(select(User).where(User.username == "admin")).web_access = True
+        stock.add_location(s, "ANA:B1-1")
+    operator, admin = Client(srv), Client(srv)
+    endpoint = f"/api/r/stock_correction?id={pid}"
+    save = "/api/w/stock_correct"
+    correction = {"id": pid, "address": "ANA:A1-1", "batch": lot,
+                  "quantity": 6, "expected": 10, "reason": "Shelf check"}
+    assert operator.req(endpoint)[0] == 401
+    assert operator.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 200
+    assert operator.req(endpoint)[0] == operator.req(save, correction)[0] == 400
+    assert admin.req("/api/login", {"username": "admin", "password": "admin12345"})[0] == 200
+    status, result, _ = admin.req(endpoint)
+    assert status == 200
+    locations = {row["address"]: row for row in result["locations"]}
+    assert set(locations) == {"ANA:A1-1", "ANA:GIRIS", stock.SMALL_STOCK}
+    assert locations["ANA:A1-1"]["lots"][0]["qty"] == 10
+    assert locations[stock.SMALL_STOCK]["lots"] == []
+    for invalid in ({"expected": 9}, {"reason": ""}, {"quantity": "nan"}, {"quantity": -1},
+                    {"address": "ANA:KARANTINA"}, {"expiry": "2030-01-01"}, {"quantity": 10}):
+        assert admin.req(save, dict(correction, **invalid))[0] == 400
+    assert not changes
+    status, result, _ = admin.req(save, correction)
+    assert status == 200 and result["movement_id"]
+    assert admin.req(save, correction)[0] == 400  # the old 10-unit snapshot cannot be saved twice
+    assert admin.req(save, dict(correction, address=stock.SMALL_STOCK, batch=None, expected=0, quantity=2))[0] == 200
+    assert len(changes) == 2
+    with session_scope(engine) as s:
+        rows = {row["location"]: row["qty"] for row in stock.stock_rows(s, pid)}
+        assert rows == {"ANA:A1-1": 6, stock.SMALL_STOCK: 2}
+        movement = s.get(Movement, result["movement_id"])
+        assert (movement.ref, movement.user, movement.note, movement.qty) == (stock.CORRECTION_REF, "admin", "Shelf check", 4)
+
+
 def test_part_quantities_show_separate_store_amounts_and_search_names(web):
     srv, eng, pid, _, _ = web
     with session_scope(eng) as s:

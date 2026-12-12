@@ -313,8 +313,11 @@ function heatGrid(d) {
 
 // ================================================================ Stok
 ROUTES.part_quantities = async root => {
-  let page = 0, revision = 0, loaded = false;
+  const state = rememberList(root, "part_quantities");
+  const savedScroll = state.scroll || 0;
+  let page = state.page || 0, revision = 0, loaded = false;
   const search = srch(t("partSearch"));
+  search.input.value = state.q || "";
   search.input.setAttribute("aria-label", t("partSearch"));
   search.classList.add("part-quantities-search");
   search.input.addEventListener("input", debounce(resetPage, 130));
@@ -395,7 +398,7 @@ ROUTES.part_quantities = async root => {
   function draw(result) {
     lastResult = result;
     const { rows, total, page_size: pageSize, filters } = result;
-    page = result.page;
+    state.page = page = result.page;
     syncOptions(warehouse, filters.warehouse);
     syncOptions(sort, filters.sort);
     syncOptions(photoStatus, filters.photo);
@@ -447,17 +450,22 @@ ROUTES.part_quantities = async root => {
       counts.length ? h("dl", {}, ...counts.map(([, name, value]) => quantity(t(name), value))) : null);
   }
 
-  async function load(targetPage = page) {
+  async function load(targetPage = page, restore = false) {
     const current = ++revision;
     if (!minMain.reportValidity() || !minSmall.reportValidity()) return false;
-    const params = { q: search.input.value, warehouse: warehouse.value, sort: sort.value, category: category.value,
-      brand: brand.value, photo: photoStatus.value, min_main: minMain.value, min_small: minSmall.value, page: targetPage };
+    const filters = { q: search.input.value, warehouse: warehouse.value, sort: sort.value, category: category.value,
+      brand: brand.value, photo: photoStatus.value, min_main: minMain.value, min_small: minSmall.value };
+    Object.assign(state, filters);
+    state.page = targetPage;
+    state.labels = Object.fromEntries(Object.entries({ warehouse, sort, category, brand, photo: photoStatus })
+      .map(([key, control]) => [key, control.selectedOptions[0]?.text]));
     try {
-      const result = await rd("part_stock_catalog", params);
+      const result = await rd("part_stock_catalog", { ...filters, page: targetPage });
       if (current !== revision || !root.isConnected) return false;
       draw(result);
       loaded = true;
       feedback.hidden = true;
+      if (restore) root.scrollTop = savedScroll;
       return true;
     } catch (error) {
       if (current === revision && root.isConnected) {
@@ -469,8 +477,10 @@ ROUTES.part_quantities = async root => {
   }
 
   const field = (key, control) => h("label", {}, h("span", { text: t(key) }), control);
-  header(root, "part_quantities", [h("div", { class: "part-view-controls" },
-    field("partColumns", columns), field("partPhotoSize", photoSize), fields)]).classList.add("part-quantities-header");
+  const view = h("details", { class: "part-display", open: !matchMedia("(max-width: 640px)").matches },
+    h("summary", { class: "btn" }, ic("sliders"), tr("Görünüm")),
+    h("div", { class: "part-view-controls" }, field("partColumns", columns), field("partPhotoSize", photoSize), fields));
+  header(root, "part_quantities", [view]).classList.add("part-quantities-header");
   const advanced = h("div", { id: "part-advanced", class: "part-filter-fields", hidden: true },
     field("partCategory", category), field("partBrand", brand), field("partPhoto", photoStatus),
     field("partMinMain", minMain), field("partMinSmall", minSmall));
@@ -490,37 +500,69 @@ ROUTES.part_quantities = async root => {
   const filters = h("div", { class: "part-filters" }, h("div", { class: "part-filter-row" }, search,
     field("partWarehouse", warehouse), field("partSort", sort), h("div", { class: "bar part-filter-actions" }, toggle, reset)), advanced);
   root.append(filters, feedback, grid, footer);
+  for (const [key, control] of Object.entries({ warehouse, sort, category, brand, photo: photoStatus })) {
+    if (state[key] === undefined || state[key] === control.value) continue;
+    if (!Array.from(control.options).some(option => option.value === state[key]))
+      control.append(h("option", { value: state[key], text: state.labels?.[key] || state[key] }));
+    control.value = state[key];
+  }
+  minMain.value = state.min_main || "";
+  minSmall.value = state.min_small || "";
+  if (state.category || state.brand || state.photo || state.min_main || state.min_small) {
+    advanced.hidden = false;
+    toggle.setAttribute("aria-expanded", "true");
+  }
   live(load);
-  await load();
+  await load(page, true);
 };
 
 ROUTES.stock = (root, query = "") => {
-  let wh = "", q = query;
+  const state = rememberList(root, "stock/" + query);
+  const savedScroll = state.scroll || 0;
+  let wh = state.wh || "", q = state.q ?? query, lastFilter;
   let sequence = 0;
-  const xl = linkBtn(t("excelOut"), "download", "/api/x/stock");
+  const xl = linkBtn(h("span", { text: t("excelOut") }), "download", "/api/x/stock", "stock-export");
+  xl.title = t("excelOut");
+  xl.setAttribute("aria-label", xl.title);
   const info = h("span", { class: "muted" });
   const feedback = h("div", { hidden: true });
   const warehouseNames = { ANA: t("ana"), KUCUK: t("kucuk"), EKIPMAN: t("ekipman") };
+  const canCorrect = can("stock_correct");
   const tb = table([{ t: t("place"), b: 1 }, { t: t("stockWarehouse") }, { t: t("typeCol") }, { t: t("stockCode"), b: 1 },
     { t: t("product"), wrap: 1 },
-    { t: t("qty"), n: 1, b: 1 }, { t: t("unit") }, { t: t("lot") }, { t: t("brand") }, { t: t("maker") }, { t: t("category") }], [],
-    { select: "single", empty: t("emptyStockFilter"), onOpen: k => productInfo(k.split("|")[0]) });
+    { t: t("qty"), n: 1, b: 1 }, { t: t("unit") }, { t: t("lot") }, { t: t("brand") }, { t: t("maker") }, { t: t("category") },
+    ...(canCorrect ? [{ t: "" }] : [])], [],
+    { select: "single", empty: t("emptyStockFilter"), onOpen: k => productInfo(k.split("|")[0]),
+      batchSize: matchMedia("(max-width: 640px)").matches ? 30 : undefined,
+      sort: state.sort, desc: state.desc, onSort: (column, asc) => Object.assign(state, { sort: column, desc: !asc }),
+      visibleRows: state.visibleRows, onMore: count => { state.visibleRows = count; } });
   tb.el.classList.add("stock-results");
   live(() => load());                  // data saved elsewhere: reload
-  const load = async () => {
+  const load = async (restore = false) => {
+    if (!root.isConnected) return false;
     const revision = ++sequence, filters = { q, wh };
+    const filterKey = JSON.stringify(filters);
+    const changed = !restore && lastFilter !== filterKey;
+    lastFilter = filterKey;
+    Object.assign(state, filters);
+    if (changed) state.visibleRows = 0;
     xl.removeAttribute("href");
     feedback.hidden = true;
+    if (changed) {
+      info.textContent = t("loading");
+      tb.el.inert = true;
+    }
     let d;
     try { d = await rd("stock_rows", filters); }
     catch (error) {
-      if (revision !== sequence) return;
+      if (revision !== sequence || !root.isConnected) return false;
       feedback.replaceChildren(retryState(t("pageUnavailable"), error.message, load));
-      feedback.hidden = false; tb.el.hidden = true; info.textContent = "";
-      return;
+      feedback.hidden = false; tb.el.hidden = true; tb.el.inert = false; info.textContent = "";
+      return false;
     }
-    if (revision !== sequence) return;
+    if (revision !== sequence || !root.isConnected) return false;
     tb.el.hidden = false;
+    tb.el.inert = false;
     xl.href = "/api/x/stock?" + new URLSearchParams(filters);
     const totals = new Map();
     if (d.rows.length === d.count) for (const r of d.rows) totals.set(r.unit, (totals.get(r.unit) || 0) + r.qty);
@@ -528,18 +570,36 @@ ROUTES.stock = (root, query = "") => {
     info.textContent = d.rows.length < d.count ? `${fmt(d.rows.length)} / ${fmt(d.count)} ${t("records")} · ${t("exportIncludesAll")}`
       : [`${fmt(d.count)} ${t("records")}`, ...detail.slice(0, 3)].join(" · ") + (detail.length > 3 ? " …" : "");
     info.title = detail.join("\n");
-    tb.setRows(d.rows.map(r => ({ key: `${r.product_id}|${r.location}|${r.batch || ""}`, cells: [
-      { t: r.location, cls: "stock-address-cell" }, { t: warehouseNames[r.wh] || tr(r.wh), cls: "stock-warehouse-cell" },
-      tr(r.kind_name), r.sku, { v: r.name, cls: "stock-product-cell",
-        node: h("button", { type: "button", class: "stock-product-link", text: r.name,
-          onclick: e => { if (e.detail < 2) productInfo(r.product_id); } }) },
-      { t: fmt(r.qty), v: r.qty, cls: "stock-quantity-cell" }, tr(r.unit), r.batch || "—", clip(r.brand), clip(modelOf(r)),
-      tr(r.category) || "—"] })), true);
+    tb.setRows(d.rows.map(r => {
+      const eligible = r.wh === "ANA" && ["NORMAL", "GIRIS"].includes(r.kind) || r.location === "KUCUK:STOK";
+      const unit = tr(r.unit);
+      const key = `${r.product_id}|${r.location}|${r.batch || ""}`;
+      return { key, cells: [
+        { t: r.location, cls: "stock-address-cell" + (r.wh === "KUCUK" ? " stock-secondary-cell" : "") },
+        { t: warehouseNames[r.wh] || tr(r.wh), cls: "stock-warehouse-cell" },
+        { t: tr(r.kind_name), cls: "stock-secondary-cell" },
+        { t: r.sku, cls: "stock-secondary-cell" },
+        { v: r.name, cls: "stock-product-cell", node: () => h("button", { type: "button", class: "stock-product-link",
+          onclick: e => { if (e.detail < 2) productInfo(r.product_id); } },
+          h("span", { text: r.name }), h("small", { class: "stock-mobile-only", text: r.sku })) },
+        { v: r.qty, cls: "stock-quantity-cell",
+          node: () => h("span", {}, fmt(r.qty), h("small", { class: "stock-mobile-only", text: " " + unit })) },
+        { t: unit, cls: "stock-secondary-cell" }, { t: r.batch || "—", cls: "stock-lot-cell" },
+        { ...clip(r.brand), cls: "ell stock-secondary-cell" }, { ...clip(modelOf(r)), cls: "ell stock-secondary-cell" },
+        { t: tr(r.category) || "—", cls: "stock-secondary-cell" },
+        ...(canCorrect ? [{ cls: "stock-action-cell" + (eligible ? "" : " stock-secondary-cell"),
+          node: eligible ? () => btn(tr("Stok düzelt"), "edit", "ghost", () => stockCorrection(r.product_id,
+            { location: r.location, batch: r.batch }, load)) : null }] : [])
+      ] };
+    }), true, changed);
+    if (restore) root.scrollTop = savedScroll;
+    return true;
   };
   const search = srch(t("stockSearch"), v => { q = v; load(); });
+  search.input.setAttribute("aria-label", t("stockSearch"));
   search.input.value = q;
-  header(root, "stock", [xl]);
-  const warehouses = seg([["", t("all")], ...Object.entries(warehouseNames)], "", v => { wh = v; load(); });
+  header(root, "stock", [xl]).classList.add("stock-header");
+  const warehouses = seg([["", t("all")], ...Object.entries(warehouseNames)], wh, v => { wh = v; load(); });
   warehouses.classList.add("stock-warehouses");
   warehouses.setAttribute("role", "group");
   warehouses.setAttribute("aria-label", t("stockWarehouses"));
@@ -547,9 +607,10 @@ ROUTES.stock = (root, query = "") => {
     q = wh = warehouses.value = search.input.value = ""; warehouses.redraw(); load();
   });
   info.setAttribute("role", "status");
-  root.append(h("div", { class: "bar stock-filters" }, warehouses, search, reset, info), card(null, null, null, feedback, tb.el));
+  root.append(h("div", { class: "bar stock-filters" }, warehouses, search, h("div", { class: "bar stock-filter-meta" }, info, reset)),
+    card(null, null, null, feedback, tb.el));
   root.lastChild.classList.add("fill");
-  return load();
+  return load(true);
 };
 
 // ================================================================ İşlemler (4 adım, masaüstündeki form + sağ liste + ürün bilgisi)
@@ -620,6 +681,7 @@ const SCOPE = {
   area_close: [p => p.area > 0, p => `alanda ${fmt(p.area)} ${tr(p.unit)}`],
 };
 function productCombo(scope, onPick) {
+  if (matchMedia("(max-width: 640px)").matches) return mobileOperationProduct(scope, onPick);
   const [ok, where] = SCOPE[scope] || SCOPE.receive;
   const box = sel([]);
   let items = [];
@@ -858,7 +920,7 @@ async function opReceive(left, side, out, showInfo, done) {
     noExpiry.hidden = P.has_expiry !== false;
     expSel.hidden = !noExpiry.hidden;
     expQuick.hidden = !noExpiry.hidden;
-    combo.setId(P.id);
+    combo.setId(P.id, P);
     qtyBox.setUnit(tr(P.unit)); qty.step = P.whole ? 1 : "any";
     if (D.defined.length) {
       shelfSel.replaceChildren(...D.defined.map(a => h("option", { value: a, text: a }))); shelfSel.hidden = false; shelf.hidden = true;
@@ -1085,7 +1147,7 @@ async function opField(op, left, side, out, showInfo, done, preset) {
       { op, id: P.id, qty: q, src: from.value, dst: to.value, batch: batch.value });
   };
   const applyPick = async r => {
-    P = r.product; SRC = r.sources; prodBtn.setId(P.id);
+    P = r.product; SRC = r.sources; prodBtn.setId(P.id, P);
     from.replaceChildren(...locs().map(l => h("option", { value: l, text: `${l}   (${fmt(SRC.filter(s => s.location === l).reduce((a, s) => a + s.qty, 0))} ${tr(P.unit)})` })));
     if (r.location) from.value = r.location;
     fillLots();
@@ -1146,7 +1208,7 @@ async function opField(op, left, side, out, showInfo, done, preset) {
       reservationAck = "";
       const r = await submitField(values);
       rememberRecentProduct(P); recentBar.draw();
-      toast(r.text, "ok"); refreshShell(); const code = P.sku; P = null; await prodBtn.reload();
+      toast(r.text, "ok"); refreshShell(); const code = P.sku; P = null; await prodBtn.reload?.();
       await byCode(code); done(r, lotsBox(r.new_lots), transferShelves); loadSide(); }
     catch (e) { out.replaceChildren(msg("err", e.message)); }
     finally { busy = false; qtyCtrl?.sync(); sum(); }

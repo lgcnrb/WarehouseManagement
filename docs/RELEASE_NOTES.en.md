@@ -1,6 +1,12 @@
 # Release notes
 
-**Version 2.0.20**
+**Version 2.0.21**
+
+## 2.0.21
+
+- Correct lot quantities on the web with an administrator account. See the difference and enter a reason before saving.
+- Browse mobile stock cards while keeping each warehouse's quantity visible. Returning to a list restores its filters and position.
+- Find eligible products by name or code in mobile warehouse operations. Dialogs adapt when the on-screen keyboard opens.
 
 ## 2.0.20
 

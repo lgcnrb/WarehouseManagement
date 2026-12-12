@@ -2,6 +2,12 @@
 
 Newest first. "Schema N" means the database is upgraded to version N automatically on the first start, after a backup.
 
+## 2.0.21
+
+- Administrators can correct individual lots from the web stock list and product card. The form shows the current quantity and difference, requires a reason, and checks that the stock has not changed before saving.
+- Mobile stock lists load in smaller batches and restore filters and scroll position when users return.
+- Mobile warehouse operations have a searchable product picker and adapt their dialogs when the on-screen keyboard opens.
+
 ## 2.0.20
 
 - Omit the source section when a Google AI Search response contains no links.

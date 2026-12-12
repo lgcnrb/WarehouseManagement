@@ -306,6 +306,15 @@ function form(rows) {                                    // QFormLayout: label |
 function table(cols, rows, opts = {}) {
   const tb = h("tbody"), wrap = h("div", { class: "tbl" + (opts.cap ? " cap" : "") });
   let sortCol = opts.sort ?? -1, asc = !opts.desc, selected = new Set();
+  const batchSize = opts.batchSize || Infinity;
+  let visibleRows = Math.max(batchSize, opts.visibleRows || 0);
+  const more = Number.isFinite(batchSize) ? btn(tr("Daha fazla göster"), null, "", () => {
+    const firstNewRow = tb.rows.length;
+    visibleRows += batchSize;
+    opts.onMore?.(visibleRows);
+    draw(firstNewRow);
+    tb.rows[firstNewRow]?.focus();
+  }) : null;
   const val = c => isObj(c) ? (c.v ?? c.t) : c;
   const compare = new Intl.Collator(LANG, { numeric: true }).compare;
   let sortedRows;
@@ -319,16 +328,18 @@ function table(cols, rows, opts = {}) {
   };
   const api_ = {};
   const rowKeys = new WeakMap();
-  const draw = () => {
+  const draw = (start = 0) => {
+    if (more) more.hidden = visibleRows >= rows.length;
     if (!rows.length) { tb.replaceChildren(h("tr", {}, h("td", { colspan: cols.length, class: "empty", text: opts.empty || t("noResults") }))); return; }
     const fragment = document.createDocumentFragment();
-    for (const r of sorted()) {
+    for (const r of sorted().slice(start, visibleRows)) {
       const row = h("tr", { class: [r.cls, selected.has(r.key) ? "sel" : "", opts.onOpen || opts.select ? "click" : ""].filter(Boolean).join(" ") },
         r.cells.map((c, i) => {
           const o = isObj(c) ? c : { t: c }, col = cols[i] || {};
           return h("td", { class: [col.n ? "n" : "", col.c ? "c" : "", col.b ? "b" : "", col.wrap ? "wrap" : "", o.cls].filter(Boolean).join(" "), title: o.tip,
             "data-label": col.t || "" },                    // phone: the row is a card, each cell "label  value"
-            o.node || (o.t === "" || o.t === null || o.t === undefined ? "—" : String(o.t)));
+            (typeof o.node === "function" ? o.node() : o.node) ||
+            (o.t === "" || o.t === null || o.t === undefined ? "—" : String(o.t)));
         }));
       rowKeys.set(row, r.key);
       if (opts.onOpen || opts.select) {
@@ -358,7 +369,8 @@ function table(cols, rows, opts = {}) {
       });
       fragment.append(row);
     }
-    tb.replaceChildren(fragment);
+    if (start) tb.append(fragment);
+    else tb.replaceChildren(fragment);
   };
   const ths = cols.map((c, i) => {
     const sort = () => setSort(i, sortCol === i ? !asc : true);
@@ -386,19 +398,22 @@ function table(cols, rows, opts = {}) {
     sortedRows = undefined;
     mark();
     draw();
+    opts.onSort?.(column, ascending);
   }
   mark();
   const foot = opts.foot ? h("tfoot", {}, h("tr", {}, opts.foot.map((c, i) => h("td", { class: cols[i] && cols[i].n ? "n" : "", text: c ?? "", "data-label": (cols[i] && cols[i].t) || "" })))) : null;
   if (sortOptions.length > 1) wrap.append(h("div", { class: "mobile-table-sort", role: "group", "aria-label": t("tableSort") },
     mobileSort, direction));
   wrap.append(h("table", {}, h("thead", {}, h("tr", {}, ths)), tb, foot));
+  if (more) { more.classList.add("table-more"); wrap.append(more); }
   Object.assign(api_, {
     el: wrap,
     selected: () => [...selected],
     selectedRows: () => rows.filter(r => selected.has(r.key)),
     sync: () => opts.onSelect?.(api_.selected()),        // after setRows(rows, true): buttons follow what is still selected
-    setRows: (nr, keep) => {
+    setRows: (nr, keep, resetWindow = false) => {
       rows = nr;
+      if (resetWindow) visibleRows = batchSize;
       sortedRows = undefined;
       if (keep && selected.size) {
         const keys = new Set(rows.map(row => row.key));
@@ -416,13 +431,14 @@ function table(cols, rows, opts = {}) {
 }
 function dialog(title, body, buttons, wide) {           // QDialog: title, body, buttons on the right
   const previous = document.activeElement;
-  const box = h("div", { class: "dlg", role: "dialog", "aria-modal": "true", "aria-label": title });
+  const box = h("div", { class: "dlg", role: "dialog", "aria-modal": "true", "aria-label": title, tabindex: "-1" });
   let pending = false;
   const close = () => {
     if (!box.isConnected) return;
     box.remove();
+    syncDialogLayers();
     box.dispatchEvent(new Event("close"));
-    if (previous?.isConnected) previous.focus();
+    if (previous?.isConnected && !previous.closest("[inert]")) previous.focus({ preventScroll: true });
   };
   const cancel = () => { if (!pending) close(); };
   const closeButton = btn(t("close"), null, "", cancel);
@@ -453,11 +469,22 @@ function dialog(title, body, buttons, wide) {           // QDialog: title, body,
     if (e.key !== "Tab") return;
     const controls = [...box.querySelectorAll("button,input,select,textarea,a[href],[tabindex='0']")].filter(el => !el.disabled && el.getClientRects().length);
     const edge = e.shiftKey ? controls[0] : controls.at(-1);
-    if (document.activeElement === edge) { e.preventDefault(); (e.shiftKey ? controls.at(-1) : controls[0])?.focus(); }
+    if (document.activeElement === edge || document.activeElement === box) {
+      e.preventDefault();
+      (e.shiftKey ? controls.at(-1) : controls[0])?.focus();
+    }
   });
   document.body.append(box);
-  (box.querySelector("input:not([disabled]),select,textarea") || box.querySelector("button"))?.focus();
+  syncDialogLayers();
+  (matchMedia("(pointer: coarse)").matches ? box :
+    box.querySelector("input:not([disabled]),select,textarea") || box.querySelector("button"))?.focus({ preventScroll: true });
   return { close, box };
+}
+function syncDialogLayers() {
+  const dialogs = [...document.querySelectorAll(".dlg")];
+  document.querySelector(".shell").inert = !!dialogs.length;
+  $("skip-nav").inert = !!dialogs.length || !$("scrim").hidden;
+  dialogs.forEach((box, i) => { box.inert = i < dialogs.length - 1; });
 }
 function ask(text, okText) {
   return new Promise(res => {
@@ -470,6 +497,13 @@ function info(title, body) { return dialog(title, body, []); }
 // ---------------------------------------------------------------- shell + router
 let ME = null, SHELL = null;
 const ROUTES = {};
+const LIST_VIEWS = new Map();
+function rememberList(root, key) {
+  if (!LIST_VIEWS.has(key)) LIST_VIEWS.set(key, {});
+  const state = LIST_VIEWS.get(key);
+  root.addEventListener("scroll", () => { state.scroll = root.scrollTop; }, { passive: true });
+  return state;
+}
 const ALIAS = { product: "products", count: "stock_adjust", machine: "machines", op: "operations", report: "reports" };
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener("hashchange", () => render());
@@ -530,6 +564,7 @@ function setNavGroup(group, expanded) {
 }
 function buildShell() {
   SEEN = null; RECONNECT_REFRESH = false; connectionStatus(false);
+  LIST_VIEWS.clear();
   $("side").hidden = false; $("top").hidden = false;
   $("brand").textContent = t("app"); document.title = t("app");
   $("company").textContent = ME.company || "";
@@ -682,6 +717,28 @@ $("theme").addEventListener("click", () => {
 });
 $("collapse").addEventListener("click", () => setMini(!$("side").classList.contains("mini")));
 const mobileMenu = matchMedia("(max-width: 900px)");
+if (window.visualViewport) {
+  const viewport = window.visualViewport;
+  let viewportFrame;
+  const updateViewport = () => {
+    cancelAnimationFrame(viewportFrame);
+    viewportFrame = requestAnimationFrame(() => {
+      const editing = document.activeElement?.matches("textarea,[contenteditable=true],input:not([type=checkbox],[type=radio],[type=button],[type=submit],[type=file])");
+      const keyboard = mobileMenu.matches && editing && viewport.scale === 1 && window.innerHeight - viewport.height > 120;
+      const layout = document.documentElement;
+      layout.classList.toggle("mobile-keyboard", Boolean(keyboard));
+      if (keyboard) {
+        layout.style.setProperty("--keyboard-view-height", viewport.height + "px");
+        layout.style.setProperty("--keyboard-view-top", viewport.offsetTop + "px");
+      }
+    });
+  };
+  viewport.addEventListener("resize", updateViewport);
+  viewport.addEventListener("scroll", updateViewport, { passive: true });
+  document.addEventListener("focusin", updateViewport);
+  document.addEventListener("focusout", updateViewport);
+  mobileMenu.addEventListener("change", updateViewport);
+}
 function setDrawer(open, restore = false) {
   const active = open && mobileMenu.matches;
   $("side").classList.toggle("open", active);
@@ -689,7 +746,7 @@ function setDrawer(open, restore = false) {
   $("menu").setAttribute("aria-expanded", String(active));
   $("scrim").hidden = !active;
   $("app").closest(".main").inert = active;
-  $("skip-nav").inert = active;
+  syncDialogLayers();
   if (active) $("menu-close").focus();
   else if (restore && mobileMenu.matches) $("menu").focus();
 }
@@ -1007,7 +1064,122 @@ function pickProduct(onPick, title) {                    // product chooser dial
   run(); setTimeout(() => s.input.focus(), 50);
 }
 
+function mobileOperationProduct(scope, onPick) {
+  const selection = btn(t("chooseProduct"), "search", "operation-product", () => {
+    const search = srch(t("pickPh"));
+    search.input.setAttribute("aria-label", t("pickPh"));
+    const results = h("div", { class: "operation-product-results" });
+    const modal = dialog(t("chooseProduct"), h("div", { class: "operation-product-picker" }, search, results), []);
+    let requestId = 0;
+    async function load() {
+      if (!modal.box.isConnected) return;
+      const id = ++requestId, query = search.input.value.trim();
+      results.replaceChildren(loadingState());
+      try {
+        const rows = await api("products?" + new URLSearchParams({ q: query, operation: scope, limit: 40 }));
+        if (id !== requestId || search.input.value.trim() !== query || !modal.box.isConnected) return;
+        const resultRows = rows.map(product => h("button", { type: "button", class: "operation-product-option", onclick: () => {
+          modal.close();
+          onPick(product);
+        } }, h("strong", { text: product.name || product.sku }),
+        h("span", { class: "muted", text: [product.sku, product.brand, modelOf(product)].filter(Boolean).join(" · ") }),
+        h("span", { class: "operation-product-amounts" },
+          [[t("ana"), product.ana], [t("kucuk"), product.kucuk], [t("area"), product.area]].map(([label, amount]) =>
+            h("span", {}, h("small", { text: label }), h("b", { text: fmt(amount) }))))));
+        if (!resultRows.length) resultRows.push(h("p", { class: "muted", text: t("noProductHere") }));
+        results.replaceChildren(...resultRows);
+      } catch (error) {
+        if (id === requestId && search.input.value.trim() === query && modal.box.isConnected)
+          results.replaceChildren(retryState(t("pageUnavailable"), error.message, load));
+      }
+    }
+    const searchLater = debounce(load, 180);
+    search.input.addEventListener("input", () => {
+      results.replaceChildren(loadingState());
+      searchLater();
+    });
+    load();
+  });
+  selection.setId = (id, product) => selection.replaceChildren(ic(id ? "box" : "search"),
+    id && product ? [product.sku, product.name].filter(Boolean).join(" · ") : t("chooseProduct"));
+  return selection;
+}
+
 // ---------------------------------------------------------------- product info (desktop: ProductInfoDialog)
+async function stockCorrection(id, initial, onSaved) {
+  const owner = ME;
+  let data;
+  try { data = await rd("stock_correction", { id }); }
+  catch (error) { if (ME === owner) fail(error); return; }
+  if (ME !== owner) return;
+  const field = (title, control, cls) => h("label", { class: cls }, h("span", { text: title }), control);
+  const option = (value, caption) => h("option", { value, text: caption });
+  const address = sel([["", tr("Depo / raf seçin")], ...data.locations.map(loc => [loc.address,
+    loc.wh === "KUCUK" ? t("kucuk") : loc.address])], initial?.location || "");
+  const lot = sel([], "");
+  const step = data.decimals ? 0.001 : 1;
+  const qty = inp("number", "", { min: 0, max: 1e12, step, required: true, inputmode: data.decimals ? "decimal" : "numeric" });
+  const reason = h("textarea", { rows: 2, maxlength: 200, required: true });
+  const expiry = inp("date", "");
+  const expiryField = field(t("expiry"), expiry);
+  const current = h("strong"), delta = h("strong");
+  const unit = tr(data.unit);
+  const summary = h("div", { class: "correction-summary", "aria-live": "polite" },
+    h("div", {}, h("span", { text: tr("Mevcut miktar") }), current),
+    h("div", {}, h("span", { text: tr("Fark") }), delta));
+  let lots = [], save, uncertain = false;
+  const picked = () => lot.value === "new" ? { qty: 0, batch: null } : lots[lot.value];
+  function refresh() {
+    const selected = picked();
+    const difference = selected && qty.value !== "" ? Math.round((Number(qty.value) - selected.qty) * 1000) / 1000 : null;
+    current.textContent = selected ? `${fmt(selected.qty)} ${unit}` : "—";
+    delta.textContent = difference === null ? "—" : `${difference > 0 ? "+" : ""}${fmt(difference)} ${unit}`;
+    delta.className = difference > 0 ? "tone-success" : difference < 0 ? "tone-danger" : "";
+    if (save) save.disabled = uncertain || !selected || !difference || !qty.validity.valid || !reason.value.trim();
+  }
+  function loadQuantity() {
+    const selected = picked();
+    qty.disabled = !selected;
+    qty.value = selected?.qty ?? "";
+    expiry.value = "";
+    expiryField.hidden = lot.value !== "new" || data.has_expiry === false;
+    refresh();
+  }
+  function loadLots(batch) {
+    lots = data.locations.find(loc => loc.address === address.value)?.lots || [];
+    lot.disabled = !address.value;
+    lot.replaceChildren(option("", tr("Parti seçin")), ...lots.map((row, i) =>
+      option(String(i), `${tr(row.label)} · ${fmt(row.qty)} ${unit}`)), option("new", tr("Yeni parti")));
+    const index = lots.findIndex(row => row.batch === batch);
+    lot.value = index < 0 ? "" : String(index);
+    loadQuantity();
+  }
+  address.addEventListener("change", () => loadLots());
+  lot.addEventListener("change", loadQuantity);
+  qty.addEventListener("input", refresh);
+  reason.addEventListener("input", refresh);
+  const modal = dialog(tr("Stok düzelt"), h("div", { class: "correction-form" },
+    h("p", { class: "correction-product", text: [data.sku, data.name].filter(Boolean).join(" · ") }),
+    field(tr("Depo / raf"), address), field(t("lot"), lot), summary, field(tr("Doğru miktar"), qty),
+    expiryField, field(tr("Gerekçe"), reason)), [{ text: tr("Düzeltmeyi kaydet"), icon: "check", onclick: async () => {
+    const selected = picked();
+    if (uncertain || !selected || !qty.reportValidity() || !reason.value.trim()) return false;
+    try {
+      await act("stock_correct", { id, address: address.value, batch: selected.batch, quantity: qty.value,
+        expected: selected.qty, reason: reason.value, expiry: expiryField.hidden ? "" : expiry.value });
+    } catch (error) {
+      uncertain = error.kind === "network" || error.kind === "response" || error.status >= 500;
+      setTimeout(refresh, 0);
+      if (uncertain) throw new Error(tr("Kayıt doğrulanamadı. Pencereyi kapatıp yeniden açarak güncel stoğu kontrol edin."));
+      throw error;
+    }
+    onSaved?.();
+  } }]);
+  modal.box.classList.add("stock-correction-dialog");
+  save = modal.box.querySelector(".dlg-actions button:last-child");
+  loadLots(initial?.batch);
+}
+
 async function productInfo(id) {
   const root = $("app"), owner = ME;
   let d;
@@ -1061,6 +1233,11 @@ async function productInfo(id) {
   let dd;
   const jump = href => { dd.close(); go(href); };
   const quickActs = [];
+  if (p.active !== false && can("stock_correct"))
+    quickActs.push(btn(tr("Stok düzelt"), "edit", "", () => stockCorrection(p.id, null, () => {
+      dd.close();
+      productInfo(p.id);
+    })));
   const research = productSearchUrl({ ...p, model: p.model ?? modelOf(p), name: p.raw_name ?? p.name });
   if (research) quickActs.push(productSearchLink(research));
   if (p.active !== false && can("operate")) {

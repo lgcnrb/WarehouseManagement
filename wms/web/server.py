@@ -885,7 +885,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def api_get_products(self, q):
         u = self._user()
-        self._send_json(self._read(u, lambda s: field_ops.search_products(s, q.get("q", ""), limit=max(1, min(int(q.get("limit") or 40), 5000)))))
+        limit = max(1, min(int(q.get("limit") or 40), 5000))
+        self._send_json(self._read(u, lambda s: field_ops.search_products(s, q.get("q", ""), limit, q.get("operation", ""))))
 
     def api_get_product(self, q):
         u = self._user()

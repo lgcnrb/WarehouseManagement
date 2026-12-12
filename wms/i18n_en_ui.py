@@ -3534,9 +3534,16 @@ Orta fotoğraf || Medium photo
 Büyük fotoğraf || Large photo
 Varsayılan tarayıcı açılamadı. || Could not open the default browser.
 Stok düzelt || Correct stock
+Daha fazla göster || Show more
 Stok düzeltme || Stock correction
 Düzeltmeyi kaydet || Save correction
 Doğru miktar || Correct quantity
+Mevcut miktar || Current quantity
+Depo / raf seçin || Select a warehouse or shelf
+Parti seçin || Select a lot
+Yeni partinin mevcut miktarı sıfır olmalı. || A new lot must start at zero.
+Miktar değişmedi. || The quantity did not change.
+Kayıt doğrulanamadı. Pencereyi kapatıp yeniden açarak güncel stoğu kontrol edin. || The save could not be confirmed. Close and reopen the dialog to check current stock.
 Gerekçe || Reason
 Depo / raf || Warehouse / shelf
 Yeni parti || New lot

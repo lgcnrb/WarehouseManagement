@@ -1,6 +1,12 @@
 # Sürüm notları
 
-**Sürüm 2.0.20**
+**Sürüm 2.0.21**
+
+## 2.0.21
+
+- Yönetici hesabıyla webden parti stoklarını düzeltin. Kaydetmeden önce farkı görün ve gerekçeyi girin.
+- Mobil stok kartlarında depo miktarlarını görün. Listeye geri dönünce filtreler ve kaydırma konumu korunur.
+- Mobil depo işlemlerinde uygun ürünü adı veya koduyla arayın. Pencereler ekran klavyesine göre uyarlanır.
 
 ## 2.0.20
 

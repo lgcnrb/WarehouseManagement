@@ -1610,6 +1610,25 @@ def adjust_to(s, product_id, addr, counted: float, batch: str | None = None, **k
 
 
 @authz.needs("stock_correct", StockError)
+def correction_locations(s: Session, product_id: int) -> list[dict]:
+    """Eligible correction destinations with their positive lot balances."""
+    product = s.get(Product, product_id)
+    if product is None or not product.active:
+        raise StockError("Ürün bulunamadı veya pasif")
+    by_address = defaultdict(list)
+    for row in stock_rows(s, product_id, by_batch=True):
+        if row["qty"] > 0:
+            by_address[row["location"]].append({"batch": row["batch"], "label": batch_label(row["batch"]),
+                                                "qty": row["qty"]})
+    shelves = allowed_targets(s, product_id, "ANA")
+    locations = [{"address": loc["full"], "wh": "ANA", "lots": by_address.get(loc["full"], [])}
+                 for loc in list_locations(s, "ANA", {"NORMAL", "GIRIS"})
+                 if loc["kind"] == "GIRIS" or shelves is None or loc["full"] in shelves or loc["full"] in by_address]
+    locations.append({"address": SMALL_STOCK, "wh": "KUCUK", "lots": by_address.get(SMALL_STOCK, [])})
+    return locations
+
+
+@authz.needs("stock_correct", StockError)
 def correct_stock(s, product_id: int, addr: str, batch: str | None, quantity: float, expected: float,
                   reason: str, expiry: date | None = None) -> Movement | None:
     """Correct one lot, or add a new lot, with a checked starting balance."""
@@ -1631,6 +1650,8 @@ def correct_stock(s, product_id: int, addr: str, batch: str | None, quantity: fl
         if expiry is not None:
             raise StockError("Mevcut partinin son kullanım tarihi stok düzeltmesinde değiştirilemez.")
     else:
+        if units.norm(expected) != 0:
+            raise StockError("Yeni partinin mevcut miktarı sıfır olmalı.")
         if quantity == 0:
             return None
         product = s.get(Product, product_id)

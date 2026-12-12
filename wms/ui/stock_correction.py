@@ -54,16 +54,12 @@ class StockCorrectionDialog(QDialog):
         layout.addLayout(actions)
 
         with ctx.scope() as session:
-            self.rows = stock.stock_rows(session, product["id"], by_batch=True)
-            shelves = stock.allowed_targets(session, product["id"], "ANA")
-            main = stock.list_locations(session, "ANA", {"NORMAL", "GIRIS"})
-        existing = {row["location"] for row in self.rows if row["qty"] > 0}
-        for address in main:
-            if address["kind"] == "GIRIS" or shelves is None or address["full"] in shelves or address["full"] in existing:
-                self.location.addItem(address["full"], address["full"])
-        self.location.addItem("Küçük depo", stock.SMALL_STOCK)
-        self.location.setCurrentIndex(next(
-            (i for i in range(self.location.count()) if self.location.itemData(i) in existing), 0))
+            locations = stock.correction_locations(session, product["id"])
+        self.lots_by_address = {loc["address"]: loc["lots"] for loc in locations}
+        for loc in locations:
+            address = loc["address"]
+            self.location.addItem("Küçük depo" if loc["wh"] == "KUCUK" else address, address)
+        self.location.setCurrentIndex(next((i for i, loc in enumerate(locations) if loc["lots"]), 0))
         self.location.currentIndexChanged.connect(self._load_lots)
         self.lot.currentIndexChanged.connect(self._load_quantity)
         self.quantity.valueChanged.connect(self._update_diff)
@@ -73,10 +69,8 @@ class StockCorrectionDialog(QDialog):
     def _load_lots(self):
         self.lot.blockSignals(True)
         self.lot.clear()
-        for row in self.rows:
-            if row["location"] == self.location.currentData() and row["qty"] > 0:
-                self.lot.addItem(f"{stock.batch_label(row['batch'])} · {units.fmt(row['qty'])}",
-                                 (row["batch"], row["qty"]))
+        for row in self.lots_by_address[self.location.currentData()]:
+            self.lot.addItem(f"{row['label']} · {units.fmt(row['qty'])}", (row["batch"], row["qty"]))
         self.lot.addItem("Yeni parti", (None, 0))
         self.lot.blockSignals(False)
         self._load_quantity()
