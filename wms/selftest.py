@@ -19,6 +19,31 @@ def _need(ok, msg="") -> None:
     if not ok:
         raise AssertionError(msg or "denetim başarısız")
 
+
+def _receipt_pdf(code: str) -> bytes:
+    """One searchable PDF page using a standard font, including on headless runners."""
+    text = f"BT /F1 18 Tf 36 180 Td ({code} 24 pcs) Tj ET".encode("ascii")
+    objects = (
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 240] /Contents 4 0 R "
+        b"/Resources << /Font << /F1 5 0 R >> >> >>",
+        f"<< /Length {len(text)} >>\nstream\n".encode("ascii") + text + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    )
+    pdf = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for i, obj in enumerate(objects, 1):
+        offsets.append(len(pdf))
+        pdf.extend(f"{i} 0 obj\n".encode("ascii") + obj + b"\nendobj\n")
+    xref = len(pdf)
+    pdf.extend(f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode("ascii"))
+    for offset in offsets:
+        pdf.extend(f"{offset:010} 00000 n \n".encode("ascii"))
+    pdf.extend(f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode("ascii"))
+    return bytes(pdf)
+
+
 def run(report: str | None = None) -> int:
     lines, ok = [], True
 
@@ -81,18 +106,10 @@ def run(report: str | None = None) -> int:
         return key
 
     def receipt_document():
-        from PyQt6.QtGui import QFont, QPainter, QPdfWriter
-
         from .services import receiving_document, stock
 
         paper = tmp / "receipt.pdf"
-        writer = QPdfWriter(str(paper))
-        writer.setResolution(72)
-        painter = QPainter(writer)
-        painter.setFont(QFont("Arial", 12))
-        painter.drawText(36, 60, st["sku"] + "   24 pcs")
-        painter.end()
-        del writer
+        paper.write_bytes(_receipt_pdf(st["sku"]))
 
         def verify_document(path):
             pages = receiving_document.read_document(path.read_bytes())

@@ -1207,7 +1207,9 @@ def test_selftest_result_does_not_depend_on_the_output(tmp_path, monkeypatch):
     rep = tmp_path / "st.txt"
     for args in (["--selftest", "--report", str(rep)], ["--help"]):
         out = subprocess.run([sys.executable, str(root / "run.py"), *args], cwd=root, env=env, capture_output=True, timeout=300)
-        assert out.returncode == 0 and b"UnicodeEncodeError" not in out.stderr, out.stderr[-600:]
+        assert out.returncode == 0 and b"UnicodeEncodeError" not in out.stderr, (
+            rep.read_text(encoding="utf-8") if rep.is_file() else out.stderr[-600:]
+        )
         assert out.stdout.strip()
     assert "SONUÇ: BAŞARILI" in rep.read_text(encoding="utf-8")              # the report keeps the letters
 
