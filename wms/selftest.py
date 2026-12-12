@@ -52,9 +52,10 @@ def run(report: str | None = None) -> int:
         from .services import auth, catalog, stock
         with session_scope(eng) as s:
             auth.create_user(s, "selftest", "Self Test", "ADMIN", "Selftest123!")
-            p = catalog.save_product(s, None, {"brand": "TEST", "code": "T1", "name": "Deneme"})
+            p = catalog.save_product(s, None, {"brand": "TEST", "code": "VLV-2784", "name": "Deneme"})
             stock.receive(s, p.id, 5, user="selftest")
             st["sku"] = p.sku
+            st["manufacturer_code"] = p.code
             return f"{p.sku} +5"
 
     def label_pdf():
@@ -80,7 +81,7 @@ def run(report: str | None = None) -> int:
         return key
 
     def receipt_document():
-        from PyQt6.QtGui import QFont, QImage, QPainter, QPdfWriter
+        from PyQt6.QtGui import QFont, QPainter, QPdfWriter
 
         from .services import receiving_document, stock
 
@@ -107,14 +108,13 @@ def run(report: str | None = None) -> int:
             from winrt.windows.media.ocr import OcrEngine
 
             if OcrEngine.try_create_from_user_profile_languages() is not None:
+                from PIL import Image, ImageDraw, ImageFont
+
                 photo = tmp / "receipt.png"
-                image = QImage(1200, 260, QImage.Format.Format_RGB32)
-                image.fill(0xFFFFFFFF)
-                painter = QPainter(image)
-                painter.setFont(QFont("Arial", 32))
-                painter.drawText(40, 110, st["sku"] + "   24 pcs")
-                painter.end()
-                _need(image.save(str(photo)), "OCR örneği yazılamadı")
+                image = Image.new("RGB", (1100, 260), "white")
+                ImageDraw.Draw(image).text((35, 42), st["manufacturer_code"] + "   24 pcs",
+                                           font=ImageFont.load_default(size=55), fill="black")
+                image.save(photo, "PNG")
                 verify_document(photo)
                 return "PDF + fotoğraf OCR · stok değişmedi"
         return "PDF · stok değişmedi"
