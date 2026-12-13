@@ -71,15 +71,20 @@ def test_page_header_moves_actions_below_title_when_narrow(app, engine):
     page.h1.setText("Stok durumu")
     for name in ("Excel'e aktar", "Gelişmiş filtreler", "Ürün bilgilerini göster"):
         page.actions.addWidget(button(name))
+    # Test the page at controlled widths, independently of the CI screen geometry.
+    host = QWidget()
+    page.setParent(host)
+    host.show()
     page.show()
     page.resize(460, 360)
-    app.processEvents()
+    _pump(app)
     assert page._page_header.layout().direction() == QBoxLayout.Direction.TopToBottom
     assert page.actions.parentWidget().geometry().top() >= page._header_title.geometry().bottom()
     page.resize(1100, 580)
-    app.processEvents()
+    _pump(app)
+    assert page.width() == 1100
     assert page._page_header.layout().direction() == QBoxLayout.Direction.LeftToRight
-    page.close()
+    host.close()
 
 
 def test_page_header_refits_changed_actions_and_stays_stable_at_breakpoint(app, engine):
