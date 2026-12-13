@@ -4,6 +4,9 @@
 
 ## 2.0.23
 
+- Mal Geldi ekranında Excel (.xlsx), CSV, PDF ve fotoğraf fatura / paket listelerinden malzemeleri doğrudan tek tıkla toplu mal kabul yapın (masaüstü ve web/mobil).
+- IFS kodu, stok kodu, barkod ve normalize üretici kodu eşleştirmesi, eşleşmeyen satırlar için ürün eşleştirme / yeni ürün açma, Gemini Vision ve yapıştırılan tablo desteği eklendi.
+- Aynı belgenin tekrar mal kabul edilmesini önleyen 3 kademeli mükerrer belge güvencesi (dosya SHA-256 parmak izi, belge/irsaliye no, aynı gün çoklu kalem kontrolü; Geri al ile uyumlu) eklendi.
 - Mal kabul PDF öz denetimi Windows ve GitHub Actions’ta aynı örnek belgeyi kullanır.
 - Test başarısız olursa öz denetim raporu GitHub Actions günlüğünde görünür.
 

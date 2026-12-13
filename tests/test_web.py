@@ -72,19 +72,117 @@ def test_stock_rows_filter_the_line_side_store(web):
         assert {row["wh"]: row["qty"] for row in result["rows"]} == expected
 
 
-def test_receiving_document_route_previews_without_receiving_stock(web):
+def test_receiving_document_route_previews_without_receiving_stock(web, monkeypatch):
     import base64
 
     from test_receiving_document import example_pdf
 
     srv, _, pid, _, changes = web
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     client = Client(srv)
     assert client.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 200
     data = "data:application/pdf;base64," + base64.b64encode(example_pdf("6204")).decode()
     status, result, _ = client.req("/api/w/receive_document", {"file": data})
     assert status == 200
     assert [(r["id"], r["qty"]) for r in result["rows"]] == [(pid, 24)]
+    assert result["ai_available"] is False
+    assert result["ai_browser_url"] == "https://gemini.google.com/"
+    corrected = '{"items":[{"code":"6204","qty":10,"unit":"adet","page":1}]}'
+    status, pasted, _ = client.req("/api/w/receive_document", {"pasted": corrected, "doc_hash": result["doc_hash"]})
+    assert status == 200 and pasted["doc_hash"] == result["doc_hash"]
+    assert [(r["id"], r["qty"]) for r in pasted["rows"]] == [(pid, 10)]
     assert not changes
+
+
+def test_web_receive_and_putaway_retry_return_original_movements(web):
+    from uuid import uuid4
+
+    srv, eng, pid, _, _ = web
+    client = Client(srv)
+    assert client.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 200
+    receipt = {"product_id": pid, "qty": 7, "wh": "ANA", "request_id": uuid4().hex}
+    assert client.req("/api/w/receive", {**receipt, "qty": "Infinity"})[0] == 400
+    status, first, _ = client.req("/api/w/receive", receipt)
+    assert status == 200
+    assert client.req("/api/w/receive", receipt)[:2] == (200, first)
+    assert client.req("/api/w/receive", {**receipt, "qty": 8})[0] == 400
+    lot = first["lots"][0]["batch"]
+
+    put = {"lot": lot, "to": "ANA:A1-1", "request_id": uuid4().hex}
+    assert client.req("/api/w/putaway", {**put, "request_id": receipt["request_id"]})[0] == 400
+    status, placed, _ = client.req("/api/w/putaway", put)
+    assert status == 200
+    assert client.req("/api/w/putaway", put)[:2] == (200, placed)
+    with session_scope(eng) as s:
+        shelf = stock.get_location(s, "ANA:A1-1")
+        assert stock.balance(s, pid, shelf.id) == 17
+        assert stock.verify_balances(s) == []
+
+
+def test_receiving_document_excel_preview_and_receive_batch_commits_stock(web):
+    import base64
+    import io
+
+    import openpyxl
+
+    srv, engine, pid, _, changes = web
+    client = Client(srv)
+    assert client.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 200
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Model", "Description", "Q'TY", "Unit"])
+    ws.append(["6204", "Bearing 6204", 15, "EA"])
+    ws.append(["UNKNOWN-PART", "New Item", 4, "EA"])
+    buf = io.BytesIO()
+    wb.save(buf)
+    data = "data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64," + base64.b64encode(buf.getvalue()).decode()
+
+    status, preview, _ = client.req("/api/w/receive_document", {"file": data, "filename": "packing.xlsx"})
+    assert status == 200
+    assert [(r["id"], r["qty"]) for r in preview["rows"]] == [(pid, 15.0)]
+    assert len(preview["unmatched"]) == 1
+    status, corrected, _ = client.req("/api/w/receive_document_row", {
+        "name": "Bearing 6204", "code": "6204", "qty": "16", "unit": "adet",
+    })
+    assert status == 200
+    assert (corrected["id"], corrected["qty"], corrected["doc_code"]) == (pid, 16, "6204")
+    status, _, _ = client.req("/api/w/receive_document_row", {"code": "6204", "qty": "1,5", "unit": "adet"})
+    assert status == 400
+    assert not changes
+
+    with session_scope(engine) as s:
+        giris = stock.get_location(s, "ANA:GIRIS").id
+        before = stock.balance(s, pid, giris)
+    status, batch, _ = client.req("/api/w/receive_batch", {
+        "wh": "ANA",
+        "doc_ref": "PL-2026-01",
+        "doc_hash": preview["doc_hash"],
+        "items": [{"product_id": pid, "qty": 15}],
+    })
+    assert status == 200
+    assert batch["count"] == 1
+    assert len(batch["lots"]) == 1
+    assert changes
+    with session_scope(engine) as s:
+        assert stock.balance(s, pid, stock.get_location(s, "ANA:GIRIS").id) == before + 15
+
+    # Uploading the exact same Excel again flags duplicate on preview and blocks second commit
+    status, dup_preview, _ = client.req("/api/w/receive_document", {"file": data, "filename": "packing.xlsx"})
+    assert status == 200
+    assert dup_preview["duplicate"] is not None
+    assert dup_preview["duplicate"]["reason"] == "file"
+
+    status, dup_err, _ = client.req("/api/w/receive_batch", {
+        "wh": "ANA",
+        "doc_ref": "PL-2026-01",
+        "doc_hash": preview["doc_hash"],
+        "items": [{"product_id": pid, "qty": 15}],
+    })
+    assert status == 400
+    assert "daha önce" in dup_err["error"]
+    with session_scope(engine) as s:
+        assert stock.balance(s, pid, stock.get_location(s, "ANA:GIRIS").id) == before + 15
 
 
 def test_mobile_operation_product_search_applies_scope_before_result_limit(web):

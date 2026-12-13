@@ -25,7 +25,17 @@ class _OpsScan:
             return
         dialog = ReceiveDocumentDialog(self.ctx, self.document_review, self)
         dialog.exec()
-        self.document_review = dialog.review
+        self.document_review = dialog.snapshot_review()
+        if dialog.batch_result is not None:
+            res = dialog.batch_result
+            self.document_review = {"pages": [], "rows": [], "unmatched": [], "doc_ref": "", "doc_hash": "", "duplicate": None}
+            self.ctx.ok(res["text"])
+            if res.get("lots"):
+                self.label_panel.set_lots(res["lots"], auto=True)
+            if res.get("movement_id"):
+                self._show_done(res["text"], res["movement_id"])
+            self.ctx.data_changed.emit()
+            return
         if dialog.choice is None:
             return
         product_id, quantity = dialog.choice

@@ -10,6 +10,7 @@ from datetime import datetime
 
 from ..theme import T
 
+from ...i18n import t
 from ...services import maintenance, reports, stock
 from ...units import fmt
 from ... import log as applog
@@ -88,28 +89,37 @@ class _OpsSave:
             kw["receiver"] = self.ctx.user.get("full_name") or self.ctx.username
         return kw
 
-    # ---- 2 · "are you sure?": the first press warns, a second press with the same data saves ----
+    # ---- 2 · Confirm the warnings for the exact set of form values being saved. ----
     def _needs_confirmation(self, op, pid, qty, frm, to, kw) -> str | None:
-        key = (op, pid, qty, frm, to)
-        if op in DUP_TYPES and self._dup_armed != key:      # the same record twice in a row
-            with self.ctx.scope() as s:
-                dup = stock.recent_duplicate(s, self.ctx.username, DUP_TYPES[op], pid, qty,
-                                             frm if OPS[op][2] else "", to if OPS[op][3] else "")
-                secs = max(1, int((datetime.now() - dup.ts).total_seconds())) if dup is not None else 0
-            if dup is not None:
-                self._dup_armed = key
-                _log.warning("SUSPECTED DUPLICATE | %s | %s", self.ctx.username, OPS[op][0])
-                return (f"Bu işlemi {secs} sn önce aynen kaydettiniz. İkinci kez kaydetmek istiyorsanız "
-                        "düğmeye tekrar basın.")
-        self._dup_armed = None
-        if op in ("issue", "area_out") and not self._from_area() and getattr(self, "_res_armed", None) != key:
-            from ...services import reservations                # part reserved for another work order
-            with self.ctx.scope() as s:
-                rw = reservations.issue_warning(s, pid, qty, kw.get("work_order", ""))
-            if rw:
-                self._res_armed = key
-                return f"Dikkat: {rw}. Yine de vermek için düğmeye tekrar basın."
-        self._res_armed = None
+        if op not in DUP_TYPES:
+            self._warning_confirmation = None
+            return None
+        dest = stock.receiving_address(self.f_wh.currentData()) if op == "receive" else to if OPS[op][3] else ""
+        receiving = (self._expiry(), self.f_shelf.currentText().strip().upper()) if op == "receive" else ()
+        key = (op, pid, qty, frm, dest, receiving, tuple(kw.items()))
+        acknowledged = self._warning_confirmation
+        self._warning_confirmation = None
+        with self.ctx.scope() as s:
+            duplicate = stock.recent_duplicate(s, self.ctx.username, DUP_TYPES[op], pid, qty,
+                                               frm if OPS[op][2] else "", dest)
+            duplicate_id, duplicate_time = (duplicate.id, duplicate.ts) if duplicate is not None else (None, None)
+            reserved = ""
+            if op in ("issue", "area_out") and not self._from_area():
+                from ...services import reservations
+                reserved = reservations.issue_warning(s, pid, qty, kw.get("work_order", ""))
+        confirmation = (key, duplicate_id, reserved)
+        if confirmation == acknowledged:
+            return None
+        warnings = []
+        if duplicate_time is not None:
+            secs = max(1, int((datetime.now() - duplicate_time).total_seconds()))
+            _log.warning("SUSPECTED DUPLICATE | %s | %s", self.ctx.username, OPS[op][0])
+            warnings.append(t("{} sn önce aynı ürün ve miktarla bir işlem kaydedildi.").format(secs))
+        if reserved:
+            warnings.append(f"Dikkat: {reserved}.")
+        if warnings:
+            self._warning_confirmation = confirmation
+            return " ".join([*warnings, t("Devam etmek için Kaydet'e tekrar basın.")])
         return None
 
     # ---- 3 · the stock operation (inside one transaction; any error rolls everything back) ----

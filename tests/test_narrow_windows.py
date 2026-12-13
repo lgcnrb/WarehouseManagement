@@ -61,6 +61,87 @@ def test_the_filling_box_leaves_room_for_the_others(app):
     assert search.width() == 300 and dates.x() == 0 and dates.y() >= 20
 
 
+def test_page_header_moves_actions_below_title_when_narrow(app, engine):
+    from PyQt6.QtWidgets import QBoxLayout
+
+    from wms.ui.base import Context, Page
+    from wms.ui.widgets import button
+
+    page = Page(Context(engine, {"username": "reader", "role": "OPERATOR"}))
+    page.h1.setText("Stok durumu")
+    for name in ("Excel'e aktar", "Gelişmiş filtreler", "Ürün bilgilerini göster"):
+        page.actions.addWidget(button(name))
+    page.show()
+    page.resize(460, 360)
+    app.processEvents()
+    assert page._page_header.layout().direction() == QBoxLayout.Direction.TopToBottom
+    assert page.actions.parentWidget().geometry().top() >= page._header_title.geometry().bottom()
+    page.resize(1100, 580)
+    app.processEvents()
+    assert page._page_header.layout().direction() == QBoxLayout.Direction.LeftToRight
+    page.close()
+
+
+def test_page_header_refits_changed_actions_and_stays_stable_at_breakpoint(app, engine):
+    from PyQt6.QtWidgets import QBoxLayout
+
+    from wms.ui.base import Context, Page
+    from wms.ui.widgets import button
+
+    page = Page(Context(engine, {"username": "reader", "role": "OPERATOR"}))
+    controls = [button("İşlem"), button("Filtre")]
+    for control in controls:
+        page.actions.addWidget(control)
+    page.resize(625, 420)
+    page.show()
+    _pump(app)
+    head = page._page_header.layout()
+    assert head.direction() == QBoxLayout.Direction.LeftToRight
+
+    controls[0].setText("Seçilen ürünlerin stok listesini Excel dosyasına aktar")
+    _pump(app)
+    assert head.direction() == QBoxLayout.Direction.TopToBottom
+    controls[0].setFocus()
+    required = max(230, page._header_title.minimumSizeHint().width()) + page.actions.sizeHint().width() + 16
+    margins = page.layout().contentsMargins()
+    width = required + margins.left() + margins.right()
+    for offset in (-2, 1, -1, 4):
+        page.resize(width + offset, 420)
+        _pump(app)
+        assert head.direction() == QBoxLayout.Direction.TopToBottom
+        assert app.focusWidget() is controls[0]
+    page.resize(width + 16, 420)
+    _pump(app)
+    assert head.direction() == QBoxLayout.Direction.LeftToRight
+    assert app.focusWidget() is controls[0]
+    page.close()
+
+
+def test_part_card_photo_keeps_its_space_when_columns_reflow(app, engine):
+    from wms.services import catalog
+    from wms.ui.base import Context
+    from wms.ui.pages.stock import PartQuantitiesPage
+
+    with session_scope(engine) as s:
+        for i in range(6):
+            catalog.save_product(s, None, {"name": f"Long sensor name with a threaded mount {i}",
+                                          "code": f"QA-{i}", "unit": "adet"})
+    page = PartQuantitiesPage(Context(engine, {"username": "reader", "role": "OPERATOR"}))
+    page.card_fields.set_selected(["photo", "sku", "main", "small"])
+    page.show()
+    for width in (780, 1240):
+        page.resize(width, 620)
+        for _ in range(4):
+            app.processEvents()
+        grid = page._content.itemAt(0).widget()
+        for tile in grid.tiles:
+            layout = tile.layout()
+            photo = layout.itemAt(0).widget()
+            title = layout.itemAt(1).geometry()
+            assert photo.geometry().bottom() < title.top()
+    page.close()
+
+
 def test_an_amount_is_never_cut(app):
     """₺4.336.669,46 was shown as ₺4.336.669,4 in a narrow card."""
     from PyQt6.QtGui import QFontMetrics

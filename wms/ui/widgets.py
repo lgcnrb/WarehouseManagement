@@ -479,10 +479,11 @@ class FlowLayout(QLayout):
     """A row that goes on in the next line when it does not fit: nothing is cut and nothing lies on top of something
     else. With enough room it looks like one normal row."""
 
-    def __init__(self, parent=None, spacing: int = 6, *, align_bottom: bool = False):
+    def __init__(self, parent=None, spacing: int = 6, *, align_bottom: bool = False, align_right: bool = False):
         super().__init__(parent)
         self._items: list = []
         self._align_bottom = align_bottom
+        self._align_right = align_right
         self.setContentsMargins(0, 0, 0, 0)
         self.setSpacing(spacing)
 
@@ -506,6 +507,9 @@ class FlowLayout(QLayout):
 
     def heightForWidth(self, width):                 # noqa: N802
         return self._place(QRect(0, 0, width, 0), False)
+
+    def minimumHeightForWidth(self, width):          # noqa: N802
+        return self.heightForWidth(width)
 
     def setGeometry(self, rect):                     # noqa: N802
         super().setGeometry(rect)
@@ -539,11 +543,13 @@ class FlowLayout(QLayout):
             boxes, high = [], 0
             for item, w, fill in line:
                 if fill and free > 0:
-                    w, free = w + free, 0
-                h = item.heightForWidth(w) if item.hasHeightForWidth() else item.sizeHint().height()
+                    extra = min(free, max(0, item.maximumSize().width() - w))
+                    w, free = w + extra, free - extra
+                h = item.heightForWidth(w) if item.hasHeightForWidth() else -1
+                h = max(item.minimumSize().height(), h if h >= 0 else item.sizeHint().height())
                 boxes.append((item, w, h))
                 high = max(high, h)
-            x = rect.x()
+            x = rect.x() + (max(0, free) if self._align_right else 0)
             for item, w, h in boxes if move else ():
                 offset = high - h if self._align_bottom else (high - h) // 2
                 item.setGeometry(QRect(QPoint(x, y + offset), QSize(w, h)))
@@ -552,10 +558,10 @@ class FlowLayout(QLayout):
         return y - rect.y()
 
 
-def flow_host(spacing: int = 6, *, align_bottom: bool = False) -> QWidget:
+def flow_host(spacing: int = 6, *, align_bottom: bool = False, align_right: bool = False) -> QWidget:
     """A widget with a FlowLayout whose height follows its width."""
     host = QWidget()
-    FlowLayout(host, spacing, align_bottom=align_bottom)
+    FlowLayout(host, spacing, align_bottom=align_bottom, align_right=align_right)
     p = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
     p.setHeightForWidth(True)
     host.setSizePolicy(p)

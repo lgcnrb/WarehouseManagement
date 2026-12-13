@@ -4,9 +4,9 @@
 """Page base, application context and table helpers."""
 from contextlib import contextmanager
 from dataclasses import dataclass
-from PyQt6.QtCore import QObject, Qt, pyqtSignal
+from PyQt6.QtCore import QEvent, QObject, Qt, pyqtSignal
 from PyQt6.QtGui import QBrush
-from PyQt6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QTableView, QTableWidget, QTableWidgetItem,
+from PyQt6.QtWidgets import (QAbstractItemView, QBoxLayout, QFrame, QHBoxLayout, QHeaderView, QLabel, QTableView, QTableWidget, QTableWidgetItem,
                              QVBoxLayout, QWidget)
 
 from .. import log as applog, units
@@ -100,28 +100,37 @@ class Page(QWidget):
         self._page_header = QFrame()
         self._page_header.setObjectName("pageHeader")
         head = QHBoxLayout(self._page_header)
-        head.setContentsMargins(0, 0, 0, 8)
+        head.setContentsMargins(0, 0, 0, 10)
+        title_row = QWidget()
+        title = QHBoxLayout(title_row)
+        title.setContentsMargins(0, 0, 0, 0)
         box = QVBoxLayout()
         box.setSpacing(2)
         self.h1 = label(self.title, h1=True)
+        self.h1.setWordWrap(True)
         self.h_sub = label(self.subtitle, muted=True, wrap=True)   # wraps on small screens: the buttons keep their text
         box.addWidget(self.h1)
         box.addWidget(self.h_sub)
         need = self.h_sub.fontMetrics().horizontalAdvance(self.h_sub.text())
         self.h_sub.setMinimumWidth(min(240, need))      # many buttons must not squeeze it into a thin column
-        head.addLayout(box, 1)
+        title.addLayout(box, 1)
         from ..help import HELP
         self.help_btn = None
         if type(self).__name__ in HELP:                 # page help
             from .widgets import button
             hb = button("", "info", variant="ghost", tip="Bu sayfa nasıl kullanılır?")
             hb.clicked.connect(self.show_help)
-            head.addWidget(hb)
+            title.addWidget(hb, 0, Qt.AlignmentFlag.AlignTop)
             self.help_btn = hb
         from .widgets import flow_host
-        act_host = flow_host(8)                         # a narrow window: the buttons go on below instead of being cut
+        act_host = flow_host(8, align_right=True)
         self.actions = act_host.layout()
+        self._header_title = title_row
+        self._header_actions = act_host
+        head.addWidget(title_row, 1)
         head.addWidget(act_host)
+        title_row.installEventFilter(self)
+        act_host.installEventFilter(self)
         root.addWidget(self._page_header)
         self.body = QVBoxLayout()
         self.body.setSpacing(14)
@@ -136,8 +145,33 @@ class Page(QWidget):
 
     def showEvent(self, e):
         super().showEvent(e)
+        self._fit_header()
         if self._dirty:
             self.refresh()
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        self._fit_header()
+
+    def eventFilter(self, watched, event):  # noqa: N802
+        if event.type() == QEvent.Type.LayoutRequest and watched in (self._header_title, self._header_actions):
+            self._fit_header()
+        return super().eventFilter(watched, event)
+
+    def _fit_header(self):
+        head = self._page_header.layout()
+        margins = self.layout().contentsMargins()
+        available = self.width() - margins.left() - margins.right()
+        title_width = max(230, self._header_title.minimumSizeHint().width())
+        required = title_width + self.actions.sizeHint().width() + 16
+        already_stacked = head.direction() == QBoxLayout.Direction.TopToBottom
+        # Keep the current arrangement across a small drag or fractional DPI rounding.
+        threshold = required + (12 if already_stacked else 0)
+        stack = (self.actions.sizeHint().width() > 0 and not self.h1.isHidden() and available < threshold)
+        direction = QBoxLayout.Direction.TopToBottom if stack else QBoxLayout.Direction.LeftToRight
+        if head.direction() != direction:
+            head.setDirection(direction)
+            head.setStretch(0, 0 if stack else 1)
 
     def refresh(self):
         self._dirty = False

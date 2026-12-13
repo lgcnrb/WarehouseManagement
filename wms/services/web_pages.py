@@ -25,7 +25,8 @@ from ..models import Movement, Product
 from . import auth, catalog, counting, field_ops, maintenance, reservations, stock
 
 REG: dict[str, tuple] = {}          # name → (function, "r" | "w", permission | None)
-PREVIEW_ACTIONS = {"ai_prompt", "ai_parse", "ai_product_question", "receive_document"}
+PREVIEW_ACTIONS = {"ai_prompt", "ai_parse", "ai_product_question", "receive_document", "receive_document_row"}
+RETRYABLE_STOCK_WRITES = {"receive", "receive_batch", "putaway", "assign_lot", "stock_correct"}
 EXPORT_NAMES = ("access_log", "stock", "movements", "products", "template_products", "template_machines",
                 "template_filled")
 
@@ -57,12 +58,19 @@ def call(s, user: dict, name: str, mode: str, p: dict):
         raise KeyError(name)
     if perm and not can(user["role"], perm):
         raise PageError(f"Yetkiniz yok: {PERMISSION_LABELS.get(perm, perm)}")
+    if mode == "w" and name in RETRYABLE_STOCK_WRITES and "request_id" in p:
+        data = {k: v for k, v in p.items() if k != "request_id"}
+        return field_ops.record_once(s, user, p["request_id"], {"action": name, "data": data},
+                                     lambda: fn(s, user, data))
     return fn(s, user, p)
 
 
 def _f(p: dict, k: str, default=0.0) -> float:
     try:
-        return units.norm(float(str(p.get(k, default)).replace(",", ".")))
+        value = float(str(p.get(k, default)).replace(",", "."))
+        if not math.isfinite(value):
+            raise ValueError
+        return units.norm(value)
     except ValueError:
         raise PageError("Miktar sayı olmalı") from None
 
@@ -270,12 +278,61 @@ def part_stock_catalog(s, user, p):
 def receive_document(s, user, p):
     from . import receiving_document
 
-    data = p.get("file", "")
-    if not isinstance(data, str) or "," not in data:
-        raise PageError("PDF, JPG, PNG veya WebP dosyası seçin.")
+    def with_ai_options(result):
+        result["ai_available"] = bool(receiving_document.vision_config(s)[0])
+        result["ai_prompt"] = receiving_document.AI_DOCUMENT_PROMPT
+        result["ai_browser_url"] = receiving_document.AI_DOCUMENT_BROWSER_URL
+        return result
+
     try:
-        content = base64.b64decode(data.split(",", 1)[1], validate=True)
-        return receiving_document.review_document(s, receiving_document.read_document(content))
+        pasted = p.get("pasted")
+        if isinstance(pasted, str) and pasted.strip():
+            return with_ai_options(receiving_document.parse_pasted_document(s, pasted, doc_hash=str(p.get("doc_hash") or "")))
+
+        mode = str(p.get("mode") or "").strip().lower()
+        if mode == "ai" and isinstance(p.get("pages"), list) and p.get("pages"):
+            return with_ai_options(receiving_document.extract_with_ai(s, p["pages"]))
+
+        data = p.get("file", "")
+        if not isinstance(data, str) or "," not in data:
+            raise PageError("Excel (.xlsx), CSV, PDF veya fotoğraf seçin.")
+        try:
+            content = base64.b64decode(data.split(",", 1)[1], validate=True)
+        except ValueError:
+            raise PageError("Belge okunamadı.") from None
+        filename = str(p.get("filename") or "")
+        pages = receiving_document.read_document(content, filename=filename)
+        if mode == "ai":
+            return with_ai_options(receiving_document.extract_with_ai(s, pages))
+        return with_ai_options(receiving_document.review_document(s, pages))
+    except receiving_document.DocumentError as error:
+        raise PageError(str(error)) from None
+
+
+@write("receive_document_row", "operate")
+def receive_document_row(s, user, p):
+    from . import receiving_document
+
+    try:
+        product_id = _i(p, "product_id") if "product_id" in p else None
+        return receiving_document.correct_draft_row(s, p, product_id)
+    except receiving_document.DocumentError as error:
+        raise PageError(str(error)) from None
+
+
+@write("receive_batch", "operate")
+def receive_batch(s, user, p):
+    from . import receiving_document
+
+    try:
+        return receiving_document.commit_batch(
+            s,
+            p.get("items") or [],
+            wh=str(p.get("wh") or "ANA"),
+            user=user["username"],
+            doc_ref=str(p.get("doc_ref") or ""),
+            doc_hash=str(p.get("doc_hash") or ""),
+        )
     except receiving_document.DocumentError as error:
         raise PageError(str(error)) from None
 

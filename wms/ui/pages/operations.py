@@ -179,9 +179,10 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         self._scan_act = self.scan.addAction(icons.icon("scan", T.c["faint"], 16), QLineEdit.ActionPosition.LeadingPosition)
         self.scan.returnPressed.connect(self.on_scan)
         card.body.addWidget(self.scan)
-        self.document_button = button("Belgeyi oku…", "upload")
+        self.document_button = button("Fatura / Paket listesi yükle…", "upload",
+                                      tip="Excel, CSV, PDF veya fotoğraf yükleyip kalemleri doğrudan mal kabul yapın")
         self.document_button.clicked.connect(self._receive_document)
-        self.document_review = {"pages": [], "rows": []}
+        self.document_review = {"pages": [], "rows": [], "unmatched": []}
         card.body.addWidget(self.document_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.scan_info = _AutoLabel(muted=True)
         card.body.addWidget(self.scan_info)
@@ -453,7 +454,7 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
             row.addLayout(side, 4)
         self.recent_rows: list[dict] = []
         self._current_warnings: list[str] = []
-        self._dup_armed = None          # duplicate record: save on the second press
+        self._warning_confirmation = None
         self._rules: dict[str, tuple] = {}
         self._avg_recv = 0.0
         self._pick: list = []

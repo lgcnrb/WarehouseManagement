@@ -338,6 +338,7 @@ Parça stokları || Stock by part
 Sonraki sayfa || Next page
 Parça adına göre ara… || Search by part name…
 Parça adı, stok veya IFS kodu ara… || Search by part name, stock code or IFS code…
+Parça, stok kodu veya IFS ara… || Search part, stock code or IFS…
 Kart alanları || Card fields
 Stok filtresi || Stock filter
 Depo filtresi || Warehouse filter
@@ -3543,6 +3544,53 @@ Belge sayfası || Document page
 Belge önizlemesi || Document preview
 Okunan metin || Extracted text
 Eşleşen ürünler || Matching products
+Yeni ürün oluştur… || Create product…
+İlk eksik miktara git || Go to first missing quantity
+{} eşleşen kalem için miktarı belgeden kontrol edip girin. || Check the document and enter quantities for {} matched items.
+Miktar gerekli || Quantity required
+Belgedeki ürün kodları çelişiyor || Product codes on the document point to different products
+Ürün kodu birden fazla kayıtla eşleşiyor || Product code matches multiple catalog entries
+Kısmi mal kabul || Partial receipt
+Belgede {} kalem var. Seçili {} kalem kaydedilirse belge işlenmiş sayılır. || This document has {} items. Receiving the {} selected items marks the document as processed.
+Seçili kalemleri kaydet || Receive selected items
+Belgeye dön || Return to document
+Satırı düzelt… || Edit row…
+Belgeye satır ekle… || Add document row…
+Belgedeki ürün adı || Product name on document
+Model / stok kodu || Model / stock code
+Belgedeki birim || Unit on document
+Birim belirtilmemiş || Unit unspecified
+Taslak satırını çıkar || Remove draft row
+Taslağa uygula || Apply to draft
+Önizlemedeki belgeye bakarak satırı düzenleyin. || Use the document preview to edit this row.
+Belge satırındaki alanlardan biri çok uzun. || One of the document row fields is too long.
+Ürün adı, model veya IFS kodundan en az birini girin. || Enter at least a product name, model, or IFS code.
+IFS kodunu örnekteki biçimde girin. || Enter the IFS code in the example format.
+Miktarı sayı olarak girin (en fazla üç ondalık basamak). || Enter a number with up to three decimal places.
+Miktar 0'dan büyük ve en fazla 10.000.000 olmalı. || Quantity must be greater than zero and at most 10,000,000.
+Seçilen birim için tam sayı miktar girin. || Enter a whole quantity for the selected unit.
+Seçili ürün pasif veya bulunamadı. Ürünü yeniden eşleştirin. || The selected product is inactive or missing. Match the product again.
+Belge birimi ile stok birimi farklı. Miktarı stok biriminde girin. || The document and stock units differ. Enter the quantity in the stock unit.
+Stok listesi yenilenemedi. Son alınan miktarlar gösteriliyor. || Stock refresh failed. The most recently loaded quantities are shown.
+Belge satırları || Document rows
+Belge görünümü || Document view
+Belge seç… || Choose document…
+PDF, fotoğraf, Excel veya CSV || PDF, photo, Excel, or CSV
+Diğer okuma seçenekleri || Other ways to read the document
+Gemini’de aç || Open in Gemini
+Gemini’yi açın, belgeyi yükleyip kopyalanan istemi gönderin. Yanıtı buraya yapıştırın. || Open Gemini, upload the document and send the copied prompt. Paste the reply here.
+AI istemi || AI prompt
+Gemini kullanım sınırına ulaşıldı. Belgeyi tarayıcıda okuyabilirsiniz. || The Gemini usage limit was reached. You can read the document in the browser.
+Gemini API erişimi reddedildi. Belgeyi tarayıcıda okuyabilirsiniz. || Gemini API access was denied. You can read the document in the browser.
+Gemini geçerli bir belge yanıtı göndermedi. || Gemini returned an invalid document response.
+Belge / İrsaliye no || Document / delivery note number
+Önceki || Previous
+{} sn önce aynı ürün ve miktarla bir işlem kaydedildi. || An operation with the same product and quantity was recorded {} seconds ago.
+Devam etmek için Kaydet'e tekrar basın. || Press Save again to continue.
+Bu ürünün miktarını tam sayı olarak girin. || Enter a whole quantity for this product.
+SKT tarihini girin veya SKT yok seçeneğini seçin. || Enter an expiry date or select No expiry.
+Katalogda bulunmayan {} kalem var. Satırı seçip mevcut ürünle eşleştirin veya yeni ürün oluşturun. || {} items have no catalog match. Select a row to match an existing product or create a new one.
+Katalogda bulunmayan {} kalem var. Mevcut ürünle eşleştirin veya yöneticinize bildirin. || {} items have no catalog match. Match an existing product or notify your administrator.
 Mal Geldi formuna aktar || Fill the goods receipt form
 Belge okunuyor… || Reading the document…
 Belge açılamadı. || The document could not be opened.
@@ -3808,4 +3856,43 @@ Araştırma bekliyor || Awaiting research
 Teknik özellikleri aktarmak için bir kategori seçin. || Select a category to import technical specifications.
 Hazır ürün sorgusunu tarayıcıda açın ve yanıtı inceleyin. || Open the prepared product query in your browser and review the answer.
 Eksik bilgisi olan ürünler için araştırma sırasını açın. || Open the research queue for products with missing details.
+Fatura / Paket listesi yükle… || Import invoice / packing list…
+Excel (.xlsx), CSV, PDF veya fotoğraf fatura/paket listesinden malzemeleri tek seferde mal kabul yapın || Receive materials in bulk from an Excel (.xlsx), CSV, PDF, or photo invoice/packing list
+Fatura / Paket Listesi ile Mal Kabul || Goods Receipt from Invoice / Packing List
+Belge seç (Excel / PDF / Fotoğraf)… || Choose document (Excel / PDF / Photo)…
+AI ile oku (Gemini) || Read with AI (Gemini)
+Tablo / yanıt yapıştır || Paste table / reply
+Belge / İrsaliye no (isteğe bağlı) || Document / Delivery note no (optional)
+Tümünü seç || Select all
+Hiçbiri || None
+Seçilenleri toplu mal kabul yap || Bulk receive selected items
+Tek satırı forma aktar || Transfer single row to form
+Ürün eşleştir… || Match product…
+Yeni ürün aç… || Create new product…
+Belgedeki malzeme satırları || Document line items
+Eşleşti || Matched
+Eşleşmedi || Unmatched
+Manuel || Manual
+Excel (.xlsx), CSV, PDF veya fotoğraf seçin. || Select an Excel (.xlsx), CSV, PDF, or photo file.
+Excel (.xlsx), CSV, PDF veya fotoğraf yükleyin — eşleşen satırları kontrol edip tek tıkla toplu mal kabul yapın. || Upload an Excel (.xlsx), CSV, PDF, or photo — review matched lines and bulk receive in one click.
+Excel (.xlsx), CSV, PDF veya fatura/paket listesi fotoğrafı yükleyin. || Upload an Excel (.xlsx), CSV, PDF, or invoice/packing-list photo.
+Belgede kayıtlı bir ürün kodu bulunamadı. Fotoğraf ise 'AI ile oku (Gemini)' deneyin. || No registered product code found in the document. If it's a photo, try 'Read with AI (Gemini)'.
+Google AI (Gemini) belgeyi okuyor… || Google AI (Gemini) is reading the document…
+Tablo çözümleniyor… || Parsing table…
+Toplu mal kabul kaydediliyor… || Saving bulk goods receipt…
+AI istemini kopyala || Copy AI prompt
+Yapay zeka istemi panoya kopyalandı. || AI prompt copied to clipboard.
+Panoya kopyalanamadı. || Could not copy to clipboard.
+Tabloyu çözümle || Parse table
+Excel / PDF tablosunu veya Gemini JSON yanıtını buraya yapıştırın… || Paste an Excel / PDF table or Gemini JSON response here…
+API anahtarı olmadan: belge fotoğrafını Gemini'ye yükleyip istemi gönderin veya Excel satırlarını doğrudan yapıştırın. || Without an API key: upload the document photo to Gemini with the prompt, or paste Excel rows directly.
+Katalogda bulunamadı — ürün seçerek eşleştirin. || Not found in catalog — select a product to match.
+Forma aktar || Send to form
+Mal kabul için seç || Select for goods receipt
+Excel, CSV, PDF veya fotoğraf yükleyip kalemleri doğrudan mal kabul yapın || Upload an Excel, CSV, PDF, or photo to receive items directly
+eşleşti || matched
+eşleşmedi || unmatched
+seçili || selected
+Geçerli bir miktar girin. || Enter a valid quantity.
+Bu belge daha önce mal kabul edilmiş. || This document has already been received.
 """

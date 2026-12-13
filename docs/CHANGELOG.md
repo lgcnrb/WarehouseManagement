@@ -4,6 +4,9 @@ Newest first. "Schema N" means the database is upgraded to version N automatical
 
 ## 2.0.23
 
+- Upgrade goods-receipt document import on desktop and web/mobile to support Excel (.xlsx), CSV/TSV, PDF, and photo invoices / packing lists with atomic bulk receiving and one-click lot labels.
+- Add IFS/SKU/barcode/normalized-model matching, unmatched-row linking and new-product creation, Gemini Vision AI reading, and zero-API table/JSON paste parsing.
+- Add 3-tier duplicate document receipt protection (file SHA-256 fingerprint, document/delivery-note reference, and same-day multi-item content guard, automatically cleared when undone).
 - Make the receipt PDF self-test independent of installed fonts, including on headless Windows runners.
 - Include the self-test report in CI failure output.
 

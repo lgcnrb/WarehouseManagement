@@ -4,8 +4,11 @@
 
 ## 2.0.23
 
-- The receipt PDF self-test uses a consistent sample on Windows, including in GitHub Actions.
-- CI includes the self-test report in failure output.
+- Read Excel, CSV, PDF and photos in Goods arrived. Correct, add or remove draft rows and review unmatched or conflicting product codes before receiving stock.
+- Use Gemini in the browser without an API key and paste its reply back into the receipt. The preview and original document fingerprint are preserved.
+- Receive selected rows as one operation. Duplicate document checks and safe web retries protect against repeated stock movements.
+- Keep action buttons and notification menus usable when resizing the Windows or web interface. On phones, switch between document rows and the preview, and see both warehouses in the part cards.
+- Verify PDF and photo reading in the Windows package self-test.
 
 ## 2.0.22
 

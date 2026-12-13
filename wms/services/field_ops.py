@@ -222,22 +222,26 @@ def options(s: Session) -> dict:
 
 # ---------------------------------------------------------------- operations
 def execute_once(s: Session, user: dict, request_id: str | None, **operation) -> dict:
-    """SQLite's BEGIN IMMEDIATE serialises the receipt lookup and ledger write in the same transaction."""
     authz.require("operate", stock.StockError)
+    return record_once(s, user, request_id, operation, lambda: execute(s, user, **operation))
+
+
+def record_once(s: Session, user: dict, request_id: str | None, payload: dict, run) -> dict:
+    """Record a web stock operation and its response in the same write transaction."""
     if request_id is None:  # Older web clients did not send a request ID.
-        return execute(s, user, **operation)
+        return run()
     try:
         token = uuid.UUID(str(request_id)).hex
     except ValueError as e:
         raise FieldError("Geçersiz işlem kimliği") from e
-    payload = json.dumps(operation, sort_keys=True, ensure_ascii=False)
-    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False)
+    digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
     receipt = s.get(FieldOperationReceipt, (user["id"], token))
     if receipt:
         if digest != receipt.payload_hash:
             raise FieldError("Bu işlem kimliği farklı bir kayıt için kullanılmış")
         return json.loads(receipt.result_json)
-    result = execute(s, user, **operation)
+    result = run()
     s.add(FieldOperationReceipt(user_id=user["id"], request_id=token, payload_hash=digest,
                                 result_json=json.dumps(result, ensure_ascii=False)))
     return result

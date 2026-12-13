@@ -14,7 +14,7 @@ from .. import icons
 from ..base import Cell, Page, key_at, make_table, selected_key, set_rows
 from ..catalog_lookup import open_search, search_url
 from ..theme import T
-from ..widgets import Card, ElideLabel, MultiFilterButton, QtySpin, Segmented, TileRow, button, flow_host, label, scroll_column, search_edit
+from ..widgets import Card, ElideLabel, FitLabel, MultiFilterButton, QtySpin, Segmented, TileRow, button, flow_host, label, scroll_column, search_edit
 
 
 class StockPage(Page):
@@ -26,26 +26,22 @@ class StockPage(Page):
         b = button("Excel'e aktar", "download", tip="Arama ve süzgeçlere uyan tüm stok satırlarını aktarır")
         b.clicked.connect(self.export)
         self.actions.addWidget(b)
-        rest = QWidget()                             # search, total and reset stay together, below the buttons if needed
-        rest.setProperty("flowFill", True)
-        bar = QHBoxLayout(rest)
         self.wh = Segmented([("", "Tümü"), ("ANA", "Ana depo"), ("KUCUK", "Küçük depo"),
                              ("EKIPMAN", "Ekipman alanı")], "")
         self.wh.changed.connect(self.refresh)
         self.search = search_edit("Stok kodu, parti, ürün veya adres ara…")
         self.search.changed.connect(self.refresh)
         self.search.setMinimumWidth(170)
-        self.total = label("", muted=True)
-        bar.setContentsMargins(0, 0, 0, 0)
-        bar.addWidget(self.search, 1)
-        bar.addWidget(self.total)
+        self.search.setProperty("flowFill", True)
+        self.total = label("", muted=True, wrap=True)
+        self.total.setProperty("flowFill", True)
         reset = button("Süzgeçleri temizle", "x", variant="ghost")
         reset.clicked.connect(self._reset_filters)
-        bar.addWidget(reset)
+        filters = Card()
         line = flow_host(10)
+        line.layout().addWidget(self.search)
         line.layout().addWidget(self.wh)
-        line.layout().addWidget(rest)
-        self.body.addWidget(line)
+        filters.body.addWidget(line)
 
         fbar = flow_host(8)
         self.f_cat = MultiFilterButton("Kategori")
@@ -64,7 +60,10 @@ class StockPage(Page):
         fbar.layout().addWidget(self.f_cat)
         fbar.layout().addWidget(self.f_brand)
         fbar.layout().addWidget(self.f_kind)
-        self.body.addWidget(fbar)
+        fbar.layout().addWidget(reset)
+        fbar.layout().addWidget(self.total)
+        filters.body.addWidget(fbar)
+        self.body.addWidget(filters)
 
         card = Card()
         self.table = make_table(["Adres", "Tür", "Stok kodu", "Ürün", "Miktar", "Birim", "Parti", "Marka",
@@ -219,10 +218,19 @@ class _PartGrid(TileRow):
         if self.cols:
             card_width = (width - self.grid.spacing() * (self.cols - 1)) // self.cols
             for card in self.tiles:
+                layout = card.layout()
                 photo = card.findChild(_PartPhoto)
                 if photo is not None:
-                    margins = card.layout().contentsMargins()
+                    margins = layout.contentsMargins()
                     photo.fit_height(card_width - margins.left() - margins.right())
+                layout.invalidate()
+                height = max(layout.minimumSize().height(), layout.heightForWidth(card_width))
+                if card.minimumHeight() != height:
+                    card.setMinimumHeight(height)
+            self.grid.invalidate()
+            minimum = max(self.grid.minimumSize().height(), self.grid.heightForWidth(width))
+            if self.minimumHeight() != minimum:
+                self.setMinimumHeight(minimum)
 
 
 class PartQuantitiesPage(Page):
@@ -260,7 +268,7 @@ class PartQuantitiesPage(Page):
         self.card_fields.changed.connect(
             lambda: self._view_changed("card_fields", ",".join(sorted(self.card_fields.selected()))))
         view_controls.layout().addWidget(self.card_fields)
-        self.search = search_edit("Parça adı, stok veya IFS kodu ara…")
+        self.search = search_edit("Parça, stok kodu veya IFS ara…")
         self.search.setMinimumWidth(168)
         self.search.setProperty("flowFill", True)
         self.warehouse = self._combo(stock.PART_STOCK_WAREHOUSES)
@@ -283,9 +291,9 @@ class PartQuantitiesPage(Page):
         primary.layout().addWidget(self.search)
         for title, control in (("Stok filtresi", self.warehouse), ("Sıralama", self.sort)):
             primary.layout().addWidget(self._field(title, control))
-        toggle = button("Gelişmiş filtreler", "sliders")
+        toggle = self.advanced_toggle = button("Gelişmiş filtreler", "sliders")
         toggle.setCheckable(True)
-        reset = button("Sıfırla", "refresh", variant="ghost")
+        reset = self.reset_filters_btn = button("Sıfırla", "refresh", variant="ghost")
         reset.clicked.connect(self._reset_filters)
         for control in (self.search, self.warehouse, self.sort, self.category, self.brand, self.photo,
                         self.min_main, self.min_small, toggle, reset):
@@ -364,6 +372,12 @@ class PartQuantitiesPage(Page):
         self._page, self._total, self._parts = result["page"], result["total"], result["rows"]
         self._sync_options(self.category, [(None, t("Tüm kategoriler")), *result["categories"]])
         self._sync_options(self.brand, [("", t("Tüm markalar")), *((value, value) for value in result["brands"])])
+        active = sum(bool(control.currentData()) for control in (self.category, self.brand, self.photo))
+        active += sum(spin.value() > 0 for spin in (self.min_main, self.min_small))
+        advanced = t("Gelişmiş filtreler")
+        self.advanced_toggle.setText(f"{advanced} ({active})" if active else advanced)
+        self.reset_filters_btn.setVisible(bool(active or self.search.text().strip()
+                                              or self.warehouse.currentIndex() or self.sort.currentIndex()))
         self._render_cards()
 
     def _filter_changed(self, *_):
@@ -416,8 +430,12 @@ class PartQuantitiesPage(Page):
         fields = self.card_fields.selected()
         if "photo" in fields:
             content.addWidget(_PartPhoto(part["photos"], self.PHOTO_RATIOS[self.photo_size.currentData()]))
-        name = ElideLabel(part["name"] or "—")
+        name = label(part["name"] or "—", wrap=True)
         name.setObjectName("cardTitle")
+        name.setTextFormat(Qt.TextFormat.PlainText)
+        name.setMinimumHeight(name.fontMetrics().lineSpacing() * 2)
+        name.setToolTip(part["name"] or "")
+        name.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         info = button("", "info", variant="ghost", tip=t("Ürün bilgisi"), size=14)
         info.setAccessibleName(t("Ürün bilgisi"))
         info.clicked.connect(lambda: self._open_part(part["id"]))
@@ -451,7 +469,9 @@ class PartQuantitiesPage(Page):
                 detail.setToolTip(text)
                 detail.setProperty("muted", True)
                 content.addWidget(detail)
+        content.addStretch(1)
         counts = QHBoxLayout()
+        counts.setSpacing(6)
         for key, title, quantity in (("main", "Ana depo", part["main_qty"]), ("small", "Küçük depo", part["small_qty"])):
             if key not in fields:
                 continue
@@ -462,7 +482,10 @@ class PartQuantitiesPage(Page):
             col.setContentsMargins(6, 4, 6, 4)
             col.setSpacing(2)
             col.addWidget(label(title, muted=True))
-            col.addWidget(label(fmt(quantity), h2=True))
+            number = FitLabel(fmt(quantity))
+            number.setProperty("h2", True)
+            number.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            col.addWidget(number)
             counts.addWidget(cell, 1)
         if counts.count():
             content.addLayout(counts)

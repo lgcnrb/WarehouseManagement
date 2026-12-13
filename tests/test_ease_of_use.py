@@ -82,6 +82,27 @@ def test_operations_packages_autoprint_single_shelf_and_bulk_lots(env):
     page.close()
 
 
+def test_operation_warning_confirmation_follows_the_selected_lot(env, monkeypatch):
+    from types import SimpleNamespace
+    from datetime import datetime
+
+    from wms.services import reservations
+    from wms.ui.pages.operations import OperationsPage
+
+    _, ctx, product, _ = env
+    page = OperationsPage(ctx)
+    duplicate = SimpleNamespace(id=42, ts=datetime.now())
+    monkeypatch.setattr(stock, "recent_duplicate", lambda *args: duplicate)
+    monkeypatch.setattr(reservations, "issue_warning", lambda *args: "Bu ürün rezerve")
+    monkeypatch.setattr(page, "_from_area", lambda: False)
+    first = page._needs_confirmation("issue", product, 2, "ANA:A1-1", "", {"batch": "LOT-1", "ref": "Pres 3"})
+    assert "aynı ürün" in first and "rezerve" in first
+    changed = {"batch": "LOT-2", "ref": "Pres 3"}
+    assert page._needs_confirmation("issue", product, 2, "ANA:A1-1", "", changed)
+    assert page._needs_confirmation("issue", product, 2, "ANA:A1-1", "", changed) is None
+    page.close()
+
+
 def test_terminal_area_list_tap(env):
     from wms.ui.pages.terminal import TerminalPage
     eng, ctx, a, _b = env

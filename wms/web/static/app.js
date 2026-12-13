@@ -28,6 +28,7 @@ const L = {
   noResults: "Sonuç yok", conn: "Bağlantı hatası — sunucuya ulaşılamıyor", pages: "Sayfalar", products: "Ürünler",
   offline: "Sunucuya ulaşılamıyor. Ekrandaki bilgiler güncel olmayabilir.",
   dashboardStale: "Panel güncellenemedi. Son yüklenen bilgiler gösteriliyor.",
+  stockStale: "Stok listesi yenilenemedi. Son alınan miktarlar gösteriliyor.",
   invalidResponse: "Sunucudan geçerli bir yanıt alınamadı.",
   unconfirmedSave: "İşlemin sonucu doğrulanamadı. Tekrar denemeden önce kayıtları kontrol edin.",
   camera: "Kamera", camNo: "Bu tarayıcı kamerayla okumayı desteklemiyor — Chrome / Edge kullanın veya el okuyucu ile okutun.",
@@ -166,15 +167,20 @@ const searchFold = text => String(text ?? "").toLocaleLowerCase("tr").normalize(
 function debounce(fn, ms = 250) { let tm; return (...a) => { clearTimeout(tm); tm = setTimeout(() => fn(...a), ms); }; }
 const isObj = c => c !== null && typeof c === "object" && !(c instanceof Node);
 
-const AI_PREVIEW_ENDPOINTS = new Set(["w/ai_prompt", "w/ai_parse", "w/ai_product_question", "w/receive_document"]);
+const PREVIEW_ENDPOINTS = new Set(["w/ai_prompt", "w/ai_parse", "w/ai_product_question",
+  "w/receive_document", "w/receive_document_row"]);
+const RETRYABLE_STOCK_WRITES = new Set(["receive", "receive_batch", "putaway", "assign_lot", "stock_correct"]);
 async function api(path, data) {
   const owner = ME;
   const read = data === undefined || path === "i18n" || path === "scan";
-  const write = !read && !AI_PREVIEW_ENDPOINTS.has(path) && path !== "login" && path !== "logout";
+  const preview = PREVIEW_ENDPOINTS.has(path);
+  const write = !read && !preview && path !== "login" && path !== "logout";
+  const retryable = write && !!data?.request_id && (path === "op" || RETRYABLE_STOCK_WRITES.has(path.slice(2)));
   const opt = data === undefined ? { credentials: "same-origin" } : {
     method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-WMS": "1" }, body: JSON.stringify(data) };
-  const controller = read ? new AbortController() : null;
-  const timeout = controller ? setTimeout(() => controller.abort(), 15000) : null;
+  const controller = read || preview || retryable ? new AbortController() : null;
+  const longRequest = (preview && path !== "w/receive_document_row") || path === "w/receive_batch";
+  const timeout = controller ? setTimeout(() => controller.abort(), longRequest ? 120000 : retryable ? 45000 : 15000) : null;
   if (controller) opt.signal = controller.signal;
   let r, j, invalid = false;
   try {
@@ -202,9 +208,38 @@ async function api(path, data) {
   return j;
 }
 const rd = (name, params = {}) => api("r/" + name + "?" + new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null)));
+
+const stockRetryIds = new Map(), stockRequests = new Map();
+function stockRequest(path, data) {
+  const key = path === "op" ? "wms.pendingField:" + JSON.stringify([ME.username, data])
+    : "wms.pendingStock:" + JSON.stringify([ME.username, path, data]);
+  if (stockRequests.has(key)) return stockRequests.get(key);
+  let id = stockRetryIds.get(key);
+  try { id ||= sessionStorage.getItem(key); } catch (_) { /* Storage may be disabled. */ }
+  if (!id) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");
+    stockRetryIds.set(key, id);
+    try { sessionStorage.setItem(key, id); } catch (_) { /* The in-memory request ID still works. */ }
+  }
+  const clear = () => {
+    stockRetryIds.delete(key);
+    try { sessionStorage.removeItem(key); } catch (_) { /* Storage may be disabled. */ }
+  };
+  const request = api(path, { ...data, request_id: id }).then(result => {
+    clear();
+    return result;
+  }, error => {
+    if (error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status)) clear();
+    throw error;
+  }).finally(() => stockRequests.delete(key));
+  stockRequests.set(key, request);
+  return request;
+}
+
 async function act(name, data) {
   const owner = ME;
-  const r = await api("w/" + name, data || {});
+  const path = "w/" + name;
+  const r = await (owner && RETRYABLE_STOCK_WRITES.has(name) ? stockRequest(path, data || {}) : api(path, data || {}));
   if (ME === owner) {
     if (r.text) toast(r.text, "ok");
     refreshShell();
@@ -214,7 +249,9 @@ async function act(name, data) {
 const can = p => !!(ME && ME.can && ME.can[p]);
 function toast(text, kind) {
   const el = $("toast");
-  el.textContent = text; el.className = "toast " + (kind || ""); el.hidden = false;
+  el.setAttribute("role", kind === "err" ? "alert" : "status");
+  el.setAttribute("aria-live", kind === "err" ? "assertive" : "polite");
+  el.className = "toast " + (kind || ""); el.hidden = false; el.textContent = text;
   clearTimeout(toast.tm); toast.tm = setTimeout(() => (el.hidden = true), kind === "err" ? 9000 : 4500);
 }
 const fail = e => toast(e && e.message ? e.message : String(e), "err");
@@ -535,7 +572,7 @@ function render() {
   $("crumb-group").textContent = nav.group || ""; $("title").textContent = nav.title || tr(m.menu) || "";
   setDrawer(false);
   document.querySelectorAll(".dlg").forEach(x => x.dispatchEvent(new Event("dismiss")));
-  document.querySelectorAll(".pop").forEach(x => x.remove());
+  dismissPopup();
   LIVE = null; STEP_BADGE = null;                    // the new page registers its own reload
   const root = $("app").cloneNode(false); $("app").replaceWith(root); CUR = k;
   root.setAttribute("aria-busy", "true");
@@ -553,8 +590,10 @@ function header(root, key, actions, title, subtitle) {
   const help = m.help && m.help.length ? btn("", "info", "ghost", () => info(tr(m.title),
     h("div", {}, m.help.map(([a, b]) => h("p", {}, h("b", { text: tr(a) + ": " }), tr(b)))))) : null;
   if (help) { help.title = t("help"); help.setAttribute("aria-label", help.title); help.classList.add("help"); }
+  const controls = (actions || []).filter(Boolean);
   const el = h("div", { class: "ph" }, h("div", { class: "tt" }, h("h1", { text: title || tr(m.title) }),
-    h("div", { class: "sub", text: subtitle ?? tr(m.subtitle) })), h("div", { class: "acts" }, help, ...(actions || []).filter(Boolean)));
+    h("div", { class: "sub", text: subtitle ?? tr(m.subtitle) })),
+    controls.length ? h("div", { class: "acts" }, ...controls) : null, help);
   root.append(el);
   return el;
 }
@@ -662,14 +701,37 @@ async function refreshShell() {
       h("b", { text: "⛔ " + t("mainCrit") }), " ", h("b", { text: SHELL.alerts.main }), " " + t("mainCritT")),
       linkBtn(t("shortage"), "list", "#/reports/shortage"), btn("", "x", "ghost", () => hide("main"), t("hideToday"))));
 }
+let activePopup = null;
+function dismissPopup() { activePopup?.(); }
 function popup(anchor, ...items) {
-  document.querySelectorAll(".pop").forEach(p => p.remove());
-  const r = anchor.getBoundingClientRect();
+  dismissPopup();
   const p = h("div", { class: "pop" }, ...items);
+  const listeners = new AbortController();
+  const signal = listeners.signal;
+  const close = () => {
+    listeners.abort();
+    p.remove();
+    if (activePopup === close) activePopup = null;
+  };
+  activePopup = close;
+  const place = () => {
+    const r = anchor.getBoundingClientRect();
+    if (!anchor.isConnected || !r.width || !r.height || r.right <= 0 || r.left >= innerWidth ||
+        r.bottom <= 0 || r.top >= innerHeight) { close(); return; }
+    const below = r.bottom + 6;
+    const top = below + p.offsetHeight <= innerHeight - 8 ? below : r.top - p.offsetHeight - 6;
+    p.style.top = Math.max(8, Math.min(innerHeight - p.offsetHeight - 8, top)) + "px";
+    p.style.left = Math.max(8, Math.min(innerWidth - p.offsetWidth - 8, r.right - p.offsetWidth)) + "px";
+  };
   document.body.append(p);
-  p.style.top = Math.max(8, Math.min(window.innerHeight - p.offsetHeight - 8, r.bottom + 6)) + "px";
-  p.style.left = Math.max(8, Math.min(window.innerWidth - p.offsetWidth - 8, r.right - p.offsetWidth)) + "px";
-  setTimeout(() => document.addEventListener("mousedown", function off(e) { if (!p.contains(e.target)) { p.remove(); document.removeEventListener("mousedown", off); } }), 0);
+  place();
+  p.addEventListener("click", e => { if (e.target.closest("a,button")) close(); }, { signal });
+  window.addEventListener("resize", place, { signal });
+  document.addEventListener("scroll", place, { signal, capture: true, passive: true });
+  document.addEventListener("pointerdown", e => { if (!p.contains(e.target) && !anchor.contains(e.target)) close(); }, { signal });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") { close(); anchor.focus({ preventScroll: true }); }
+  }, { signal });
   return p;
 }
 // The selected preference and the visible palette are separate when following the device.
@@ -832,7 +894,7 @@ function showLogin(error) {
   connectionStatus(false);
   $("toast").hidden = true;
   document.querySelectorAll(".dlg,.cam").forEach(x => x.dispatchEvent(new Event("dismiss")));
-  document.querySelectorAll(".pop").forEach(el => el.remove());
+  dismissPopup();
   $("gres").hidden = true; $("gsearch").value = ""; setDrawer(false);
   $("side").hidden = true; $("top").hidden = true; $("mobile-shortcuts").hidden = true; $("alerts").replaceChildren();
   const root = $("app").cloneNode(false);
