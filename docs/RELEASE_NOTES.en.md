@@ -1,6 +1,11 @@
 # Release notes
 
-**Version 2.0.22**
+**Version 2.0.23**
+
+## 2.0.23
+
+- The receipt PDF self-test uses a consistent sample on Windows, including in GitHub Actions.
+- CI includes the self-test report in failure output.
 
 ## 2.0.22
 

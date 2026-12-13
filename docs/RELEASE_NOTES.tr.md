@@ -1,6 +1,11 @@
 # Sürüm notları
 
-**Sürüm 2.0.22**
+**Sürüm 2.0.23**
+
+## 2.0.23
+
+- Mal kabul PDF öz denetimi Windows ve GitHub Actions’ta aynı örnek belgeyi kullanır.
+- Test başarısız olursa öz denetim raporu GitHub Actions günlüğünde görünür.
 
 ## 2.0.22
 

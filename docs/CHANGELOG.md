@@ -2,6 +2,11 @@
 
 Newest first. "Schema N" means the database is upgraded to version N automatically on the first start, after a backup.
 
+## 2.0.23
+
+- Make the receipt PDF self-test independent of installed fonts, including on headless Windows runners.
+- Include the self-test report in CI failure output.
+
 ## 2.0.22
 
 - Preview packing lists, delivery notes and invoices in goods receipt on desktop and mobile web. Recognize text from PDFs and use Windows OCR for photos and scanned pages.
