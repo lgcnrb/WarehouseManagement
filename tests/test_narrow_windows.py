@@ -80,10 +80,14 @@ def test_page_header_moves_actions_below_title_when_narrow(app, engine):
     _pump(app)
     assert page._page_header.layout().direction() == QBoxLayout.Direction.TopToBottom
     assert page.actions.parentWidget().geometry().top() >= page._header_title.geometry().bottom()
-    page.resize(1100, 580)
+    margins = page.layout().contentsMargins()
+    title_width = max(230, page._header_title.minimumSizeHint().width())
+    wide_width = margins.left() + title_width + page.actions.sizeHint().width() + margins.right() + 80
+    page.resize(wide_width, 580)
     _pump(app)
-    assert page.width() == 1100
+    assert page.width() == wide_width
     assert page._page_header.layout().direction() == QBoxLayout.Direction.LeftToRight
+    assert page.actions.parentWidget().geometry().left() > page._header_title.geometry().right()
     host.close()
 
 
