@@ -2439,7 +2439,6 @@ Pasife al || Deactivate
 Üretici kodu || Manufacturer code
 Özellikler || Specifications
 Ana depoda kullanılabilir || Available in main warehouse
-Küçük depoda kullanılabilir || Available in line-side store
 Ekipman alanında || In equipment areas
 Tüm kategoriler || All categories
 Aktifleştir || Activate
