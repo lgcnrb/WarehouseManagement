@@ -136,6 +136,20 @@ def test_weekly_report_mail(eng):
 
 
 # ---------------------------------------------------------------- UI
+def test_weekly_excel_preview_saves_workbook_without_sending(eng, tmp_path, monkeypatch):
+    from PyQt6.QtWidgets import QFileDialog
+    from wms.services import mailer
+    from wms.ui.base import Context
+    from wms.ui.pages.settings import SettingsPage
+
+    target = tmp_path / "weekly.xlsx"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(target), "Excel (*.xlsx)"))
+    monkeypatch.setattr(mailer, "send", lambda *_a, **_k: pytest.fail("Preview must never send email"))
+    page = SettingsPage(Context(eng, {"username": "admin", "role": "ADMIN", "full_name": "Admin"}))
+    page.save_weekly_preview()
+    assert target.read_bytes().startswith(b"PK")
+
+
 def test_new_pages_smoke(tmp_path, monkeypatch):
     from PyQt6.QtWidgets import QApplication, QMessageBox
     from wms.models import User

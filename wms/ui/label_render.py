@@ -5,11 +5,15 @@
 
 The QR is drawn module by module as vectors (never blurry, small PDF, memory independent of the page count).
 """
+from dataclasses import replace
+from io import BytesIO
+
 from PyQt6.QtCore import QMarginsF, QRectF, QSizeF, Qt
 from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPageLayout, QPageSize, QPainter, QPdfWriter, QPen
 
 from ..services.label_content import (CARD_KINDS, card_fields, card_layout, code128, label_barcode, label_kind,
-                                      label_lines, qr_matrix as _qr_matrix, simple_layout)
+                                      label_lines, label_logo, label_qr, simple_layout, thermal_logo)
+from ..services.label_content import qr_matrix as _qr_matrix
 from ..services.label_templates import A4_H, A4_W, LabelTemplate
 
 FONT = "Arial"
@@ -19,7 +23,7 @@ def draw_qr(p: QPainter, x: float, y: float, side: float, payload: str) -> float
     """Draws the QR and returns the edge length used. The module size is rounded to a whole multiple of the device dot:
     on a thermal printer (203 dpi = 8 dots/mm) fractional modules print unevenly and hurt readability."""
     m = _qr_matrix(payload)
-    n = len(m)
+    n = len(m) + 8
     cell = side / n
     if cell >= 1:
         cell = float(int(cell))
@@ -28,12 +32,13 @@ def draw_qr(p: QPainter, x: float, y: float, side: float, payload: str) -> float
     p.save()
     p.setPen(Qt.PenStyle.NoPen)
     p.setBrush(QColor("black"))
+    x, y = x + 4 * cell, y + 4 * cell
     for r, row in enumerate(m):
         c = 0
-        while c < n:                      # draw consecutive modules on the same row as one rectangle
+        while c < len(row):               # draw consecutive modules on the same row as one rectangle
             if row[c]:
                 start = c
-                while c < n and row[c]:
+                while c < len(row) and row[c]:
                     c += 1
                 p.drawRect(QRectF(x + start * cell, y + r * cell, (c - start) * cell + 0.01, cell + 0.01))
             else:
@@ -89,9 +94,24 @@ BLUE = "#1E6FD0"                                             # top-left stripe o
 def draw_label(p: QPainter, rect: QRectF, t: LabelTemplate, d: dict, dpi: float):
     """rect in device units (by dpi). d: kind, payload, sku, name, batch, qty_text, maker, location, expiry
     | title (location)."""
-    if label_kind(d) in CARD_KINDS:
-        return _draw_item(p, rect, t, d, dpi)
-    return _draw_simple(p, rect, t, d, dpi)
+    draw = _draw_item if label_kind(d) in CARD_KINDS else _draw_simple
+    if not t.logo_png or d.get("kind") == "test":
+        return draw(p, rect, t, d, dpi)
+    mm = dpi / 25.4
+    logo, x, y, band = label_logo(t, rect.width(), rect.height(), mm)
+    buf = BytesIO()
+    (thermal_logo(logo) if t.thermal else logo).save(buf, format="PNG")
+    p.save()
+    p.setClipRect(rect)
+    p.fillRect(rect, QColor("white"))
+    draw(p, rect.adjusted(0, band, 0, 0), replace(t, border=False), d, dpi)
+    p.drawImage(QRectF(rect.x() + x, rect.y() + y, logo.width, logo.height), QImage.fromData(buf.getvalue()))
+    if t.border:
+        stroke = max(1.0, 0.25 * mm)
+        p.setPen(QPen(QColor("black" if t.thermal else "#D0D5DD"), stroke))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRect(rect.adjusted(stroke / 2, stroke / 2, -stroke / 2, -stroke / 2))
+    p.restore()
 
 
 def _draw_item(p: QPainter, rect: QRectF, t: LabelTemplate, d: dict, dpi: float):
@@ -105,7 +125,8 @@ def _draw_item(p: QPainter, rect: QRectF, t: LabelTemplate, d: dict, dpi: float)
     bc = label_barcode(t, d)
     modules = sum(code128(bc)) + 20 if bc else 0
     F = card_fields(t, d)
-    L = card_layout(rect.width(), rect.height(), mm, modules, len(F["cols"]), th)
+    L = card_layout(rect.width(), rect.height(), mm, modules, len(F["cols"]), th, t,
+                    module_cap=10 if t.method == "zpl" else None)
     ox, oy = rect.x(), rect.y()
     R = lambda b: QRectF(ox + b[0], oy + b[1], b[2], b[3])
     left = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
@@ -142,12 +163,14 @@ def _draw_item(p: QPainter, rect: QRectF, t: LabelTemplate, d: dict, dpi: float)
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(path)
     text(L["sku"], F["sku"], 0.80, True, ink, 5)
-    text(L["sku_cap"], ("STOK KODU" + (f"  ·  {F['company']}" if F["company"] else "")) if F["sku"] else F["company"],
-         0.78, False, cap)
+    if F["sku"]:
+        text(L["sku_cap"], F["code_caption"], 0.78, False, cap)
     qx, qy, qs = L["qr"]
-    draw_qr(p, ox + qx, oy + qy, qs, d["payload"])
+    draw_qr(p, ox + qx, oy + qy, qs, label_qr(t, d))
+    text(L["company"], F["company"], 0.80, True, accent, 4.5)
     if F["name"]:
-        text(L["name_cap"], "ÜRÜN", 0.78, False, cap)
+        if not F["company"]:
+            text(L["name_cap"], "ÜRÜN", 0.78, False, cap)
         text(L["name"], F["name"], 0.80, True, ink, 4.5)
     text(L["maker"], F["maker"], 0.78, False, cap)
     p.fillRect(R(L["rule"]), QColor("#000000" if th else "#E4E7EC"))
@@ -314,6 +337,7 @@ def print_labels(parent, t: LabelTemplate, items: list[dict], start_at: int = 0)
     if not QPrintDialog(pr, parent).exec():
         return False
     _setup(pr, t)                                        # size again if another printer was chosen in the dialog
+    pr.setFullPage(True)
     paint_pages(pr, t, items, pr.resolution(), start_at)
     return True
 

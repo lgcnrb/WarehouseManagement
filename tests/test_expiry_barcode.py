@@ -103,7 +103,7 @@ def test_code128_table_and_compression():
     with pytest.raises(ValueError):
         code128("Ş")
     assert barcode_text({"kind": "item", "batch": "261108-1719-01", "sku": "KNV-0002"}) == "261108-1719-01"
-    assert barcode_text({"kind": "item", "batch": "", "sku": "KNV-0002"}) == "KNV-0002"
+    assert barcode_text({"kind": "item", "batch": "", "sku": "KNV-0002"}) == ""
     assert barcode_text({"kind": "location", "payload": "L|ANA:A1-1"}) == "L|ANA:A1-1"
     assert barcode_text({"kind": "test"}) == ""
 

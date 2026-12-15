@@ -181,6 +181,7 @@ def tr_lower(text: str) -> str:
 def transfer_suggestions(s: Session, factor: float = WARNING_FACTOR) -> list[dict]:
     """Quantity to pull from the main warehouse for products below the line-side store target (limited by main stock)."""
     avail = stock.available_map(s)
+    on_shelves = stock.available_map(s, on_shelves=True)
     whs = dict(s.execute(select(Warehouse.code, Warehouse.id)).all())
     q = (select(StockRule, Product.sku, Product.code, Product.name, Product.unit)
          .join(Product, Product.id == StockRule.product_id)
@@ -193,7 +194,7 @@ def transfer_suggestions(s: Session, factor: float = WARNING_FACTOR) -> list[dic
         if cur >= r.max_qty or cur > r.min_qty * factor:
             continue
         need = units.norm(r.max_qty - cur)
-        have_main = avail.get((r.product_id, whs["ANA"]), 0)
+        have_main = on_shelves.get((r.product_id, whs["ANA"]), 0)
         qty = units.norm(min(need, have_main))
         out.append({"product_id": r.product_id, "sku": sku or "", "code": code, "name": name or code, "unit": unit, "need": need,
                     "qty": qty, "main_qty": have_main, "current": cur, "max": units.norm(r.max_qty),

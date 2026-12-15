@@ -217,8 +217,8 @@ Yetkiniz olmayan menü ve düğmeler size hiç görünmez ya da soluk görünür
 
 - **Sol menü** başlıklarına tıklayarak grupları açıp kapatın. Başlangıçta **Genel** ve **Depo işlemleri** açıktır.
   Aramadan bir sayfaya gittiğinizde ilgili grup açılır. Menüdeki
-  sayı rozetleri bekleyen işi gösterir (ör. adreslenmeyi bekleyen paket sayısı). En alttaki **Menüyü daralt**
-  (Ctrl+B) ile yalnız simgeler kalır. Bazı sayfalar ilgili sayfanın içinde bir sekmedir: **Adres transferi** →
+  sayı rozetleri bekleyen işi gösterir (ör. adreslenmeyi bekleyen paket sayısı). Telefonda sol menüyü üst çubuktaki
+  menü düğmesiyle açabilirsiniz. Bazı sayfalar ilgili sayfanın içinde bir sekmedir: **Adres transferi** →
   *İşlemler*, **Denetim kaydı** → *Kullanıcılar*, **Web sunucusu** → *Ayarlar* (o sayfayı açamayan kullanıcıda menüde
   kalır; ör. mühendis Denetim kaydını *Kayıtlar*'da görür).
 - **Arama kutusu (Ctrl+K):** menü, işlem, rapor, ürün, adres ya da ekipman kodu yazın; doğrudan oraya gidersiniz.
@@ -471,7 +471,7 @@ adresleme yapılmaz** ve paket bölünmez: miktar her zaman partinin tamamıdır
 
 1. **1 · Ne basılacak?** bölümünden etiket türünü seçin: *ürün etiketi*, *stoktaki partiler* veya *adres
    etiketleri*. Birden fazla satırı seçebilirsiniz (Ctrl / Shift veya **Tümünü seç**).
-2. **2 · Etiket ve şablon** bölümünden şablonu seçin. **Tasarla…** ile ölçü, yerleşim ve QR boyutunu ayarlayın.
+2. **2 · Etiket ve şablon** bölümünden şablonu seçin. **Tasarla…** ile ölçüleri, QR içeriğini ve barkod boyutlarını ayarlayın.
 3. **QR ile birlikte** ne basılacağını kutulardan seçin. Seçim her etiket türü için ayrıdır ve şablonla birlikte
    kaydedilir. **Ek yazı** o türdeki bütün etiketlere basılır; **Varsayılan** ilk hâline döndürür.
 4. **Yazdır** veya **PDF kaydet.**
@@ -479,15 +479,18 @@ adresleme yapılmaz** ve paket bölünmez: miktar her zaman partinin tamamıdır
 
 | Etiket | QR ile birlikte (varsayılan) |
 |---|---|
-| **Ürün** | Kart düzeni: stok kodu, ürün adı, marka ve model, miktar ve stok kodunun barkodu (şablona göre) |
+| **Ürün** | Kart düzeni: IFS veya stok kodu, ürün adı, marka ve model, miktar (şablona göre) |
 | **Adres** | Adres |
 | **Ekipman** | Ekipman kodu, adı, sonraki kalibrasyon ve barkod |
 | **Parti** | Stok kodu, ürün adı, marka ve model, parti, miktar, SKT ve parti kodunun barkodu |
 
-QR her etikette vardır; bütün işlemler QR okutularak yapılabilir. Ürün ve parti QR'ının içeriği:
-`STOK KODU & ÜRETİCİ KODU & PARTİ & ADET`.
+Ürün ve parti etiketinde varsayılan **İşlem QR’ı** stok kodunu, üretici kodunu, varsa partiyi ve miktarı taşır.
+QR içeriği olarak parti kodu, IFS, stok kodu veya özel metin seçilebilir. Özel metin depo işlemlerinde
+ürün ya da parti olarak tanınmayabilir. Parti kodu seçilmiş bir ürün etiketinde parti yoksa işlem QR’ı basılır.
 
-> **Dikkat:** parti etiketinden *Parti*yi kaldırırsanız QR okunmadığında parti kodu elle yazılamaz.
+Ürün ve parti etiketlerindeki çizgili barkod için **Stoktaki partiler** listesinden gerçek bir parti seçin.
+Barkod genişliğinde veya yüksekliğinde **0** otomatik boyut demektir. Yazıcı sürücüsünde etiketin fiziksel ölçüsünü
+seçip PDF’yi %100 ölçekte yazdırın. Doğrudan ZPL gönderirken ZPL destekleyen yazıcıyı seçin.
 
 > **İpucu:** Raf etiketlerini ilk kurulumda bir kez basıp raflara yapıştırın. Rafa koy adımında ve sayımda rafı
 > okutmak, listeden seçmekten hem hızlı hem hatasızdır.
@@ -1201,7 +1204,6 @@ Sorun sürerse **Ayarlar → Destek → Destek paketi oluştur** ile oluşan dos
 |---|---|
 | **Ctrl+K** | Genel arama (menü, işlem, ürün, adres, rapor) |
 | **Ctrl+1 … Ctrl+9** | Menüdeki sayfalara geç (menü sırasıyla) |
-| **Ctrl+B** | Kenar menüsünü daralt / genişlet |
 | **F5** | Sayfayı ve uyarıları yenile |
 | **F1** | Klavye kısayolları penceresi |
 | **F11** | Saha terminalinde tam ekran |

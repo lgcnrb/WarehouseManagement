@@ -346,7 +346,7 @@ class _TableActions:
 
     def row_values(self, r: int) -> list[str]:
         model = self.model()
-        return [model.index(r, c).data() or "" for c in range(model.columnCount()) if not self.isColumnHidden(c)]
+        return [self.cell_value(r, c) for c in range(model.columnCount()) if not self.isColumnHidden(c)]
 
     def as_tsv(self, rows: list[int] | None = None) -> str:
         rows = range(self.rowCount()) if rows is None else rows
@@ -386,6 +386,9 @@ class _TableActions:
             if c >= 0 and self.cell_value(r, c):
                 m.addAction("Hücreyi kopyala", lambda: self._copy_cell(r, c))
             m.addAction("Satırı kopyala", lambda: self._copy([r]))
+        selected = sorted({index.row() for index in self.selectedIndexes()})
+        if len(selected) > 1:
+            m.addAction("Seçili satırları kopyala", lambda: self._copy(selected))
         m.addAction(f"Tabloyu kopyala ({self.rowCount()} satır)", lambda: self._copy(None)).setEnabled(self.rowCount() > 0)
         m.addAction("Excel'e aktar…", self.export_excel).setEnabled(self.rowCount() > 0)
         m.addSeparator()
@@ -410,9 +413,10 @@ class _TableActions:
                     continue
                 index = model.index(r, c)
                 num = index.data(Qt.ItemDataRole.UserRole)
+                displayed = index.data()
                 align = index.data(Qt.ItemDataRole.TextAlignmentRole) or 0
                 vals.append(num if isinstance(num, (int, float)) and not isinstance(num, bool) and
-                            align & Qt.AlignmentFlag.AlignRight else (index.data() or ""))
+                            align & Qt.AlignmentFlag.AlignRight else ("" if displayed is None else displayed))
             rows.append(vals)
         _write(path, "Tablo", self.headers(), rows)
         _log.info("TABLE EXCEL | %s rows → %s", len(rows), path)
@@ -468,7 +472,8 @@ def _configure_table(t, columns, stretches, widths, keep):
     t.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
     t.setAlternatingRowColors(False)
     t.setShowGrid(False)
-    t.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    t.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+    t.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
     t.setSortingEnabled(True)
     t.setWordWrap(False)
     t.horizontalHeader().setHighlightSections(False)
@@ -483,10 +488,10 @@ def _configure_table(t, columns, stretches, widths, keep):
     t.setProperty("auto_cols", [i for i in range(columns) if i not in stretches and i not in widths])
     t.setProperty("stretch_cols", stretches)
     t.setProperty("keep_cols", keep)
-    t.setProperty("fixed_total", sum(widths.values()))
+    t.setProperty("fixed_cols", list(widths))
 
 
-ID_HEADERS = ("Stok kodu", "Parti", "Parti kodu", "Adres", "Nereden", "Nereye")
+ID_HEADERS = ("Stok kodu", "IFS kodu", "Parti", "Parti kodu", "Adres", "Nereden", "Nereye")
 
 
 def _id_headers() -> set[str]:
@@ -511,8 +516,9 @@ def _fit_columns(t: QTableWidget):
         head = hdr.sectionSizeHint(c)
         want[c] = min(max(t.sizeHintForColumn(c), head), MAX_AUTO_COL)
         floor[c] = want[c] if c in keep else min(want[c], max(head, 64))
-    stretch = t.property("stretch_cols") or []
-    avail = t.viewport().width() - (t.property("fixed_total") or 0)
+    stretch = [c for c in (t.property("stretch_cols") or []) if not t.isColumnHidden(c)]
+    fixed = sum(t.columnWidth(c) for c in (t.property("fixed_cols") or []) if not t.isColumnHidden(c))
+    avail = t.viewport().width() - fixed
     budget = avail - MIN_STRETCH_COL * len(stretch)
     total = sum(want.values())
     if avail > 0 and total > budget:

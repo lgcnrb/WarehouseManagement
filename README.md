@@ -10,9 +10,7 @@ desktop app with a built-in web UI for phones and tablets. The user interface is
 > Released under the **MIT License** — Copyright (c) 2026 Selim Birincioğlu (see [LICENSE](LICENSE)). It covers this
 > project's own code; third-party components keep their own licences (PyQt6: GPL v3).
 
-**Latest release:** see [Releases](https://github.com/lgcnrb/WarehouseManagement/releases) — download
-`WarehouseManagement-Setup-<version>.exe` and run it (no administrator rights needed). What changed:
-[docs/CHANGELOG.md](docs/CHANGELOG.md).
+**Version 2.5.0.** See the [release notes](docs/RELEASE_NOTES.en.md) and [Windows build instructions](docs/BUILD.md).
 
 ## Highlights
 
@@ -34,6 +32,8 @@ desktop app with a built-in web UI for phones and tablets. The user interface is
 - **Reports & labels:** usage, replacement frequency, shortages, expiry, undo reasons (Excel / PDF / print);
   A4 sheets or thermal roll printers (driver or direct ZPL). Costs (with a currency setting: ₺ / $ / €) only for
   administrators and engineers, desktop only.
+- **Label design:** separate controls for paper, QR and barcode, appearance, and printing. Show the company name
+  on a dedicated line above the part name. Lot barcodes encode the lot code.
 - **Web UI:** a built-in HTTPS server (standard library, local certificate authority installed once per device) serves
   the same pages to phones / tablets / browsers on the LAN — the same services and rules as the desktop, a per-user web
   permission, one session per user.

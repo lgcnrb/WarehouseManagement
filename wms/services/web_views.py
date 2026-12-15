@@ -108,11 +108,13 @@ def shell(s: Session, role) -> dict:
     ifs = catalog.ifs_gaps(s) if can(who, "ifs") else {"missing": 0, "pending": 0}
     tip = lambda lst: [f"{c['code']} · {c['name']}: {units.fmt(c['qty'])} / min {units.fmt(c['min'])}" for c in lst[:15]]
     _, area_waiting = stock.pending_stock_counts(s)
+    from .user_messages import notification_counts
+    counts = notification_counts(s, role["username"]) if isinstance(role, dict) and role.get("username") else {"general": 0, "private": 0, "notes": 0}
     return {"badges": {"operations": len(stock.receiving_lots(s)), "area_ops": area_waiting},
             "alerts": {"ifs": ifs, "small": len(small), "small_tip": tip(small), "main": len(main), "main_tip": tip(main),
                        "sig_small": ",".join(sorted(str(c["product_id"]) for c in small)),
                        "sig_main": ",".join(sorted(str(c["product_id"]) for c in main))},
-            "todo": todo(s, role, crit)}
+            "todo": todo(s, role, crit), "unread_messages": counts["general"] + counts["private"], "chat_counts": counts}
 
 
 def dashboard(s: Session, role="VIEWER", days: int = 30, heat_wh: str = "ANA") -> dict:
@@ -153,7 +155,7 @@ def stock_rows(s: Session, text: str = "", wh: str = "", limit: int = 800) -> di
     rows, n, total = stock.search_stock(s, text, wh, limit)
     return {"count": n, "total": total, "rows": [
         {"location": r["location"], "wh": r["wh"], "kind": r["kind"], "kind_name": LOCATION_KINDS.get(r["kind"], r["kind"]),
-         "product_id": r["product_id"], "sku": r["sku"], "name": r["name"], "brand": r["brand"], "code": r["code"],
+         "product_id": r["product_id"], "sku": r["sku"], "ifs": r["ifs"], "name": r["name"], "brand": r["brand"], "code": r["code"],
          "category": r["category"], "batch": r.get("batch", ""), "qty": r["qty"], "unit": r["unit"]} for r in rows]}
 
 
@@ -202,17 +204,19 @@ def products(s: Session, text: str = "", category_id: int | None = None, inactiv
 
 # ---------------------------------------------------------------- reports
 def report_list() -> list[dict]:
-    return [{"key": k, "title": v[0], "desc": v[1], "dates": v[3], "wh": v[5]} for k, v in rb.REPORTS.items()]
+    return [{"key": key, "title": r[0], "desc": r[1], "dates": r[3], "idle": r[4], "wh": r[5], "group": group}
+            for group, keys in rb.REPORT_GROUPS for key in keys if (r := rb.REPORTS.get(key))]
 
 
 def params(start: str = "", end: str = "", wh: str = "", category: str = "", line: str = "", machine: str = "",
-           product: str = "") -> rb.Params:
+           product: str = "", idle: str = "") -> rb.Params:
     e = date.fromisoformat(end) if end else date.today()
     st = date.fromisoformat(start) if start else e - timedelta(days=29)
     if st > e:
         st, e = e, st
     return rb.Params(start=st, end=e, warehouse=wh if wh in ("ANA", "KUCUK") else "",
-                     category_id=int(category) if category else None, line=line, machine=machine,
+                     category_id=int(category) if category else None, idle_days=max(7, min(3650, int(idle))) if idle else 60,
+                     line=line, machine=machine,
                      product_id=int(product) if product else None)
 
 
@@ -223,6 +227,7 @@ def report_options(s: Session) -> dict:
     return {"categories": [{"id": c["id"], "name": c["name"]} for c in catalog.list_categories(s)],
             "lines": sorted({m["line"] for m in machines if m["line"]}),
             "machines": sorted({m["name"] for m in machines}),
+            "machine_lines": sorted({(m["name"], m["line"] or "") for m in machines}),
             "usage": sorted(rb.USAGE_FILTERED),
             "top": reports.top_issued(s, 30, 10)}
 
@@ -236,11 +241,12 @@ def report(s: Session, key: str, p: rb.Params) -> dict:
     idx = [i for i, c in enumerate(r.columns) if c.kind != "money"]
     tot = r.totals()
     return {"key": key, "title": r.title, "subtitle": r.subtitle,
-            "columns": [{"title": c.title, "kind": c.kind} for c in cols],
+            "columns": [{"title": c.title, "kind": c.kind, "total": c.total} for c in cols],
             "rows": [[{"t": cell_text(row[i], r.columns[i].kind),
+                       "tone": rb.STATUS_TONES.get(row[i], "muted") if r.columns[i].kind == "status" else "",
                        "v": row[i].isoformat() if isinstance(row[i], date) else row[i] if isinstance(row[i], (int, float)) else None}
                       for i in idx] for row in r.rows],
             "totals": [cell_text(tot[i], r.columns[i].kind) if isinstance(tot[i], (int, float)) else tot[i]
                        for i in idx] if tot else None,
             "kpis": [{"title": a, "value": b, "tone": c} for a, b, c in r.kpis if money.symbol() not in str(b)],
-            "notes": r.notes, "chart": r.chart}
+            "notes": r.notes, "chart": r.chart, "quantities": rb.quantity_summary(r)}

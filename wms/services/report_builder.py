@@ -24,6 +24,9 @@ from ..config import WARNING_FACTOR
 from ..models import Category, Location, Movement, Product, StockRule, Warehouse
 from . import stock
 
+STATUS_TONES = {"KRİTİK": "danger", "UYARI": "warning", "A": "danger", "B": "warning", "C": "muted",
+                "GEÇTİ": "danger", "YAKLAŞTI": "warning", "İYİ": "success", "GECİKTİ": "danger", "YAKLAŞIYOR": "warning"}
+
 
 @dataclass
 class Col:
@@ -154,13 +157,17 @@ def _available(s: Session, p: Params) -> dict[int, float]:
     return {k: units.norm(v) for k, v in out.items()}
 
 
-def _flows(s: Session, p: Params) -> dict[tuple[int, str], dict]:
+def _flows(s: Session, p: Params, *, split_corrections: bool = False) -> dict[tuple[int, str], dict]:
     """Movements in the period: {(product, effective type): {'qty': quantity with cancellations deducted, 'ext': signed
     external flow, 'n': operation count}}. Cancellations count towards the type of the operation they cancel (negative
     quantity)."""
     orig = aliased(Movement)
     eff_type = case((Movement.type == "REVERSE", orig.type), else_=Movement.type)
     is_rev = Movement.type == "REVERSE"
+    if split_corrections:
+        ref = case((is_rev, orig.ref), else_=Movement.ref)
+        eff_type = case((and_(eff_type == "ADJUST", ref == stock.CORRECTION_REF), "STOCK_CORRECTION"),
+                        else_=eff_type)
     ext = case((and_(Movement.from_loc_id.is_(None), Movement.to_loc_id.is_not(None)), Movement.qty),
                (and_(Movement.to_loc_id.is_(None), Movement.from_loc_id.is_not(None)), -Movement.qty), else_=0)
     signed_qty = case((is_rev, -Movement.qty), else_=Movement.qty)
@@ -227,7 +234,7 @@ def stock_value(s: Session, p: Params) -> Report:
 
 def movement_summary(s: Session, p: Params) -> Report:
     prods = _products(s, p, active_only=False)
-    fl = _flows(s, p)
+    fl = _flows(s, p, split_corrections=True)
     agg: dict[int, dict] = defaultdict(lambda: defaultdict(float))
     for (pid, t), v in fl.items():
         if pid not in prods:
@@ -242,6 +249,8 @@ def movement_summary(s: Session, p: Params) -> Report:
             a["use"] += v["qty"]
         elif t == "ADJUST":
             a["adj"] += v["ext"]
+        elif t == "STOCK_CORRECTION":
+            a["correction"] += v["ext"]
         elif t in ("TRANSFER_OUT",):
             a["tr"] += v["qty"]
         elif t in ("RETURN_OUT",):
@@ -251,20 +260,21 @@ def movement_summary(s: Session, p: Params) -> Report:
     for pid, a in agg.items():
         pr = prods[pid]
         rows.append([pr.sku, pr.title, pr.unit, units.norm(a["in"]), units.norm(a["back"]), units.norm(a["use"]),
-                     units.norm(a["adj"]), units.norm(a["tr"]), units.norm(a["ret"]), units.norm(a["net"]), int(a["n"])])
-    rows.sort(key=lambda r: -(r[3] + r[5]))
+                     units.norm(a["adj"]), units.norm(a["tr"]), units.norm(a["ret"]), units.norm(a["net"]), int(a["n"]),
+                     units.norm(a["correction"])])
+    rows.sort(key=lambda r: (-r[10], r[0]))
     r = Report("movement_summary", "Dönem hareket özeti", columns=[
-        Col("Stok kodu"), Col("Ürün"), Col("Birim"), Col("Mal kabul", "qty", True), Col("Kullanımdan dönüş", "qty", True),
-        Col("Tüketim (çıkış)", "qty", True), Col("Sayım farkı", "qty", True), Col("Transfer (ana→küçük)", "qty", True),
-        Col("İade (küçük→ana)", "qty", True), Col("Net değişim", "qty", True), Col("İşlem", "int", True)], rows=rows)
-    tot = r.totals()
-    if tot:
-        r.kpis = [("Mal kabul", units.fmt(tot[3]), "success"), ("Tüketim", units.fmt(tot[5]), "danger"),
-                  ("Sayım farkı", units.fmt(tot[6]), "warning" if tot[6] else "muted"),
-                  ("İşlem sayısı", units.fmt(tot[10]), "primary")]
-    r.chart = ("En çok hareket gören (kabul + tüketim)", [(x[1], x[3] + x[5]) for x in rows[:8]])
-    r.notes.append("İptal edilen işlemler, iptal ettikleri işlemden düşülmüştür. Farklı birimler (adet, kg…) "
-                   "toplam satırında birlikte toplanır; ürün bazında okuyun.")
+        Col("Stok kodu"), Col("Ürün"), Col("Birim"), Col("Mal kabul", "qty"), Col("Kullanımdan dönüş", "qty"),
+        Col("Tüketim (çıkış)", "qty"), Col("Sayım farkı", "qty"), Col("Transfer (ana→küçük)", "qty"),
+        Col("İade (küçük→ana)", "qty"), Col("Net değişim", "qty"), Col("Hareket kaydı", "int", True),
+        Col("Stok düzeltme", "qty")], rows=rows)
+    r.kpis = [(title, units.fmt(sum(row[index] != 0 for row in rows)), tone) for title, index, tone in (
+        ("Mal kabulü olan ürün", 3, "success"), ("Tüketimi olan ürün", 5, "primary"),
+        ("Küçük depoya gönderilen ürün", 7, "primary"), ("Sayım farkı olan ürün", 6, "warning"),
+        ("Stoğu düzeltilen ürün", 11, "warning"))]
+    r.chart = ("En çok hareket kaydı olan ürünler", [(x[1], x[10]) for x in rows[:8] if x[10]])
+    r.notes.append("Miktarlar iptaller düşüldükten sonra gösterilir. Net değişim depo dışına giriş ve çıkışları "
+                   "içerir. Depolar arası hareket toplam stoğu değiştirmez.")
     return r
 
 
@@ -407,7 +417,7 @@ def dead_stock(s: Session, p: Params) -> Report:
 def adjustments(s: Session, p: Params) -> Report:
     prods = _products(s, p, active_only=False)
     rows, plus, minus = [], 0.0, 0.0
-    for (pid, t), v in _flows(s, p).items():
+    for (pid, t), v in _flows(s, p, split_corrections=True).items():
         if t != "ADJUST" or pid not in prods or not v["ext"]:
             continue
         pr = prods[pid]
@@ -902,15 +912,35 @@ def shortage(s: Session, p: Params) -> Report:
 
 def count_diffs(s: Session, p: Params) -> Report:
     r = adjustments(s, p)
+    r.key = "count_diffs"
     keep = [i for i, c in enumerate(r.columns) if c.kind != "money"]
     r.columns = [r.columns[i] for i in keep]
     r.rows = [[row[i] for i in keep] for row in r.rows]
-    tot = r.totals() or []
-    r.kpis = [("Fazla çıkan", units.fmt(tot[3]) if tot else "0", "success"),
-              ("Eksik çıkan", units.fmt(tot[4]) if tot else "0", "danger" if tot and tot[4] else "muted")]
-    r.chart = ("En büyük eksikler", [(x[1], x[4]) for x in sorted(r.rows, key=lambda x: -x[4]) if x[4] > 0][:8])
-    r.notes = ["Eksik çıkan miktarlar kayıt dışı kullanım veya kayıp olabilir; tekrarlayan parçaları inceleyin."]
+    for col in r.columns:
+        if col.kind == "qty":
+            col.total = False
+    high = sum(x[3] > 0 for x in r.rows)
+    low = sum(x[4] > 0 for x in r.rows)
+    r.kpis = [("Fazla çıkan ürün", units.fmt(high), "success"),
+              ("Eksik çıkan ürün", units.fmt(low), "danger" if low else "muted")]
+    r.chart = None
+    r.notes = ["Onaylanıp stoğa işlenen farklar ürün bazında netleştirilir. Yönetici stok düzeltmeleri Dönem hareket özetindedir."]
     return r
+
+
+def quantity_summary(r: Report) -> list[tuple[str, str]]:
+    """Period movement and count totals, grouped by the row's unit."""
+    columns = {"movement_summary": (3, 4, 5, 6, 7, 8, 11, 9), "count_diffs": (3, 4, 5)}.get(r.key, ())
+    if not columns:
+        return []
+    from ..i18n import t
+    totals = defaultdict(lambda: defaultdict(float))
+    for row in r.rows:
+        for index in columns:
+            totals[index][row[2]] += row[index] or 0
+    return [(r.columns[index].title, " · ".join(f"{units.fmt(qty)} {t(unit)}" for unit, qty in sorted(values.items())
+                                                if units.norm(qty)))
+            for index, values in totals.items() if any(units.norm(qty) for qty in values.values())]
 
 
 def replacement_interval(s: Session, p: Params) -> Report:
@@ -1028,9 +1058,11 @@ def expiry(s: Session, p: Params) -> Report:
     """Expiry: lots of products with a defined shelf life, by expiry date."""
     from . import shelf_life
     wh = p.warehouse
+    skus = {product.sku for product in _products(s, p, active_only=False).values()} if p.category_id else None
     rows = [[r["sku"], r["name"], r["batch"] or "partisiz", r["location"], r["qty"], r["unit"], r["born"], r["expiry"],
              r["days_left"], "GEÇTİ" if r["days_left"] < 0 else "YAKLAŞTI" if r["days_left"] <= shelf_life.warn_days(s)
-             else "İYİ"] for r in shelf_life.lots(s) if not wh or r["location"].startswith(wh + ":")]
+             else "İYİ"] for r in shelf_life.lots(s)
+            if (not wh or r["location"].startswith(wh + ":")) and (skus is None or r["sku"] in skus)]
     r = Report("expiry", "Son kullanma", columns=[
         Col("Stok kodu"), Col("Ürün"), Col("Parti"), Col("Adres"), Col("Miktar", "qty", True), Col("Birim"),
         Col("İlk giriş", "date"), Col("Son kullanma", "date"), Col("Kalan gün", "int"), Col("Durum", "status")], rows=rows)
@@ -1054,6 +1086,8 @@ def cancel_reasons(s: Session, p: Params) -> Report:
          .join(orig, cast(func.substr(Movement.ref, 8), Integer) == orig.id)
          .where(Movement.type == "REVERSE", Movement.ts >= lo, Movement.ts < hi)
          .order_by(Movement.id))
+    if p.category_id:
+        q = q.where(orig.product_id.in_(select(Product.id).where(Product.category_id == p.category_id)))
     known = set(stock.CANCEL_REASONS) | {stock.QUICK_UNDO}
     agg: dict[tuple[str, str, str], int] = defaultdict(int)
     seen: set[str] = set()
@@ -1090,6 +1124,8 @@ USAGE_FILTERED = {"usage_summary", "usage_by_machine", "usage_history", "machine
 # Reports used by maintenance staff (listed in the UI).
 # key → (title, description, function, uses date range?, uses dead-stock days?, uses warehouse filter?)
 REPORTS = {
+    "movement_summary": ("Dönem hareket özeti", "Mal kabul, tüketim, transfer, iade, sayım farkı ve stok düzeltmesi",
+                         movement_summary, True, False, False),
     "usage_summary": ("Kullanım özeti", "Hangi parçadan ne kadar kullanıldı, ne kadar süre yeter", usage_summary,
                       True, False, False),
     "usage_by_machine": ("Makineye göre kullanım", "Hangi makine / hat için hangi parça, ne kadar ve ne için",
@@ -1113,11 +1149,17 @@ REPORTS = {
                        cancel_reasons, True, False, False),
 }
 
+REPORT_GROUPS = (
+    ("Depo hareketleri", ("movement_summary",)),
+    ("Kullanım", ("usage_summary", "usage_by_machine", "usage_history", "machine_analysis", "usage_trend", "replacement_interval")),
+    ("Stok ve sipariş", ("shortage", "lot_aging", "expiry")),
+    ("Kontrol", ("count_diffs", "cancel_reasons")),
+    ("Maliyet", ("cost_summary", "price_history", "stock_value")),
+)
+
 # Earlier (cost-oriented) reports: not shown in the UI; kept for code and tests.
 _LEGACY = {
     "stock_value": ("Stok değeri", "Ürün ve depo bazında kullanılabilir miktar × fiyat", stock_value, False, False),
-    "movement_summary": ("Dönem hareket özeti", "Kabul, tüketim, transfer, iade ve sayım farkı (iptaller düşülmüş)",
-                         movement_summary, True, False),
     "consumption": ("Tüketim ve yeterlilik", "Ortalama günlük tüketim ve stokun kaç gün yeteceği", consumption, True, False),
     "reorder": ("Kritik stok ve sipariş önerisi", "Min seviyenin altındakiler, önerilen sipariş ve tahmini bitiş",
                 reorder, False, False),

@@ -594,6 +594,13 @@ def by_code(s: Session, code: str) -> Product | None:
     return get_by_sku(s, code) or by_barcode(s, code)
 
 
+def by_ifs(s: Session, code: str) -> Product | None:
+    code = (code or "").strip()
+    if not is_ifs(code):
+        return None
+    return s.scalar(select(Product).where(Product.ifs == code, Product.active.is_(True)))
+
+
 def current_sku(s: Session, code: str) -> str:
     """The current stock code of a scanned code (a code on an old label → today's code); unknown → unchanged."""
     p = by_code(s, code) if code else None
@@ -620,7 +627,7 @@ def resolve_product(s: Session, text: str) -> Product | None:
             return s.scalar(select(Product).where(Product.brand == (_pl.find(s, _pl.BRAND, val[0]) or val[0]), Product.code == val[1]))
     except ValueError:
         pass
-    return (by_code(s, text) or s.scalar(select(Product).where(Product.code == text, Product.active.is_(True)))
+    return (by_ifs(s, text) or by_code(s, text) or s.scalar(select(Product).where(Product.code == text, Product.active.is_(True)))
             or by_barcode(s, text))
 
 

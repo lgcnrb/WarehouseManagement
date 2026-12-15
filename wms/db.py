@@ -8,6 +8,7 @@ import tempfile
 from contextlib import closing, contextmanager
 from datetime import datetime
 from pathlib import Path
+from unicodedata import combining, normalize
 
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session
@@ -17,6 +18,12 @@ from .models import Base, Location, Setting, Warehouse
 from .paths import PRE_MIGRATION, PRE_RESTORE
 
 SMALL_STOCK = "KUCUK:STOK"
+
+
+def message_search_key(value: str | None) -> str:
+    text = normalize("NFKD", (value or "").casefold().replace("ı", "i"))
+    return "".join(c for c in text if not combining(c))
+
 
 DEFAULT_WAREHOUSES = [("ANA", "Ana depo"), ("KUCUK", "Küçük depo"), ("YOLDA", "Yolda (transit)"),
                       ("EKIPMAN", "Ekipman alanı")]
@@ -55,6 +62,7 @@ def make_engine(url: str | None = None):
             conn.isolation_level = None      # BEGIN is written by the event below, not by the sqlite3 driver
             cur = conn.cursor()
             cur.execute("PRAGMA foreign_keys=ON")
+            conn.create_function("wms_message_search", 1, message_search_key, deterministic=True)
             cur.execute(f"PRAGMA journal_mode={journal}")
             cur.close()
 
@@ -137,6 +145,8 @@ _NEW_COLUMNS = [
     ("product", "ifs_request_at", "DATETIME"),
     ("product_barcode", "legacy", "BOOLEAN NOT NULL DEFAULT 0"),
     ("location", "active", "BOOLEAN NOT NULL DEFAULT 1"),
+    ("user_message", "reply_to", "INTEGER REFERENCES user_message(id) ON DELETE SET NULL"),
+    ("app_user", "general_chat_seen", "INTEGER NOT NULL DEFAULT 0"),
 ]
 
 
@@ -571,6 +581,10 @@ def _consolidate_small_warehouse(engine):
 
 
 MIGRATIONS.append((37, "Consolidate the line-side warehouse", _consolidate_small_warehouse))
+MIGRATIONS.append((38, "Private team messages and replies", _add_missing_columns))
+MIGRATIONS.append((39, "General team chat", lambda e: Base.metadata.create_all(e)))
+MIGRATIONS.append((40, "Shared team chat notes and tasks", lambda e: Base.metadata.create_all(e)))
+MIGRATIONS.append((41, "Chat attachments and general conversation read position", _add_missing_columns))
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 

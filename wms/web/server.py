@@ -35,6 +35,7 @@ SESSION_IDLE = 12 * 3600                 # seconds without a request before the 
 MAX_BODY = 256 * 1024
 MAX_UPLOAD = 28 * 1024 * 1024            # photo / Excel uploads (base64 in JSON)
 UPLOADS = {"product_photo", "machine_photo", "excel_setup", "receive_document"}
+CHAT_UPLOADS = {"user_message_send", "team_chat_send"}
 COOKIE = "wms_s"
 CONN_TIMEOUT = 30                        # seconds a connection may stay silent
 MAX_CONNECTIONS = 64                     # concurrent active connections (protects against runaway clients)
@@ -570,7 +571,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send_json(self._read(u, lambda s: web_pages.call(s, u, name, "r", q)))
         if method != "POST":
             raise WebError("Bulunamadı", 404)
-        d = self._body(MAX_UPLOAD if name in UPLOADS else MAX_BODY)
+        from ..services.chat_attachments import MAX_REQUEST as CHAT_LIMIT
+        d = self._body(MAX_UPLOAD if name in UPLOADS else CHAT_LIMIT if name in CHAT_UPLOADS else MAX_BODY)
         if name in web_pages.PREVIEW_ACTIONS:
             return self._send_json(self._read(u, lambda s: web_pages.call(s, u, name, "w", d)))
         res = self._write(u, lambda s: web_pages.call(s, u, name, "w", d))
@@ -586,6 +588,22 @@ class _Handler(BaseHTTPRequestHandler):
         if not can(user["role"], "labels"):
             raise WebError("Yetkiniz yok: Etiket basma", 403)
         return user
+
+    def api_get_chat_attachment(self, q):
+        from urllib.parse import quote
+
+        from ..services import user_messages
+        u = self._user()
+        ident = int(q.get("id", "0"))
+        item = self._read(u, lambda s: user_messages.attachment(s, u["username"], ident))
+        if item is None:
+            raise WebError("Bulunamadı", 404)
+        name, media, data = item
+        preview = media.startswith("image/") and q.get("preview") == "1"
+        disposition = "inline" if preview else "attachment"
+        self._headers(200, media if preview else "application/octet-stream", len(data),
+                      {"Cache-Control": "no-store", "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(name, safe='')}"})
+        self.wfile.write(data)
 
     def api_post_label_preview(self, _q):
         from ..services import label_content, label_templates as lt
@@ -607,7 +625,8 @@ class _Handler(BaseHTTPRequestHandler):
         png = self.app.label_preview(t, data, sheet=True) if d.get("sheet_preview") else self.app.label_preview(t, data)
         from urllib.parse import quote
         self._headers(200, "image/png", len(png), {"Cache-Control": "no-store",
-                                                   "X-Label-Payload": quote(data["payload"])})
+                                                   "X-Label-Payload": quote(label_content.label_qr(t, data)),
+                                                   "X-Label-Barcode": quote(label_content.label_barcode(t, data))})
         self.wfile.write(png)
 
     def api_post_labels_pdf(self, _q):
@@ -986,7 +1005,8 @@ class _Handler(BaseHTTPRequestHandler):
         u = self._user()
         d = self._body()
         self._act = "COUNT_SUBMIT"
-        res = self._write(u, lambda s: field_ops.submit_count(s, u, int(d["id"]), list(d["lines"])))
+        count_id, lines = int(d["id"]), list(d["lines"])
+        res = self._write(u, lambda s: field_ops.submit_count_once(s, u, count_id, lines, d.get("request_id")))
         self._detail = f"sayım #{int(d['id'])} · {res['ok']} doğru · {res['diff']} fark"
         self._send_json(res)
 
@@ -1021,7 +1041,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def api_get_reports(self, _q):
         self._user()
-        self._send_json([{**r, "title": i18n.t(r["title"]), "desc": i18n.t(r["desc"])} for r in web_views.report_list()])
+        self._send_json([{**r, "title": i18n.t(r["title"]), "desc": i18n.t(r["desc"]), "group": i18n.t(r["group"])}
+                         for r in web_views.report_list()])
 
     def api_get_report(self, q):
         u = self._user()
@@ -1032,7 +1053,7 @@ class _Handler(BaseHTTPRequestHandler):
     @staticmethod
     def _report_params(q):
         return web_views.params(**{k: q.get(k, "") for k in
-                                  ("start", "end", "wh", "category", "line", "machine", "product")})
+                                  ("start", "end", "wh", "category", "line", "machine", "product", "idle")})
 
     def api_get_report_pdf(self, q):
         import tempfile

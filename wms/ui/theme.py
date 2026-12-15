@@ -111,7 +111,6 @@ QToolTip { background: @surface; color: @text; border: 1px solid @border2; paddi
 QPushButton[nav="true"] { text-align: left; padding: 3px 12px; min-height: 22px; border: none; border-left: 3px solid transparent; border-radius: @control_radius; color: @sidebar_text; background: transparent; font-weight: 500; }
 QPushButton[nav="true"]:hover { background: @sidebar_hover; color: @sidebar_strong; }
 QPushButton[nav="true"][active="true"] { background: @nav_active; color: @nav_active_text; font-weight: 600; border-left: 3px solid @nav_indicator; }
-QPushButton[nav="true"][mini="true"] { text-align: center; padding: 9px 0px; }
 #navScroll, #navBody { background: transparent; border: none; }
 #navScroll QScrollBar:vertical { width: 6px; }
 #sidebar QToolButton#navSection { color: @sidebar_section; background: transparent; border: 1px solid transparent; border-radius: 5px;
@@ -119,7 +118,6 @@ QPushButton[nav="true"][mini="true"] { text-align: center; padding: 9px 0px; }
 #sidebar QToolButton#navSection:hover { background: @sidebar_hover; color: @sidebar_strong; }
 #sidebar QToolButton#navSection:focus { border: 1px solid @focus; }
 #sidebar QLabel#navBadge { background: @primary; color: @on_primary; border-radius: 10px; font-size: 11px; font-weight: 700; padding: 0px 4px; }
-#sidebar QLabel#navBadge[dot="true"] { border-radius: 4px; padding: 0px; }
 #userChip { background: @sidebar_hover; border-radius: @popup_radius; }
 #userChip QLabel { color: @sidebar_strong; background: transparent; }
 #userRole { color: @sidebar_section; font-size: 11px; }
@@ -127,6 +125,12 @@ QPushButton[nav="true"][mini="true"] { text-align: center; padding: 9px 0px; }
 #topbar { background: @chrome; border-bottom: 1px solid @border; }
 #pageHeader { border-bottom: 1px solid @border; }
 #card { background: @surface; border: 1px solid @border; border-radius: @card_radius; }
+#chatBubble { background: @surface2; border: 1px solid @border; border-radius: @card_radius; }
+#chatBubble[own="true"] { background: @primary_soft; }
+#chatBubble QLabel { background: transparent; border: 0; }
+QPushButton[chatChannel="true"] { text-align: left; }
+QListWidget#chatPeople { background: transparent; border: 0; }
+QListWidget#chatPeople::item { padding: 3px 6px; }
 #partQuantity { background: @surface2; border-radius: 6px; }
 #partQuantity[inStock="true"] { background: @primary_soft; }
 #card[alertTone="danger"] { border-top: 2px solid @danger; }

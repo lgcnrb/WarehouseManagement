@@ -7,17 +7,22 @@ There are two kinds of template:
   sheet = "A4"   → A4 adhesive label sheet; cols × rows grid, margins and gaps in mm.
   sheet = "roll" → label printer (thermal, roll); one label per page, page size = label size.
 """
+import base64
+import binascii
 import json
 import math
 from dataclasses import asdict, dataclass, field, replace
+from functools import lru_cache
+from io import BytesIO
 
+from PIL import Image, ImageOps
 from sqlalchemy.orm import Session
 
 from ..db import get_setting, set_setting
 
 FIELDS = {          # key → name in the UI
     "company": "Firma / depo adı",
-    "sku": "Stok kodu",
+    "sku": "IFS / stok kodu",
     "name": "Ürün adı",
     "batch": "Parti",
     "qty": "Miktar",
@@ -44,11 +49,18 @@ CONTENT = {
 }
 DEFAULT_CONTENT = {"location": ("address",), "equipment": ("code", "name", "cal", "barcode")}
 MAX_TEXT = 60
+QR_MAX_BYTES = 160
+LOGO_MAX_BYTES = 2 * 1024 * 1024
+LOGO_MAX_PIXELS = (256, 128)
+LOGO_POSITIONS = {"left": "Sol", "center": "Orta", "right": "Sağ"}
+QR_MODES = {"operation": "İşlem QR’ı (ürün, parti ve miktar)", "lot": "Parti kodu",
+            "ifs": "IFS kodu (yoksa stok kodu)", "sku": "Stok kodu", "custom": "Özel metin veya bağlantı"}
 A4_W, A4_H = 210.0, 297.0
 DESIGN_RANGES = {"w_mm": (15, 210), "h_mm": (10, 297), "cols": (1, 10), "rows": (1, 30),
                  "margin_left_mm": (0, 100), "margin_top_mm": (0, 100), "gap_x_mm": (0, 50), "gap_y_mm": (0, 50),
                  "qr_pct": (40, 100), "title_pt": (5, 40), "text_pt": (5, 40),
-                 "offset_x_mm": (-20, 20), "offset_y_mm": (-20, 20)}
+                 "barcode_w_mm": (0, 210), "barcode_h_mm": (0, 100),
+                 "offset_x_mm": (-20, 20), "offset_y_mm": (-20, 20), "logo_w_mm": (4, 80)}
 
 
 @dataclass
@@ -79,6 +91,13 @@ class LabelTemplate:
     offset_y_mm: float = 0.0
     method: str = "driver"             # "driver" = Windows driver | "zpl" = Zebra ZPL direct (RAW)
     printer: str = ""                  # printer name for ZPL (empty = default)
+    qr_mode: str = "operation"
+    qr_text: str = ""
+    barcode_w_mm: float = 0.0           # total width including quiet zones; 0 = automatic
+    barcode_h_mm: float = 0.0           # bar height; 0 = automatic
+    logo_png: str = ""                 # bounded PNG, base64; stored with the template and its backup
+    logo_position: str = "left"
+    logo_w_mm: float = 20.0
 
     def __post_init__(self):
         if self.thermal is None:
@@ -109,7 +128,8 @@ class LabelTemplate:
     def qr_module_mm(self, modules: int = 33) -> float:
         """Size in mm of the QR module snapped to the printer dot. 33 modules ≈ long label content
         (STOCKCODE&MAKERCODE&LOT&QTY, ~50–70 characters, incl. quiet zone); with shorter content the modules grow."""
-        side_mm = min(self.h_mm - 3.2, self.h_mm * self.qr_pct / 100, self.w_mm * 0.6)
+        height = self.h_mm - logo_band(self, self.h_mm, 1)
+        side_mm = min(height - 3.2, height * self.qr_pct / 100, self.w_mm * 0.6)
         dots = int(side_mm / 25.4 * self.dpi) // modules
         return dots * 25.4 / self.dpi
 
@@ -158,7 +178,7 @@ def from_design(data: dict) -> LabelTemplate:
     if t.sheet not in ("A4", "roll"):
         raise ValueError("Geçersiz kâğıt türü")
     for key, (low, high) in DESIGN_RANGES.items():
-        value = float(data[key])
+        value = float(data.get(key, getattr(t, key)))
         if not math.isfinite(value) or not low <= value <= high:
             raise ValueError(f"{key}: {low} – {high}")
         if key in ("cols", "rows"):
@@ -174,6 +194,10 @@ def from_design(data: dict) -> LabelTemplate:
     t.content = clean_content(data.get("content"))
     t.content.pop("lot", None)                                # the designer's own check boxes are the lot label
     t.thermal, t.border = data["thermal"] is True, data["border"] is True
+    t.qr_mode, t.qr_text = data.get("qr_mode", "operation"), str(data.get("qr_text") or "").strip()
+    t.logo_png, t.logo_position = data.get("logo_png", ""), data.get("logo_position", "left")
+    validate_codes(t)
+    validate_logo(t)
     return t
 
 
@@ -257,6 +281,8 @@ def set_current(s: Session, name: str):
 
 
 def save(s: Session, t: LabelTemplate):
+    validate_codes(t)
+    validate_logo(t)
     name = t.name.strip()
     if not name:
         raise ValueError("Şablon adı boş olamaz")
@@ -265,6 +291,59 @@ def save(s: Session, t: LabelTemplate):
     t.name, t.builtin = name, False
     custom = [x.to_json() for x in load(s) if not x.builtin and x.name != name] + [t.to_json()]
     set_setting(s, _KEY, json.dumps(custom, ensure_ascii=False))
+
+
+def validate_codes(t: LabelTemplate):
+    if not isinstance(t.qr_mode, str) or t.qr_mode not in QR_MODES:
+        raise ValueError("Geçersiz QR içeriği")
+    if ((t.qr_mode == "custom" and not t.qr_text.strip()) or len(t.qr_text.encode("utf-8")) > QR_MAX_BYTES
+            or (t.qr_text and not t.qr_text.isprintable())):
+        raise ValueError("Özel QR içeriği tek satır olmalı ve 160 baytı geçmemeli.")
+
+
+def make_logo(data: bytes) -> str:
+    """Flatten a supported image onto white and keep a small, self-contained PNG."""
+    if not data or len(data) > LOGO_MAX_BYTES:
+        raise ValueError("PNG veya JPEG logo seçin. Dosya en çok 2 MB olabilir.")
+    try:
+        with Image.open(BytesIO(data), formats=["PNG", "JPEG"]) as image:
+            if image.width * image.height > 12_000_000:
+                raise ValueError("Logo görselinin çözünürlüğü çok büyük.")
+            logo = ImageOps.exif_transpose(image).convert("RGBA")
+            logo.thumbnail(LOGO_MAX_PIXELS, Image.Resampling.LANCZOS)
+            white = Image.new("RGB", logo.size, "white")
+            white.paste(logo, mask=logo.getchannel("A"))
+    except (OSError, Image.DecompressionBombError) as error:
+        raise ValueError("Logo okunamadı. PNG veya JPEG dosyası seçin.") from error
+    out = BytesIO()
+    white.save(out, format="PNG", optimize=True)
+    return base64.b64encode(out.getvalue()).decode("ascii")
+
+
+@lru_cache(maxsize=16)
+def logo_image(encoded: str) -> Image.Image:
+    if not isinstance(encoded, str) or not 0 < len(encoded) <= 180_000:
+        raise ValueError("Geçersiz logo verisi")
+    try:
+        with Image.open(BytesIO(base64.b64decode(encoded, validate=True)), formats=["PNG"]) as image:
+            if image.width > LOGO_MAX_PIXELS[0] or image.height > LOGO_MAX_PIXELS[1]:
+                raise ValueError("Geçersiz logo boyutu")
+            return image.convert("RGB")
+    except (OSError, binascii.Error, Image.DecompressionBombError) as error:
+        raise ValueError("Logo okunamadı") from error
+
+
+def validate_logo(t: LabelTemplate):
+    if not isinstance(t.logo_position, str) or t.logo_position not in LOGO_POSITIONS:
+        raise ValueError("Geçersiz logo konumu")
+    if t.logo_png != "":
+        if not isinstance(t.logo_png, str):
+            raise ValueError("Geçersiz logo verisi")
+        logo_image(t.logo_png)
+
+
+def logo_band(t: LabelTemplate, height: float, dots_per_mm: float) -> float:
+    return min(height * 0.22, 12 * dots_per_mm) if t.logo_png else 0.0
 
 
 def delete(s: Session, name: str):

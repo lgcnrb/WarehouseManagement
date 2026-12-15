@@ -10,7 +10,7 @@ COMPONENTS = [("Python", "Çalışma ortamı", "PSF"), ("PyQt6 / Qt 6", "Arayüz
               ("SQLAlchemy", "Veritabanı erişimi", "MIT"), ("SQLite", "Veritabanı", "Kamu malı"),
               ("openpyxl", "Excel içe / dışa aktarma", "MIT"), ("qrcode", "QR kod", "BSD"),
               ("Pillow", "Görüntü (fotoğraf, etiket)", "HPND"), ("Feather Icons", "Simgeler", "MIT"),
-              ("jsQR", "Web: telefon kamerasıyla QR okuma", "Apache-2.0")]
+              ("ZXing", "Web: telefon kamerasıyla barkod ve QR okuma", "Apache-2.0")]
 
 TAGLINE = "Bakım deposu için stok, adres ve kullanım takibi"
 

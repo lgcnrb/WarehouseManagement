@@ -221,6 +221,8 @@ class SettingsPage(AboutSection, Page):
         self.anim.setChecked(str(motion.QSettings(motion.APP_ORG, "WMS").value(motion.KEY, "1")) == "1")
         self.anim.toggled.connect(motion.set_enabled)
         look.body.addWidget(self.anim)
+        from ..chat_notify import sound_checkbox
+        look.body.addWidget(sound_checkbox(look))
         lay.addWidget(look)
 
         self._paint_accents()
@@ -522,18 +524,22 @@ class SettingsPage(AboutSection, Page):
         wk.addWidget(self.w_on)
         wk.addWidget(self.w_day)
         mail.body.addWidget(wk_host)
+        mail.body.addWidget(label("Günlük özet her gün, haftalık Excel seçilen günde aynı saatten sonra gönderilir. "
+                                  "Uygulama bildirim alanında açıkken de gönderim çalışır.", muted=True, wrap=True))
         self.mail_lbl = label("", muted=True, wrap=True)
         mail.body.addWidget(self.mail_lbl)
-        mb = QHBoxLayout()
+        mail_actions = flow_host(8)
+        mb = mail_actions.layout()
         sv2 = button("Kaydet", "check", variant="primary")
         sv2.clicked.connect(self.save_mail)
         ts = button("Deneme gönder", "upload", tip="Şimdiki özet ayarlanan alıcılara hemen gönderilir")
         ts.clicked.connect(self.test_mail)
-        for b in (sv2, ts):
+        weekly_preview = button("Haftalık Excel'i kaydet", "download", tip="E-posta ekinin bir kopyasını bilgisayara kaydeder")
+        weekly_preview.clicked.connect(self.save_weekly_preview)
+        for b in (sv2, ts, weekly_preview):
             b.setEnabled(admin)
             mb.addWidget(b)
-        mb.addStretch(1)
-        mail.body.addLayout(mb)
+        mail.body.addWidget(mail_actions)
 
         from ... import autostart
         from .. import background
@@ -686,6 +692,7 @@ class SettingsPage(AboutSection, Page):
 
     def refresh(self, *_):
         super().refresh()
+        from ...i18n import t
         autos = paths.backup_files(DATA_DIR / paths.BACKUPS / paths.AUTO)
         self.auto_lbl.setText(f"Otomatik yedek: her gün ilk açılışta alınır, son 14 gün saklanır. "
                               f"Son: {autos[-1].name if autos else 'henüz yok'}")
@@ -698,6 +705,7 @@ class SettingsPage(AboutSection, Page):
             merr = get_setting(s, "backup_mirror_error", "")
             cfg = mailer.load_config(s)
             has_pass, sent = bool(get_setting(s, "mail_pass", "")), get_setting(s, "mail_last_sent", "")
+            sent_week = get_setting(s, "report_last_week", "")
         from ...services import full_load
         with self.ctx.scope() as s:
             st = full_load.status(s)
@@ -736,7 +744,8 @@ class SettingsPage(AboutSection, Page):
         for k, sp in self.c_spins.items():
             sp.setValue(int(ccfg[k]))
         self._update_info()
-        self.mail_lbl.setText(f"Son gönderim: {sent or 'henüz yok'}. Parola Windows kullanıcınıza özel şifreli saklanır.")
+        self.mail_lbl.setText(f"{t('Son günlük özet')} · {sent or t('Henüz gönderilmedi')}"
+                              f"\n{t('Son haftalık rapor (yıl–hafta)')} · {sent_week or t('Henüz gönderilmedi')}")
         from PyQt6.QtCore import QSettings as _QS
         from ... import autostart
         from ...config import APP_ORG as _ORG
@@ -805,7 +814,7 @@ class SettingsPage(AboutSection, Page):
     def save_mail(self) -> bool:
         from ...services import mailer
         form = self._mail_form()
-        if form["mail_enabled"]:
+        if form["mail_enabled"] or self.w_on.isChecked():
             try:
                 mailer.validate({**form, "recipients": [x.strip() for x in form["mail_to"].replace(";", ",").split(",")
                                                          if x.strip()]})
@@ -838,6 +847,22 @@ class SettingsPage(AboutSection, Page):
         finally:
             QApplication.restoreOverrideCursor()
         self.ctx.ok(f"Deneme e-postası gönderildi: {', '.join(cfg['recipients'])}", "E-posta")
+
+    def save_weekly_preview(self):
+        from ...i18n import t
+        from ...services import mailer
+        if not self.ctx.can("settings"):
+            return
+        path, _ = QFileDialog.getSaveFileName(self, t("Haftalık Excel'i kaydet"), "depo_haftalik.xlsx", "Excel (*.xlsx)")
+        if not path:
+            return
+
+        def write():
+            with self.ctx.scope() as s:
+                _, _, _, attachments = mailer.build_weekly(s)
+            Path(path).write_bytes(attachments[0][1])
+
+        self.ctx.save_file(write, t("Haftalık Excel kaydedildi."))
 
     def save_company(self):
         from ...setup_config import clean_company

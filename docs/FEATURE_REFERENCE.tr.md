@@ -56,7 +56,6 @@ adımdır. Seçenekli yollar (ör. parça hemen takılacak mı, yoksa önce alan
 | Öğe | Ne yapar | Kim |
 |---|---|---|
 | **Sol menü** | Sayfalar beş bölümde: Genel, Depo işlemleri, Kayıtlar, Tanımlar, Sistem. Yetkiniz olmayan sayfa görünmez. Rozetteki sayı bekleyen işi gösterir (ör. adreslenmeyi bekleyen paket). | Herkes |
-| **Menüyü daralt** (Ctrl+B) | Menüde yalnız simgeler kalır; tekrar basınca açılır. Tercih hatırlanır. | Herkes |
 | **Arama kutusu** (Ctrl+K) | Sayfa, işlem, rapor, ürün, adres veya parti kodu yazın; sonuca tıklayınca oraya gider. Son aramalar hatırlanır. | Herkes |
 | **Uyarı bandı** | *Küçük depo: … ürün düşük* → **Transfer et** (3 · Küçük depo → Taşı işlemini açar). *Ana depo: … ürün kritik* → **Eksik listesi** (sipariş raporunu açar). **✕** bandı gizler; durum değişince yeniden çıkar. | Herkes |
 | **Zil** | Bildirimler: yedek, stok uyarısı, onay bekleyen sayım, güncelleme. Okunmamış sayı rozettedir. | Herkes |

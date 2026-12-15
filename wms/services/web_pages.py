@@ -98,6 +98,78 @@ def shell(s, user, p):
     return web_views.shell(s, user)
 
 
+@read("user_messages")
+def user_mailbox(s, user, p):
+    from . import user_messages
+    return user_messages.mailbox(s, user["username"], p.get("box", "inbox"), _i(p, "before") if "before" in p else 0,
+                                 query=p.get("q", ""), kind=p.get("kind", ""), unread=p.get("unread") == "1",
+                                 partner=_i(p, "partner") if p.get("partner") else None)
+
+
+@read("chat_notifications")
+def chat_notifications(s, user, p):
+    from . import user_messages
+    after = {key: max(0, _i(p, key)) for key in ("general", "private")} if "general" in p and "private" in p else None
+    return user_messages.notification_feed(s, user["username"], after)
+
+
+@write("user_message_send")
+def user_message_send(s, user, p):
+    from . import chat_attachments, user_messages
+    user_messages.send(s, user["username"], _i(p, "recipient"), p.get("kind"), p.get("body"),
+                       reply_to=_i(p, "reply_to") if p.get("reply_to") is not None else None,
+                       attachment=chat_attachments.unpack(p.get("attachment")))
+    return {"ok": True}
+
+
+@write("user_message_read")
+def user_message_read(s, user, p):
+    from . import user_messages
+    user_messages.mark_read(s, user["username"], _i(p, "id"))
+    return {"ok": True}
+
+
+@write("team_chat_send")
+def team_chat_send(s, user, p):
+    from . import chat_attachments, user_messages
+    user_messages.send_general(s, user["username"], p.get("body"), attachment=chat_attachments.unpack(p.get("attachment")))
+    return {"ok": True}
+
+
+@write("team_chat_read")
+def team_chat_read(s, user, p):
+    from . import user_messages
+    user_messages.mark_general_read(s, user["username"], _i(p, "through"))
+    return {"ok": True}
+
+
+@read("team_chat_board")
+def team_chat_board(s, user, p):
+    from . import user_messages
+    return user_messages.board(s, user["username"], p.get("view", "tasks"), _i(p, "before") if "before" in p else 0)
+
+
+@write("team_chat_entry_add")
+def team_chat_entry_add(s, user, p):
+    from . import user_messages
+    user_messages.add_board_entry(s, user["username"], p.get("kind"), p.get("body"))
+    return {"ok": True}
+
+
+@write("team_chat_task_complete")
+def team_chat_task_complete(s, user, p):
+    from . import user_messages
+    user_messages.set_task_done(s, user["username"], _i(p, "id"), p.get("done"))
+    return {"ok": True}
+
+
+@write("user_conversation_read")
+def user_conversation_read(s, user, p):
+    from . import user_messages
+    user_messages.mark_conversation_read(s, user["username"], _i(p, "partner"), _i(p, "through"))
+    return {"ok": True}
+
+
 @read("settings", "settings")
 def settings(s, user, p):
     from ..config import VERSION, WARNING_FACTOR
@@ -188,7 +260,7 @@ def report_view(s, user, p):
     from . import web_views
     return web_views.report(s, p["key"], web_views.params(p.get("start", ""), p.get("end", ""), p.get("wh", ""),
                                                           p.get("category", ""), p.get("line", ""),
-                                                          p.get("machine", ""), p.get("product", "")))
+                                                          p.get("machine", ""), p.get("product", ""), p.get("idle", "")))
 
 
 @read("movements")
@@ -368,7 +440,7 @@ def receive_lookup(s, user, p):
                 pr = catalog.by_code(s, val["sku"])
         except ValueError:
             pass
-        pr = pr or catalog.by_barcode(s, text) or catalog.resolve_product(s, text)
+        pr = pr or catalog.by_ifs(s, text) or catalog.by_barcode(s, text) or catalog.resolve_product(s, text)
     if pr is None:
         raise PageError("Ürün bulunamadı — masaüstünde Ürünler → Yeni ürün ile tanımlayın")
     wh = p.get("wh") or "ANA"
@@ -512,34 +584,9 @@ def area_items(s, user, p):
 # ================================================================ labels (desktop: Etiketler)
 @read("label_items", "labels")
 def label_items(s, user, p):
-    mode, t = p.get("mode", "lots"), (p.get("q") or "").strip()
-    out = []
-    if mode == "product":
-        for x in catalog.list_products(s, t)[:500]:
-            out.append({"kind": "product", "sku": x["sku"], "name": x["name"], "unit": x["unit"],
-                        "maker": f"{x['brand']} {x['model']}".strip(), "mcode": x["model"]})
-    elif mode == "lots":
-        from . import shelf_life
-        rows, _n, _ = stock.search_stock(s, t, "", 800)
-        exp = {x["batch"]: x["expiry"] for x in shelf_life.lots(s) if x["batch"]}
-        for r in rows:
-            if r["kind"] == "TRANSIT":
-                continue
-            out.append({"kind": "lot", "sku": r["sku"], "name": r["name"], "unit": r["unit"],
-                        "maker": f"{r['brand']} {catalog.real_model(r['code'], r['sku'])}".strip(),
-                        "mcode": catalog.real_model(r["code"], r["sku"]), "batch": r["batch"],
-                        "location": r["location"], "qty": r["qty"],
-                        "expiry": exp[r["batch"]].isoformat() if exp.get(r["batch"]) else ""})
-    elif mode == "equipment":
-        from .label_content import equipment_items
-        out = equipment_items(s, t)
-    else:
-        for l in stock.list_locations(s, kinds={"NORMAL", "GIRIS", "KARANTINA", "ALAN"}):
-            if l["wh"] == "KUCUK":
-                continue
-            if not t or t.lower() in l["full"].lower():
-                out.append({"kind": "location", "full": l["full"]})
-    return out
+    from .label_content import label_selection
+    items, total = label_selection(s, p.get("mode", "lots"), p.get("q") or "", p.get("warehouse") or "")
+    return {"items": items, "total": total} if p.get("summary") == "1" else items
 
 
 @read("label_templates", "labels")
@@ -556,7 +603,11 @@ def label_templates(s, user, p):
 @read("label_designer", "labels")
 def label_designer(s, user, p):
     from . import label_templates as lt, rawprint
-    return {"fields": lt.FIELDS, "content": lt.CONTENT, "max_text": lt.MAX_TEXT, "ranges": lt.DESIGN_RANGES, "printers": rawprint.printers(unattended=True),
+    return {"fields": {k: value for k, value in lt.FIELDS.items() if k != "barcode"},
+            "content": {kind: {k: value for k, value in fields.items() if k != "barcode" or kind in ("location", "equipment")}
+                        for kind, fields in lt.CONTENT.items()}, "qr_modes": lt.QR_MODES, "qr_max": lt.QR_MAX_BYTES,
+            "logo_positions": lt.LOGO_POSITIONS, "logo_max_bytes": lt.LOGO_MAX_BYTES, "logo_size": lt.LOGO_MAX_PIXELS,
+            "max_text": lt.MAX_TEXT, "ranges": lt.DESIGN_RANGES, "printers": rawprint.printers(unattended=True),
             "default_printer": rawprint.default_printer()}
 
 
@@ -749,7 +800,7 @@ def count_products(s, user, p):
         raise PageError("Açık sayım yok")
     location = s.get(Location, count.location_id)
     definitions = stock.all_definitions(s)
-    return [{"pid": product.id, "sku": product.sku, "name": product.title, "unit": product.unit,
+    return [{"pid": product.id, "sku": product.sku, "ifs": product.ifs or "", "name": product.title, "unit": product.unit,
              "whole": units.is_count_unit(product.unit)}
             for product in s.scalars(select(Product).where(Product.active.is_(True)).order_by(Product.sku))
             if stock.can_place(definitions, product.id, location.full_code, location.kind)]
@@ -759,24 +810,32 @@ def count_products(s, user, p):
 def count_scan(s, user, p):
     from .labels import normalize_scan, parse_scan
     code = normalize_scan(p.get("code", ""))
+    if product := catalog.by_ifs(s, code):
+        return {"sku": product.sku, "batch": None, "qty": 1}
     if ":" in code and "|" not in code and "&" not in code:
         return {"location": code.upper()}
     try:
         kind, value = parse_scan(code)
     except ValueError as exc:
+        if product := catalog.by_barcode(s, code):
+            return {"sku": product.sku, "batch": None, "qty": 1}
         raise PageError(str(exc)) from exc
     if kind == "location":
         return {"location": value}
     if kind == "lot":
+        if stock.find_lot(s, value) is None and (product := catalog.by_barcode(s, code)):
+            return {"sku": product.sku, "batch": None, "qty": 1}
         return {"batch": value, "qty": 1}
     if kind == "item":
-        return {"sku": value["sku"], "batch": value["batch"], "qty": value["qty"] or 1}
+        return {"sku": catalog.current_sku(s, value["sku"]), "batch": value["batch"], "qty": value["qty"] or 1}
+    if product := catalog.resolve_product(s, code):
+        return {"sku": product.sku, "batch": None, "qty": 1}
     raise PageError("Raf, parti kodu veya ürün / parti etiketi okutun")
 
 
 @read("issue_warning", "operate")
 def issue_warning(s, user, p):
-    return reservations.issue_warning(s, _i(p, "product_id"), _f(p, "qty"))
+    return {"warning": reservations.issue_warning(s, _i(p, "product_id"), _f(p, "qty"))}
 
 
 @read("count_overview", "count")

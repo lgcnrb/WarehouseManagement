@@ -29,7 +29,7 @@ class StockPage(Page):
         self.wh = Segmented([("", "Tümü"), ("ANA", "Ana depo"), ("KUCUK", "Küçük depo"),
                              ("EKIPMAN", "Ekipman alanı")], "")
         self.wh.changed.connect(self.refresh)
-        self.search = search_edit("Stok kodu, parti, ürün veya adres ara…")
+        self.search = search_edit("Stok kodu, IFS, ürün, parti veya adres ara…")
         self.search.changed.connect(self.refresh)
         self.search.setMinimumWidth(170)
         self.search.setProperty("flowFill", True)
@@ -66,8 +66,8 @@ class StockPage(Page):
         self.body.addWidget(filters)
 
         card = Card()
-        self.table = make_table(["Adres", "Tür", "Stok kodu", "Ürün", "Miktar", "Birim", "Parti", "Marka",
-                                 "Üretici kodu", "Kategori"], stretch=[3], keep=[0, 2, 4, 5, 6])   # location / code / qty / lot stay visible
+        self.table = make_table(["Adres", "Tür", "Stok kodu", "IFS kodu", "Ürün", "Miktar", "Birim", "Parti", "Marka",
+                                 "Üretici kodu", "Kategori"], stretch=[4], keep=[0, 2, 3, 5, 6, 7])
         self.table.empty_text = "Bu süzgeçlere uyan stok yok. Aramayı temizleyin veya başka bir depo seçin."
         info = button("Ürün bilgisi", "info")
         info.setEnabled(False)
@@ -133,7 +133,7 @@ class StockPage(Page):
         kinds = {"NORMAL": ("Raf", "primary"), "GIRIS": ("Giriş alanı", "warning"), "TRANSIT": ("Yolda", "warning"),
                  "KARANTINA": ("Karantina", "danger"), "ALAN": ("Ekipman alanı", "success")}
         set_rows(self.table, [[Cell(r["location"], bold=True), Cell(*kinds[r["kind"]]), Cell(r["sku"], bold=True),
-                               r["name"], r["qty"], r["unit"], r["batch"] or Cell("partisiz", "muted"), r["brand"],
+                               r["ifs"], r["name"], r["qty"], r["unit"], r["batch"] or Cell("partisiz", "muted"), r["brand"],
                                "" if r["code"] == r["sku"] else r["code"], r["category"] or "—"] for r in rows],
                  [(r["product_id"], r["location"], r["batch"]) for r in rows], preserve_selection=True)
         shown = f"{fmt(len(rows))} / {fmt(n)} kayıt gösteriliyor" if n > len(rows) else f"{fmt(n)} kayıt"
@@ -443,11 +443,18 @@ class PartQuantitiesPage(Page):
         title_row.setSpacing(4)
         title_row.addWidget(name, 1)
         title_row.addWidget(info)
-        code = ElideLabel(part["sku"] or "—")
-        code.setProperty("muted", True)
+        codes = [part["sku"] or "—"] if "sku" in fields else []
+        if "ifs" in fields:
+            ifs = catalog.ifs_text(part)
+            codes.append(f"IFS {t(ifs)}" if ifs else t("IFS yok"))
         code_row = QHBoxLayout()
         code_row.setSpacing(4)
-        if "sku" in fields:
+        if codes:
+            text = " · ".join(codes)
+            code = label(text, muted=True, wrap=True)
+            code.setTextFormat(Qt.TextFormat.PlainText)
+            code.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            code.setToolTip(text)
             code_row.addWidget(code, 1)
         url = search_url(part["brand"], part["model"], part["name"], part["sku"])
         if url:
@@ -459,12 +466,11 @@ class PartQuantitiesPage(Page):
         content.addLayout(title_row)
         if code_row.count():
             content.addLayout(code_row)
-        ifs = catalog.ifs_text(part) or t("IFS yok")
-        for key, title, value in (("ifs", "IFS kodu", ifs), ("brand", "Marka", part["brand"]),
+        for key, title, value in (("brand", "Marka", part["brand"]),
                                   ("model", "Model / üretici kodu", part["model"]),
                                   ("category", "Kategori", part["category"])):
             if key in fields:
-                text = f"{t(title)} · {t(value) if key == 'ifs' else value or '—'}"
+                text = f"{t(title)} · {value or '—'}"
                 detail = ElideLabel(text)
                 detail.setToolTip(text)
                 detail.setProperty("muted", True)

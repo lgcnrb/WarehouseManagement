@@ -6,11 +6,13 @@
 from datetime import date
 
 import qrcode
+from PIL import Image, ImageOps
 
-from .label_templates import CONTENT, LabelTemplate
+from .label_templates import CONTENT, LabelTemplate, logo_band, logo_image
 
 # invented values only: the previews must not show anyone's real products
 SAMPLE = {"kind": "item", "payload": "KNV-0002&ORNEK-480X15&26110401010001&20", "sku": "KNV-0002",
+          "ifs": "1-02-03-00000-00001",
           "name": "Konveyör bandı 480x15", "batch": "26110401010001", "qty_text": "20 adet",
           "maker": "Örnek Marka ORNEK-480X15", "location": "ANA:A1-3", "expiry": "15.03.2027",
           "category": "Konveyör bandı", "specs": "Uzunluk: 480 mm · Genişlik: 15 mm", "shelf": "ANA:A1-3"}
@@ -49,6 +51,7 @@ def enrich(s, items: list[dict]) -> list[dict]:
         if p is not None:
             if p.id not in cache:
                 cache[p.id] = {"category": p.category.name if p.category else "",
+                               "ifs": p.ifs or "",
                                "specs": catalog.specs_summary(catalog.product_dict(p), fields),
                                "shelf": ", ".join(stock.product_addresses(s, p.id)),
                                "maker": f"{p.brand} {catalog.model_of(p)}".strip()}
@@ -75,6 +78,33 @@ def qr_matrix(payload: str) -> list[list[bool]]:
     q.add_data(payload)
     q.make(fit=True)
     return q.get_matrix()
+
+
+def label_qr(t: LabelTemplate, d: dict) -> str:
+    """Content used by every output path; address and equipment identifiers keep their scan format."""
+    if label_kind(d) in CARD_KINDS:
+        chosen = {"lot": d.get("batch"), "ifs": d.get("ifs") or d.get("sku"),
+                  "sku": d.get("sku"), "custom": t.qr_text}.get(t.qr_mode)
+        if chosen:
+            return str(chosen)
+    return d["payload"]
+
+
+def label_logo(t: LabelTemplate, width: float, height: float, dots_per_mm: float):
+    """Raster and placement inside a reserved strip above the label's scannable content."""
+    band = logo_band(t, height, dots_per_mm)
+    inset = min(dots_per_mm, band / 5)
+    size = (max(1, round(min(t.logo_w_mm * dots_per_mm, width - 2 * inset))),
+            max(1, round(band - 2 * inset)))
+    source = logo_image(t.logo_png)
+    scale = min(size[0] / source.width, size[1] / source.height)
+    image = source.resize((max(1, round(source.width * scale)), max(1, round(source.height * scale))), Image.Resampling.LANCZOS)
+    x = {"left": inset, "center": (width - image.width) / 2, "right": width - inset - image.width}[t.logo_position]
+    return image, x, (band - image.height) / 2, band
+
+
+def thermal_logo(image: Image.Image) -> Image.Image:
+    return ImageOps.grayscale(image).point(lambda p: 0 if p < 160 else 255, mode="1")
 
 
 # Code 128 pattern table (value → bar/space widths). 103 = Start A, 104 = Start B, 105 = Start C, 106 = Stop.
@@ -139,7 +169,8 @@ def card_fields(t: LabelTemplate, d: dict) -> dict:
         cols.append(("MİKTAR", d["qty_text"]))
     if on("expiry") and d.get("expiry"):
         cols.append(("SKT", d["expiry"]))
-    return {"sku": d.get("sku", "") if on("sku") else "",
+    return {"sku": (d.get("ifs") or d.get("sku", "")) if on("sku") else "",
+            "code_caption": ("IFS · " + d["sku"] if d.get("sku") else "IFS") if d.get("ifs") else "STOK KODU",
             "company": t.company if on("company") else "",
             "name": d.get("name", "") if on("name") else "",
             "maker": " · ".join(x for x in more if x),
@@ -147,7 +178,8 @@ def card_fields(t: LabelTemplate, d: dict) -> dict:
             "date": f"{date.today():%d.%m.%Y}" if on("date") else ""}
 
 
-def card_layout(W: float, H: float, mm: float, modules: int, ncols: int, thermal: bool = False) -> dict:
+def card_layout(W: float, H: float, mm: float, modules: int, ncols: int, thermal: bool = False,
+                template: LabelTemplate | None = None, module_cap: int | None = None) -> dict:
     """Card-label layout (in device units; screen / PDF / printer and ZPL use the same calculation):
 
         ┌▌SKU (large)              ┌──QR──┐
@@ -166,12 +198,15 @@ def card_layout(W: float, H: float, mm: float, modules: int, ncols: int, thermal
     px, py = max(1.4 * mm, W * 0.055), max(1.0 * mm, H * 0.065)
     L = {"px": px, "radius": min(W, H) * 0.055, "line": max(1.0, 0.25 * mm)}
     L["tab"] = (0.0, 0.0, max(1.2 * mm, W * 0.055), H * 0.19)
-    qr = min(H * 0.42, W * 0.30)
+    qr_pct = template.qr_pct if template else 86
+    qr = min(H * 0.42, W * 0.30) * qr_pct / 86
     L["qr"] = (W - px - qr, py, qr)
     right = W - px - qr - px * 0.6                            # left of the QR
     hx = L["tab"][2] + px * 0.7
     L["sku"] = (hx, py * 0.8, right - hx, H * 0.135)
     L["sku_cap"] = (hx, py * 0.8 + H * 0.135, right - hx, H * 0.06)
+    company_y = max(H * 0.255, L["sku_cap"][1] + L["sku_cap"][3])
+    L["company"] = (px, company_y, right - px, H * 0.355 - company_y)
     L["name_cap"] = (px, H * 0.305, right - px, H * 0.06)
     L["name"] = (px, H * 0.365, right - px, H * 0.115)
     L["maker"] = (px, H * 0.48, right - px, H * 0.05)
@@ -187,14 +222,23 @@ def card_layout(W: float, H: float, mm: float, modules: int, ncols: int, thermal
     L["bc"] = None
     if modules:
         avail = W - 2 * px
+        width = template.barcode_w_mm if template else 0
+        height = template.barcode_h_mm if template else 0
+        if height:
+            bh = min(bh, height * mm)
         tgt, low = max(1, round(0.30 * mm)), max(1, round(0.25 * mm))
+        if width:
+            tgt = max(1, int(width * mm // modules))
+            low = 1
+        if module_cap:
+            tgt, low = min(tgt, module_cap), min(low, module_cap)
         if modules * low <= avail:
             mod = max(low, min(tgt, int(avail // modules)))
         else:
             mod = max(1, int(avail // modules)) if thermal else avail / modules
         bars = mod * (modules - 20)                           # bar width excluding quiet zones
-        L["bc"] = (px - 10 * mod, top, modules * mod, bh, mod)  # the box includes the quiet zone: bars start at px
-        L["bc_text"] = (px, top + bh, max(bars, W * 0.3), txt_h)
+        L["bc"] = (px, top, min(avail, modules * mod), bh, mod)
+        L["bc_text"] = (px + 10 * mod, top + bh, min(avail - 10 * mod, max(bars, W * 0.3)), txt_h)
     L["date"] = (W * 0.6, H - py * 0.6 - txt_h, W * 0.4 - px, txt_h)
     return L
 
@@ -216,22 +260,55 @@ def equipment_items(s, text: str = "") -> list[dict]:
             if q in f"{e['code']} {e['name']}".lower()]
 
 
+def label_selection(s, mode: str, query: str = "", warehouse: str = "", limit: int = 1500) -> tuple[list[dict], int]:
+    """Same searchable catalog for the desktop and web label queues."""
+    from ..config import LOCATION_KINDS
+    from . import catalog, shelf_life, stock
+    query = query.strip()
+    if mode == "product":
+        rows = catalog.list_products(s, query)
+        return [
+            {"kind": "product", "sku": row["sku"], "name": row["name"], "unit": row["unit"],
+             "ifs": row["ifs_code"] if row["ifs_state"] == "approved" else "",
+             "maker": f"{row['brand']} {row['model']}".strip(), "mcode": row["model"]}
+            for row in rows[:limit]
+        ], len(rows)
+    if mode == "lots":
+        rows, total, _ = stock.search_stock(s, query, warehouse, limit, exclude_kinds=("TRANSIT",))
+        expiries = {row["batch"]: row["expiry"] for row in shelf_life.lots(s) if row["batch"]}
+        items = []
+        for row in rows:
+            model = catalog.real_model(row["code"], row["sku"])
+            expiry = expiries.get(row["batch"])
+            items.append({"kind": "lot", "sku": row["sku"], "ifs": row["ifs"], "name": row["name"], "unit": row["unit"],
+                          "maker": f"{row['brand']} {model}".strip(), "mcode": model, "batch": row["batch"],
+                          "location": row["location"], "qty": row["qty"], "expiry": expiry.isoformat() if expiry else ""})
+        return items, total
+    if mode == "equipment":
+        items = equipment_items(s, query)
+    else:
+        items = [{"kind": "location", "full": row["full"], "location_kind": LOCATION_KINDS[row["kind"]]}
+                 for row in stock.list_locations(s, kinds={"NORMAL", "GIRIS", "KARANTINA", "ALAN"})
+                 if row["wh"] != "KUCUK" and query.casefold() in row["full"].casefold()]
+    return items[:limit], len(items)
+
+
 def label_barcode(t: LabelTemplate, d: dict) -> str:
     """The barcode to print: "" unless it is switched on for this kind of label."""
     kind = label_kind(d)
+    if kind in CARD_KINDS:
+        return barcode_text(d)
     return barcode_text(d) if kind != "test" and "barcode" in t.fields(kind) else ""
 
 
 def barcode_text(d: dict) -> str:
-    """Label barcode: the lot code (operations run on it); the stock code on a product label without lot; the location
-    on a location label."""
-    if d.get("kind") == "test":
+    """Use only the actual lot code for stock labels, and the identifier for address/equipment labels."""
+    kind = label_kind(d)
+    if kind == "test":
         return ""
-    if d.get("barcode"):
-        return d["barcode"]
-    if d.get("kind") in ("location", "equipment"):
-        return d.get("payload", "")
-    return (d.get("batch") or d.get("sku") or "").upper()
+    if kind in ("location", "equipment"):
+        return d.get("barcode") or d.get("payload", "")
+    return str(d.get("batch") or "").upper()
 
 
 def label_lines(t: LabelTemplate, d: dict) -> list[tuple[str, float, bool, str]]:

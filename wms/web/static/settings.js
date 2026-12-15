@@ -21,6 +21,7 @@ Object.assign(L, {
   minutes: "dk", verifyStock: "Olası hataları denetle", stockChecks: "Veri tutarlılığı",
   backupName: "Yedek al", manualBackup: "Yedek sunucudaki backups/manual klasörüne kaydedilir.",
   weeklyReport: "Haftalık Excel raporu", reportDay: "Gönderim günü", enabled: "Açık", disabled: "Kapalı",
+  reportMailSetup: "SMTP sunucusunu, alıcıları ve gönderim saatini masaüstü uygulamasındaki Bildirim ayarlarından yapılandırın.",
   mon: "Pazartesi", tue: "Salı", wed: "Çarşamba", thu: "Perşembe", fri: "Cuma", sat: "Cumartesi", sun: "Pazar",
   versionName: "Sürüm", webSessions: "Açık oturumlar", accessLog: "Erişim kaydı", webConnection: "Bağlantı",
   serverStart: "Başlangıç", certFingerprint: "Sertifika parmak izi", certExpires: "Sertifika bitişi",
@@ -117,7 +118,8 @@ ROUTES.settings = async (root, section = "general", sub = "") => {
       card(t("appearance"), "", [], h("div", { class: "appearance-settings" },
         h("div", {}, h("strong", { text: t("themeName") }), theme, themeNote),
         h("div", { role: "group", "aria-label": t("accentName") }, h("strong", { text: t("accentName") }),
-          h("div", { class: "accent-line" }, accent, accentNote)))));
+          h("div", { class: "accent-line" }, accent, accentNote)))),
+      card(t("chatSettings"), "", [], chatSoundSetting()));
   } else if (section === "stock") {
     const consistency = btn(t("consistencyCheck"), "shield", "primary", async () => {
       consistency.disabled = true;
@@ -154,7 +156,8 @@ ROUTES.settings = async (root, section = "general", sub = "") => {
         kind === "products" ? linkBtn(t("xlFilled"), "download", "/api/x/template_filled") : null)]))));
     body.append(card(t("dataSettings"), t("manualBackup"), [backup], result));
   } else if (section === "notify") {
-    body.append(setting("weeklyReport", "report_weekly", sel([["0", t("disabled")], ["1", t("enabled")]], d.report_weekly)),
+    body.append(h("p", { class: "muted", text: t("reportMailSetup") }),
+      setting("weeklyReport", "report_weekly", sel([["0", t("disabled")], ["1", t("enabled")]], d.report_weekly)),
       setting("reportDay", "report_weekday", sel(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((x, i) => [i, t(x)]), d.report_weekday)));
   } else if (section === "web") {
     await webAdmin(body, sub || "statistics");
@@ -204,7 +207,7 @@ ROUTES.settings = async (root, section = "general", sub = "") => {
     card(t("updateTitle"), t("updateSub"), [check], updateStatus, notes),
     card(t("techTitle"), "", [], form([[t("appName2"), `${t("app")} ${about.version}`], [t("schemaVersion"), String(about.schema)],
       [t("developerName"), author], [t("runtimeName"), about.runtime], [t("systemName"), about.system], [t("companyName"), d.company_name || "—"]])),
-    card(t("componentsTitle"), t("componentsSub"), [], h("table", { class: "kv" }, h("tbody", {}, about.components.map(([name, use, lic]) =>
+    card(t("componentsTitle"), t("componentsSub"), [], h("table", { class: "kv about-components" }, h("tbody", {}, about.components.map(([name, use, lic]) =>
       h("tr", {}, h("td", {}, h("b", { text: name })), h("td", { class: "muted wrap", text: use }), h("td", { class: "muted wrap", text: lic })))))),
     card(t("legalTitle"), t("legalSub"), [], h("div", { class: "bar" }, about.legal.map(x =>
       btn(t("legal_" + x.key), x.key === "privacy" ? "shield" : "list", "", () => dialog(t("legal_" + x.key),

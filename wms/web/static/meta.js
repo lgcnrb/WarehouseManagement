@@ -202,6 +202,13 @@ const META = {
    "title": "Yaşlanan stok"
   },
   {
+   "desc": "Mal kabul, tüketim, transfer, iade, sayım farkı ve stok düzeltmesi",
+   "href": "#/reports/movement_summary",
+   "icon": "trend",
+   "page": "reports",
+   "title": "Dönem hareket özeti"
+  },
+  {
    "desc": "Hangi parçadan ne kadar kullanıldı, ne kadar süre yeter",
    "href": "#/reports/usage_summary",
    "icon": "trend",
@@ -244,18 +251,18 @@ const META = {
    "title": "Eksik / sipariş listesi"
   },
   {
-   "desc": "Sayımda fazla / eksik çıkan parçalar",
-   "href": "#/reports/count_diffs",
-   "icon": "trend",
-   "page": "reports",
-   "title": "Sayım farkları"
-  },
-  {
    "desc": "Raf ömrü tanımlı parçalarda süresi geçen / yaklaşan partiler",
    "href": "#/reports/expiry",
    "icon": "trend",
    "page": "reports",
    "title": "Son kullanma"
+  },
+  {
+   "desc": "Sayımda fazla / eksik çıkan parçalar",
+   "href": "#/reports/count_diffs",
+   "icon": "trend",
+   "page": "reports",
+   "title": "Sayım farkları"
   },
   {
    "desc": "Hangi işlemler, hangi nedenle, kim tarafından geri alındı",
@@ -282,6 +289,7 @@ const META = {
   "archive": "<polyline points=\"21 8 21 21 3 21 3 8\"/><rect x=\"1\" y=\"3\" width=\"22\" height=\"5\"/><line x1=\"10\" y1=\"12\" x2=\"14\" y2=\"12\"/>",
   "bell": "<path d=\"M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9\"/><path d=\"M13.73 21a2 2 0 0 1-3.46 0\"/>",
   "box": "<path d=\"M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z\"/><polyline points=\"3.27 6.96 12 12.01 20.73 6.96\"/><line x1=\"12\" y1=\"22.08\" x2=\"12\" y2=\"12\"/>",
+  "chat": "<path d=\"M21 11a8 8 0 0 1-8 8H7l-4 3v-6a8 8 0 0 1-1-4V9a7 7 0 0 1 7-7h5a7 7 0 0 1 7 7z\"/><path d=\"M7 9h9M7 13h6\"/>",
   "check": "<polyline points=\"20 6 9 17 4 12\"/>",
   "chevrons-left": "<polyline points=\"11 17 6 12 11 7\"/><polyline points=\"18 17 13 12 18 7\"/>",
   "chevrons-right": "<polyline points=\"13 17 18 12 13 7\"/><polyline points=\"6 17 11 12 6 7\"/>",
@@ -302,6 +310,7 @@ const META = {
   "logout": "<path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\"/><polyline points=\"16 17 21 12 16 7\"/><line x1=\"21\" y1=\"12\" x2=\"9\" y2=\"12\"/>",
   "moon": "<path d=\"M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z\"/>",
   "more": "<circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/><circle cx=\"5\" cy=\"12\" r=\"1\"/>",
+  "paperclip": "<path d=\"m21 11-8.5 8.5a4 4 0 0 1-5.7-5.7l9.1-9.1a2.5 2.5 0 0 1 3.5 3.5l-9.2 9.2a1 1 0 0 1-1.4-1.4l8-8\"/>",
   "pin": "<path d=\"M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z\"/><circle cx=\"12\" cy=\"10\" r=\"3\"/>",
   "plus": "<line x1=\"12\" y1=\"5\" x2=\"12\" y2=\"19\"/><line x1=\"5\" y1=\"12\" x2=\"19\" y2=\"12\"/>",
   "printer": "<polyline points=\"6 9 6 2 18 2 18 9\"/><path d=\"M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2\"/><rect x=\"6\" y=\"14\" width=\"12\" height=\"8\"/>",
@@ -893,6 +902,7 @@ const META = {
   "Dil dosyası",
   "Diğer",
   "Doğrudan stok düzeltme",
+  "Dönem hareket özeti",
   "Ekipman alanı",
   "Eksik / sipariş listesi",
   "Etiket PDF'i",
@@ -965,6 +975,7 @@ const META = {
   "Makineye göre kullanım",
   "Mal geldi",
   "Mal kabul",
+  "Mal kabul, tüketim, transfer, iade, sayım farkı ve stok düzeltmesi",
   "Maliyet ve fiyat görme",
   "Mavi",
   "Mor",

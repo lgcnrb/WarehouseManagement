@@ -41,6 +41,22 @@ def test_movement_summary_nets_cancellations(s):
     assert (ra[3], ra[5], ra[6], ra[9]) == (10, 4, -1, 5)
 
 
+def test_period_overview_separates_units_and_manual_corrections(s):
+    a, _ = _setup(s)
+    grease = catalog.save_product(s, None, {"name": "Gres", "unit": "kg"})
+    stock.receive(s, grease.id, 2.5, user="test")
+    stock.adjust_to(s, a.id, "ANA:A1-1", 8, ref=stock.CORRECTION_REF, user="test")
+    period = rb.build(s, "movement_summary", _p())
+    row = _row(period, a.sku)
+    assert (row[6], row[9], row[11]) == (-1, 8, 3)
+    assert "2,5 kg" in dict(rb.quantity_summary(period))["Mal kabul"]
+    assert "110 adet" in dict(rb.quantity_summary(period))["Mal kabul"]
+    assert period.totals()[3] == ""
+    counts = rb.build(s, "count_diffs", _p())
+    assert _row(counts, a.sku)[5] == -1
+    assert dict(rb.quantity_summary(counts))["Eksik çıkan"] == "1 adet"
+
+
 def test_consumption_value_and_days(s):
     a, b = _setup(s)
     r = rb.build(s, "consumption", _p())
@@ -55,6 +71,44 @@ def test_reorder_suggestion(s):
     ra = _row(r, a.sku)
     assert ra[0] == "KRİTİK" and ra[5] == 5 and ra[8] == 15 and ra[9] == "Tedarik X"   # 20 − 5
     assert ra[12] == 75.0
+
+
+def test_label_shows_approved_ifs_and_barcodes_only_the_actual_lot(s):
+    from wms.services import label_content
+
+    product = catalog.save_product(s, None, {"name": "Rulman", "ifs": "1-02-03-00000-00001"})
+    data = {"kind": "item", "payload": labels.item_payload(product.sku), "sku": product.sku, "batch": None}
+    assert label_content.barcode_text(data) == ""
+    item, = label_content.enrich(s, [data])
+    template = lt.LabelTemplate("Test")
+    fields = label_content.card_fields(template, item)
+    assert fields["sku"] == product.ifs
+    assert fields["code_caption"] == f"IFS · {product.sku}"
+    assert label_content.label_barcode(template, item) == ""
+    assert label_content.label_barcode(template, {**item, "batch": "26110401010001", "barcode": product.ifs}) == "26110401010001"
+    assert labels.parse_scan(item["payload"])[1]["sku"] == product.sku
+
+
+def test_company_name_prints_on_its_own_label_line():
+    from wms.services import label_content as lc, zpl
+
+    template = lt.LabelTemplate("Company", company="DEMO FABRIKA")
+    output = zpl.label_zpl(template, lc.SAMPLE)
+    assert "^FDDEMO FABRIKA^FS" in output
+    assert "^FDIFS · " + lc.SAMPLE["sku"] + "^FS" in output
+    template.show["company"] = False
+    assert "DEMO FABRIKA" not in zpl.label_zpl(template, lc.SAMPLE)
+
+
+def test_transfer_suggestion_uses_only_stock_ready_on_a_shelf(s):
+    from wms.services import reports
+
+    a, b = _setup(s)
+    stock.set_rule(s, a.id, "KUCUK", 1, 12)
+    stock.set_rule(s, b.id, "KUCUK", 1, 12)
+    by_product = {row["product_id"]: row for row in reports.transfer_suggestions(s)}
+    assert by_product[a.id]["qty"] == by_product[a.id]["main_qty"] == 5
+    assert by_product[b.id]["qty"] == by_product[b.id]["main_qty"] == 0
 
 
 def test_abc_and_value_reports(s):
@@ -240,8 +294,60 @@ def test_qr_snaps_to_printer_dots():
     p = QPainter(img)
     side = lr.draw_qr(p, 10.3, 10.7, 333.3, "KNV-0001|261105-1432-01|10")
     p.end()
-    n = len(lr._qr_matrix("KNV-0001|261105-1432-01|10"))
+    n = len(lr._qr_matrix("KNV-0001|261105-1432-01|10")) + 8
     assert side == int(333.3 / n) * n                             # module = whole number of dots
+
+
+def test_qr_content_and_barcode_dimensions_are_independent(s):
+    from wms.services import label_content as lc, zpl
+
+    data = lc.SAMPLE
+    template = lt.from_design({**lt.PRESETS[2].to_json(), "name": "Custom QR", "qr_mode": "custom",
+                               "qr_text": "https://example.com/ç?a=^~", "barcode_w_mm": 38, "barcode_h_mm": 4})
+    lt.save(s, template)
+    saved = lt.get(s, template.name)
+    assert lc.label_qr(saved, data) == template.qr_text and lc.label_qr(saved, lc.SAMPLES["location"]) == "L|ANA:A1-1"
+    assert lc.label_qr(lt.LabelTemplate("IFS", qr_mode="ifs"), data) == data["ifs"]
+    assert labels.parse_scan(lc.label_qr(lt.LabelTemplate("Lot", qr_mode="lot"), data)) == ("lot", data["batch"])
+    assert lc.label_qr(lt.LabelTemplate("Lot", qr_mode="lot"), lc.SAMPLES["product"]) == lc.SAMPLES["product"]["payload"]
+    width, height = 100 * 8, 50 * 8
+    modules = sum(lc.code128(data["batch"])) + 20
+    layout = lc.card_layout(width, height, 8, modules, 2, True, saved)
+    assert layout["bc"][2] <= 38 * 8 and layout["bc"][3] == 4 * 8
+    output = zpl.label_zpl(saved, data)
+    assert "^GFA," in output and "^BCN,32,N,N,N,A^FD" + data["batch"] in output
+    with pytest.raises(ValueError):
+        lt.from_design({**saved.to_json(), "qr_text": "Ö" * 81})
+
+
+def test_logo_is_saved_with_the_template_and_drawn_above_the_codes(s, tmp_path):
+    from io import BytesIO
+
+    from PIL import Image
+    from PyQt6.QtGui import QColor
+
+    from wms.services import label_content as lc, zpl
+    from wms.ui import label_render as lr
+
+    data = BytesIO()
+    Image.new("RGB", (600, 300), "#990033").save(data, format="PNG")
+    template = lt.from_design({**lt.PRESETS[0].to_json(), "name": "Logo template",
+                               "logo_png": lt.make_logo(data.getvalue()), "logo_position": "right", "logo_w_mm": 24})
+    lt.save(s, template)
+    saved = lt.get(s, template.name)
+    assert lt.logo_image(saved.logo_png).size == lt.LOGO_MAX_PIXELS
+    image, x, y, band = lc.label_logo(saved, 525, 285, 5)
+    assert x > 525 / 2 and y + image.height < band
+    preview = lr.preview(saved, lc.SAMPLE, 5)
+    assert preview.pixelColor(round(x + image.width / 2), round(y + image.height / 2)) == QColor("#990033")
+    path = tmp_path / "logo.pdf"
+    lr.save_pdf(str(path), saved, [lc.SAMPLE])
+    assert path.read_bytes().startswith(b"%PDF-")
+    output = zpl.label_zpl(saved, lc.SAMPLE)
+    assert "^GFA," in output and "^BQN" in output and "^FD" + lc.SAMPLE["batch"] in output
+    assert "^GFA," not in zpl.label_zpl(saved, {"kind": "test", "title": "Test", "payload": "TEST"})
+    with pytest.raises(ValueError):
+        lt.from_design({**saved.to_json(), "logo_png": "bad image"})
 
 
 def test_template_problems():

@@ -559,7 +559,7 @@ def _rows(s: Session, items, by_batch: bool, wh_code: str | None) -> list[dict]:
     if wh_code:
         locations = locations.where(Warehouse.code == wh_code.upper())
     locs = by_id(locations, Location.id, {key[0] for key, _ in items})
-    products = (select(Product.id, Product.sku, Product.brand, Product.code, Product.name, Product.unit,
+    products = (select(Product.id, Product.sku, Product.ifs, Product.brand, Product.code, Product.name, Product.unit,
                        Category.name.label("category")).outerjoin(Product.category))
     prods = by_id(products, Product.id, {key[1] for key, _ in items if key[0] in locs})
     rows = []
@@ -569,7 +569,7 @@ def _rows(s: Session, items, by_batch: bool, wh_code: str | None) -> list[dict]:
             continue
         loc, p = locs[loc_id], prods[prod_id]
         r = {"location_id": loc_id, "location": f"{loc.warehouse}:{loc.code}", "wh": loc.warehouse, "kind": loc.kind,
-             "product_id": p.id, "sku": p.sku or "", "code": p.code, "brand": p.brand, "name": p.name or p.code,
+             "product_id": p.id, "sku": p.sku or "", "ifs": p.ifs or "", "code": p.code, "brand": p.brand, "name": p.name or p.code,
              "category": p.category or "", "unit": p.unit, "qty": qty}
         if by_batch:
             r["batch"] = key[2]
@@ -584,21 +584,25 @@ def stock_rows(s: Session, product_id: int | None = None, wh_code: str | None = 
     return _rows(s, items, by_batch, wh_code)
 
 
-def search_stock(s: Session, text: str = "", wh_code: str = "", limit: int | None = 1500) -> tuple[list[dict], int, float]:
+def search_stock(s: Session, text: str = "", wh_code: str = "", limit: int | None = 1500, *,
+                 exclude_kinds: tuple[str, ...] = ()) -> tuple[list[dict], int, float]:
     """Stock page: rows per lot; filtering is done in the database, at most `limit` rows are returned.
     (rows, total matching rows, total quantity)"""
     from .reports import tr_lower
     q = select(StockBalance.location_id, StockBalance.product_id, StockBalance.batch, StockBalance.qty) \
         .where(StockBalance.qty > 0)
+    if wh_code or exclude_kinds:
+        q = q.join(Location, Location.id == StockBalance.location_id)
     if wh_code:
-        q = q.join(Location, Location.id == StockBalance.location_id).join(Warehouse) \
-            .where(Warehouse.code == wh_code.upper())
+        q = q.join(Warehouse).where(Warehouse.code == wh_code.upper())
+    if exclude_kinds:
+        q = q.where(Location.kind.not_in(exclude_kinds))
     t = tr_lower(text.strip())
     if t:
-        products = select(Product.id, Product.sku, Product.code, Product.name, Product.brand, Category.name) \
+        products = select(Product.id, Product.sku, Product.ifs, Product.code, Product.name, Product.brand, Category.name) \
             .outerjoin(Product.category)
-        pids = [pid for pid, sku, code, name, brand, category in s.execute(products)
-                if t in tr_lower(f"{sku or ''} {code} {name} {brand} {category or ''}")]
+        pids = [pid for pid, sku, ifs, code, name, brand, category in s.execute(products)
+                if t in tr_lower(f"{sku or ''} {ifs or ''} {code} {name} {brand} {category or ''}")]
         locations = select(Location.id, Warehouse.code, Location.code).join(Location.warehouse)
         lids = [lid for lid, wh, code in s.execute(locations) if t in tr_lower(f"{wh}:{code}")]
         conds = [StockBalance.batch.like(f"%{text.strip()}%")]
@@ -615,11 +619,11 @@ def search_stock(s: Session, text: str = "", wh_code: str = "", limit: int | Non
     return _rows(s, found, True, None), n, units.norm(total)
 
 
-def available_map(s: Session) -> dict[tuple[int, int], float]:
-    """{(product_id, warehouse_id): available qty} — excluding stock in transit, in quarantine and in the area."""
+def available_map(s: Session, *, on_shelves: bool = False) -> dict[tuple[int, int], float]:
+    """Available quantities by product and warehouse. Transfers only use normal storage locations."""
     res: dict[tuple[int, int], float] = defaultdict(float)
     for (pid, wid, kind), qty in _agg(s).items():
-        if kind not in NOT_AVAILABLE:
+        if kind == "NORMAL" or (not on_shelves and kind not in NOT_AVAILABLE):
             res[(pid, wid)] += qty
     return {k: units.norm(v) for k, v in res.items()}
 

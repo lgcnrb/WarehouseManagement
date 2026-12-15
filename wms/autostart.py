@@ -6,6 +6,8 @@
 The entry starts with '--tray': no login window, the app runs its background tasks in the notification area
 (backup, backup copy, email summary, stock alerts). The installer can write the same entry (same name).
 """
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -19,12 +21,17 @@ def supported() -> bool:
 
 
 def command() -> str:
+    args = ["--tray"]
+    if home := os.environ.get("WMS_HOME"):
+        args.extend(("--data-dir", str(Path(home).resolve())))
+    if db := os.environ.get("WMS_DB"):
+        args.extend(("--db", db))
     if getattr(sys, "frozen", False):                      # kurulu .exe
-        return f'"{sys.executable}" --tray'
+        return subprocess.list2cmdline([sys.executable, *args])
     exe = Path(sys.executable)
     pyw = exe.with_name("pythonw.exe")                     # no console window
     run = Path(__file__).resolve().parents[1] / "run.py"
-    return f'"{pyw if pyw.exists() else exe}" "{run}" --tray'
+    return subprocess.list2cmdline([str(pyw if pyw.exists() else exe), str(run), *args])
 
 
 def migrate_legacy() -> bool:

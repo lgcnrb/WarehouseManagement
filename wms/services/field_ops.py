@@ -185,7 +185,7 @@ def scan(s: Session, code: str, op: str) -> dict:
     elif kind == "location":
         raise FieldError("Bu bir raf etiketi; parçanın etiketini okutun")
     if p is None:
-        p = catalog.by_barcode(s, text) or catalog.resolve_product(s, text)
+        p = catalog.by_ifs(s, text) or catalog.by_barcode(s, text) or catalog.resolve_product(s, text)
     if p is None:
         raise FieldError("Ürün bulunamadı")
     src = sources(s, p.id, op) if op in OPS else []
@@ -211,7 +211,7 @@ def _not_here(op: str, sku: str, where: str) -> str:
 
 def _brief(p: Product) -> dict:
     from .maintenance import photo_path
-    return {"id": p.id, "sku": p.sku or "", "name": p.title, "brand": p.brand, "code": p.code, "unit": p.unit,
+    return {"id": p.id, "sku": p.sku or "", "ifs": p.ifs or "", "name": p.title, "brand": p.brand, "code": p.code, "unit": p.unit,
             "photo": bool(photo_path(p)), "whole": units.is_count_unit(p.unit), "ifs_warning": i18n.t(catalog.ifs_warning(p))}
 
 
@@ -316,13 +316,19 @@ def counts(s: Session) -> list[dict]:
 
 def count_rows(s: Session, count_id: int) -> list[dict]:
     """Rows of a count WITHOUT the system quantity (blind count)."""
-    return [{"pid": r["pid"], "batch": r["batch"], "sku": r["sku"], "name": r["name"], "unit": r["unit"],
+    return [{"pid": r["pid"], "batch": r["batch"], "sku": r["sku"], "ifs": r["ifs"], "name": r["name"], "unit": r["unit"],
              "whole": units.is_count_unit(r["unit"])} for r in counting.rows_to_count(s, count_id)]
 
 
 def submit_count(s: Session, user: dict, count_id: int, lines: list[dict]) -> dict:
     out = [(int(ln["pid"]), ln.get("batch", ""), float(ln["counted"])) for ln in lines]
     return counting.submit(s, count_id, out, user["username"])
+
+
+def submit_count_once(s: Session, user: dict, count_id: int, lines: list[dict], request_id: str | None) -> dict:
+    authz.require("count", counting.CountError)
+    return record_once(s, user, request_id, {"action": "count", "id": count_id, "lines": lines},
+                       lambda: submit_count(s, user, count_id, lines))
 
 
 from . import picklists as _pl  # noqa: E402  (brand spelling of old P|brand|code labels)

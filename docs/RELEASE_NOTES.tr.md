@@ -1,6 +1,14 @@
 # Sürüm notları
 
-**Sürüm 2.0.23**
+**Sürüm 2.5.0**
+
+## 2.5.0
+
+- Ekip notu veya uyarı gönderin, mesajı alıntılayarak yanıtlayın ve okunmamış mesajları filtreleyin.
+- Dönem hareketlerini masaüstü ve telefonda inceleyin. Stok düzeltmelerini ve birim bazında toplamları ayrı görün.
+- Onaylı IFS kodlarını ürün etiketlerinde, stok ekranlarında, aramada ve sayımda kullanın. Parti etiketleri parti barkodunu korur.
+- Etiketi okutarak sayım satırını açın ve gördüğünüz miktarı girin. Kamerayı Kapat düğmesiyle veya tarayıcının geri tuşuyla kapatın.
+- Haftalık Excel raporunun bir kopyasını e-posta göndermeden bilgisayara kaydedin.
 
 ## 2.0.23
 

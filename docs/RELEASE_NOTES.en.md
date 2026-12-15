@@ -1,6 +1,18 @@
 # Release notes
 
-**Version 2.0.23**
+**Version 2.5.0**
+
+## 2.5.0
+
+- Edit label templates in separate paper, code, appearance, and print tabs. Preview individual labels and A4 sheets while editing.
+- Print the company name on its own line in previews, PDF, and ZPL. Set QR content and barcode dimensions per template.
+- Scan, enter a quantity, and retry a mobile stock issue or count after a connection interruption.
+- Switch list sections with a single mobile control. Read compact movement cards and expand their details as needed.
+- Send private team notes and warnings, reply with context and filter unread messages.
+- Review period movements on desktop and mobile, with separate totals by unit and separate stock corrections.
+- Use approved IFS codes on product labels, in stock views and when searching or counting. Lot labels keep their lot barcodes.
+- Scan a label to select the count line, then enter the observed quantity. Close the camera with the visible control or the browser Back button.
+- Save a local copy of the weekly Excel report before sending it.
 
 ## 2.0.23
 

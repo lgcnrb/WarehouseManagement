@@ -23,7 +23,7 @@ from .. import log as applog
 from ..db import (DATA_REV, get_setting, health_check, init_db, inspect_backup, make_engine, replace_content,
                   restore_database, session_scope, set_setting)
 from ..errors import DomainError
-from ..models import Location, Machine, Movement, Product, StockBalance, User, UserSession
+from ..models import Location, Machine, Movement, Product, StockBalance, User, UserMessage, UserSession
 from . import auth, full_load, label_templates, mailer, maintenance, sessions, snapshot, stock
 
 UNDO, EVERYTHING = "undo", "everything"
@@ -84,9 +84,25 @@ def _prepare(path: Path, accounts: list[dict], settings: dict | None, revision: 
     try:
         init_db(new)
         with session_scope(new) as s:
+            # A restored inbox belongs to the original account, even when user IDs are reassigned.
+            identities = {u.id: (u.username, u.created_at) for u in s.scalars(select(User))}
+            preserved = [(identities.get(m.sender_id), identities.get(m.recipient_id),
+                          {c.name: getattr(m, c.name) for c in UserMessage.__table__.c
+                           if c.name not in ("sender_id", "recipient_id")}, m.reply_to)
+                         for m in s.scalars(select(UserMessage))]
             s.execute(delete(User))
             s.flush()
-            s.add_all(User(**a) for a in accounts)
+            restored = [User(**a) for a in accounts]
+            s.add_all(restored)
+            s.flush()
+            ids = {(u.username, u.created_at): u.id for u in restored}
+            messages = {data["id"]: (UserMessage(sender_id=ids.get(sender), recipient_id=ids[recipient], **data), parent)
+                        for sender, recipient, data, parent in preserved if recipient in ids}
+            s.add_all(msg for msg, _ in messages.values())
+            s.flush()
+            for msg, parent in messages.values():
+                if parent in messages:
+                    msg.reply_to = parent
             s.execute(update(UserSession).where(UserSession.ended_at.is_(None))
                       .values(ended_at=datetime.now(), end_reason="sıfırlama"))
             for k, v in (settings or {}).items():

@@ -28,6 +28,7 @@ if __name__ == "__main__":
             stream.reconfigure(errors="replace")
     ap = argparse.ArgumentParser(description="Depo Yönetimi")
     ap.add_argument("--db", help="örn. sqlite:///warehouse.db (varsayılan: ~/.wms/warehouse.db)")
+    ap.add_argument("--data-dir", help="Veritabanı, fotoğraflar ve yerel ayar dosyalarının klasörü")
     ap.add_argument("--demo", action="store_true", help="veritabanı boşsa demo verisi yükle")
     ap.add_argument("--fabrika", action="store_true",
                     help="veritabanı boşsa büyük fabrika örnek verisi yükle (ayrı --db ile kullanın)")
@@ -52,5 +53,7 @@ if __name__ == "__main__":
         os.environ.setdefault("WMS_NO_ANIM", "1")
         from wms.selftest import run as selftest
         sys.exit(selftest(a.report))
+    if a.data_dir:
+        os.environ["WMS_HOME"] = os.path.abspath(a.data_dir)
     from wms.app import run
     sys.exit(run(a.db, "fabrika" if a.fabrika else a.demo, tray=a.tray))

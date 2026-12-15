@@ -2,6 +2,13 @@
 
 Newest first. "Schema N" means the database is upgraded to version N automatically on the first start, after a backup.
 
+## 2.5.0
+
+- Add private team notes and warnings with replies, unread indicators and search.
+- Add a responsive period movement report with totals by unit and separate stock corrections.
+- Put approved IFS codes on product labels and in stock views. Preserve lot identifiers when scanning.
+- Streamline mobile counting and camera dismissal. Save the weekly email workbook locally for review.
+
 ## 2.0.23
 
 - Upgrade goods-receipt document import on desktop and web/mobile to support Excel (.xlsx), CSV/TSV, PDF, and photo invoices / packing lists with atomic bulk receiving and one-click lot labels.

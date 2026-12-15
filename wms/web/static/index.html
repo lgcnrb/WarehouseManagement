@@ -23,7 +23,6 @@
     <button id="menu-close" class="ibtn" type="button" aria-label="Menüyü kapat"></button>
     <div class="brand"><img class="logo" src="icon.svg" alt=""><div><b id="brand">Depo Yönetimi</b><small id="company"></small></div></div>
     <nav id="nav" aria-label="Menü"></nav>
-    <button id="collapse" class="collapse" type="button"></button>
     <div class="chip"><span id="avatar" class="avatar"></span><div class="who"><b id="who-name"></b><small id="who-role"></small></div>
       <button id="who-more" class="ibtn more" type="button" aria-label="Menü">⋯</button></div>
   </aside>
@@ -35,6 +34,7 @@
       <div class="gsearch"><input id="gsearch" type="search" autocomplete="off"><kbd>Ctrl+K</kbd><div id="gres" class="gres" hidden></div></div>
       <span id="today" class="today"></span>
       <button id="bell" class="ibtn" type="button"></button>
+      <button id="chat" class="ibtn" type="button"></button>
       <button id="theme" class="ibtn" type="button"></button>
     </header>
     <div id="connection-status" class="connection-status" role="status" hidden></div>
@@ -45,8 +45,12 @@
 </div>
 <div id="scrim" class="scrim" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<div id="chat-alerts" class="chat-alerts" aria-live="polite"></div>
 <script src="meta.js"></script>
 <script src="app.js"></script>
+<script src="chat-board.js"></script>
+<script src="chat-notify.js"></script>
+<script src="chat.js"></script>
 <script src="pages.js"></script>
 <script src="labels.js"></script>
 <script src="settings.js"></script>
