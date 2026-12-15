@@ -18,23 +18,19 @@ from ...services.report_export import cell_text, to_csv, to_excel, to_excel_pack
 from .. import icons
 from ..base import KEY_ROLE, Page, key_at, make_model_table, make_table
 from ..theme import T, qcolor
-from ..widgets import (Badge, Card, ElideLabel, HBarChart, KpiCard, Segmented, TileRow, button, dialog_header, divider,
+from ..widgets import (Badge, Card, HBarChart, KpiCard, Segmented, TileRow, button, dialog_header, divider,
                        label, search_edit)
 
-TONE = {"KRİTİK": "danger", "UYARI": "warning", "A": "danger", "B": "warning", "C": "muted", "GEÇTİ": "danger",
-        "YAKLAŞTI": "warning", "İYİ": "success", "GECİKTİ": "danger", "YAKLAŞIYOR": "warning"}
-# report list sections (most used first)
-GROUPS = [("Kullanım", ["usage_summary", "usage_by_machine", "usage_history", "machine_analysis", "usage_trend",
-                        "replacement_interval"]),
-          ("Stok ve sipariş", ["shortage", "lot_aging", "expiry"]),
-          ("Maliyet", ["cost_summary", "price_history", "stock_value"]),         # only with the 'cost' permission
-          ("Kontrol", ["count_diffs", "cancel_reasons"])]
 PRESETS = [("month", "Bu ay"), ("last_month", "Geçen ay"), ("30", "Son 30 gün"), ("90", "Son 90 gün"), ("year", "Bu yıl")]
 
 
 # Plain-language "what to do with this report" guidance + optional quick-action target:
 # key -> (guidance text, button label, target kind ("page" | "report"), target key, params, required perm | None)
 REPORT_GUIDE = {
+    "movement_summary": (
+        "Dönemdeki mal kabul, tüketim, transfer, iade ve düzeltmeleri ürün bazında gösterir. "
+        "Tarihi, partiyi ve işlemi yapan kişiyi görmek için Hareketler sayfasını açın.",
+        "Hareketleri aç", "page", "movements", {}, None),
     "usage_summary": (
         "Seçili dönemde hangi parçadan ne kadar harcandığını ve mevcut stoğun kaç gün yeteceğini gösterir. "
         "14 günden az yetecek satırlara çift tıklayıp stok kurallarını kontrol edin.",
@@ -173,9 +169,9 @@ class ReportTableModel(QAbstractTableModel):
             align = (Qt.AlignmentFlag.AlignRight if kind in NUM else Qt.AlignmentFlag.AlignHCenter if kind == "status"
                      else Qt.AlignmentFlag.AlignLeft)
             return align | Qt.AlignmentFlag.AlignVCenter
-        if role == Qt.ItemDataRole.ForegroundRole and kind == "status" and value in TONE:
-            return QBrush(qcolor(T.tone(TONE[value])[0]))
-        if role == Qt.ItemDataRole.FontRole and kind == "status" and value in TONE and self.parent() is not None:
+        if role == Qt.ItemDataRole.ForegroundRole and kind == "status" and value in rb.STATUS_TONES:
+            return QBrush(qcolor(T.tone(rb.STATUS_TONES[value])[0]))
+        if role == Qt.ItemDataRole.FontRole and kind == "status" and value in rb.STATUS_TONES and self.parent() is not None:
             font = self.parent().font()
             font.setBold(True)
             return font
@@ -269,8 +265,7 @@ class ReportsPage(Page):
         self.list.setProperty("flat", "true")
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         reps = rb.reports_for(self.ctx.can("cost"))
-        placed = set()
-        for group, keys in GROUPS + [("Diğer", [k for k in reps if not any(k in g for _, g in GROUPS)])]:
+        for group, keys in rb.REPORT_GROUPS:
             keys = [k for k in keys if k in reps]
             if not keys:
                 continue
@@ -290,7 +285,6 @@ class ReportsPage(Page):
                 it.setToolTip(desc)
                 it.setSizeHint(QSize(198, 34))
                 self.list.addItem(it)
-                placed.add(key)
         self.list.currentRowChanged.connect(self._row_changed)
         left.body.addWidget(self.list, 1)
         leftcol.addWidget(left, 3)
@@ -406,7 +400,8 @@ class ReportsPage(Page):
         head = QVBoxLayout()
         head.setSpacing(2)
         self.r_title = label("", h2=True)
-        self.r_sub = ElideLabel(weight=400, tone="muted")
+        self.r_sub = label("", wrap=True, muted=True)
+        self.r_sub.setTextFormat(Qt.TextFormat.PlainText)
         head.addWidget(self.r_title)
         head.addWidget(self.r_sub)
         head_row.addLayout(head, 1)
@@ -420,6 +415,11 @@ class ReportsPage(Page):
             k.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.kpi_row = TileRow(self.kpis, min_w=172, spacing=12)
         right.addWidget(self.kpi_row)
+        self.quantities = label("", wrap=True)
+        self.quantities.setTextFormat(Qt.TextFormat.PlainText)
+        self.quantities.setObjectName("reportTotals")
+        self.quantities.hide()
+        right.addWidget(self.quantities)
 
         self.guide_box = QFrame()
         self.guide_box.setObjectName("reportGuide")
@@ -586,7 +586,13 @@ class ReportsPage(Page):
         usage = getattr(self, "_usage_report", False)
         machine = self.f_machine.currentData() if usage else ""
         recorded = tuple(machine) if isinstance(machine, (list, tuple)) else None
-        return rb.Params(start, end, self.wh.currentData() or "", self.cat.currentData(), self.idle.value(),
+        key = self.list.currentItem().data(Qt.ItemDataRole.UserRole)
+        _, _, _, dates, idle, wh = rb.reports_for(self.ctx.can("cost"))[key]
+        if not dates:
+            end = date.today()
+            start = end - timedelta(days=29)
+        return rb.Params(start, end, (self.wh.currentData() or "") if wh else "", self.cat.currentData(),
+                         self.idle.value() if idle else 60,
                          line=(self.f_line.currentData() or "") if usage else "",
                          machine=(recorded[0] if recorded else machine) or "",
                          recorded_machine=recorded,
@@ -607,9 +613,8 @@ class ReportsPage(Page):
         QSettings(APP_ORG, "WMS").setValue("reports/last", key)
         self.req_btn.setVisible(key == "shortage")             # purchase request only from the shortage list
         _, _, _, uses_dates, uses_idle, uses_wh = rb.reports_for(self.ctx.can("cost"))[key]
-        self.date_box.setEnabled(uses_dates)
-        self.range_box.setEnabled(uses_dates)
-        self.date_box.setToolTip("" if uses_dates else "Bu rapor anlık durumu gösterir; tarih aralığı kullanılmaz")
+        self.date_box.setVisible(uses_dates)
+        self.range_box.setVisible(uses_dates)
         self.idle.setVisible(uses_idle)
         self.wh.setVisible(uses_wh)
         self.wh_lbl.setVisible(uses_wh)
@@ -634,6 +639,9 @@ class ReportsPage(Page):
             else:
                 k.setVisible(False)
         self.kpi_row.reflow()
+        quantities = rb.quantity_summary(r)
+        self.quantities.setText(f"{t('Birim bazında toplamlar')}\n" + "   |   ".join(f"{title} · {value}" for title, value in quantities))
+        self.quantities.setVisible(bool(quantities))
         self._fill_table(r)
         if r.chart and r.chart[1]:
             self.ccard.title.setText(r.chart[0])

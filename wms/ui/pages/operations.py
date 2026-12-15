@@ -719,14 +719,17 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
             self.set_op(self.op_segs[g].current)
 
     def _fill_suggestions(self):
-        """Transfer step only, and only when something is below the line-side target."""
+        """Keep the transfer suggestions below the transfer form, including the empty state."""
         from ..widgets import Badge, clear_layout
-        sugg = getattr(self, "_sugg", []) if self.op == "transfer" else []
-        self.sg_card.setVisible(bool(sugg))
-        if not sugg:
+        self.sg_card.setVisible(self.op == "transfer")
+        if self.op != "transfer":
             return
+        sugg = getattr(self, "_sugg", [])
         clear_layout(self.sg_list)
         self.sg_card.title.setText(f"Küçük depoya transfer önerileri · {len(sugg)}")
+        if not sugg:
+            self.sg_list.addWidget(label("Küçük depo stok kurallarına göre şu anda transfer önerisi yok.",
+                                         muted=True, wrap=True))
         for sg in sugg[:8]:
             r = QHBoxLayout()
             col = QVBoxLayout()
@@ -744,7 +747,7 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
                 b.clicked.connect(lambda _=False, g=sg: self._pull(g))
                 r.addWidget(b)
             elif sg["qty"] <= 0:
-                r.addWidget(Badge("Ana depoda yok", "danger"))
+                r.addWidget(Badge("Ana depo rafında yok", "danger"))
             self.sg_list.addLayout(r)
         if len(sugg) > 8:
             self.sg_list.addWidget(label(f"+{len(sugg) - 8} ürün daha · Raporlar → Eksik / sipariş listesi", muted=True))
@@ -753,9 +756,12 @@ class OperationsPage(_OpsSide, _OpsSummary, _OpsScan, _OpsSave, Page):
         """Fill the transfer form: product, a main-store shelf as the source, the suggested quantity."""
         self.open_with(op="transfer", product_id=sg["product_id"], qty=sg["qty"])
         i = next((i for i in range(self.f_from.count()) if str(self.f_from.itemData(i) or "").startswith("ANA:")), -1)
-        if i >= 0:
-            self.f_from.setCurrentIndex(i)
-        self.f_qty.setValue(float(sg["qty"]))
+        if i < 0:
+            self.ctx.fail("Ürünün ana depo raflarında aktarılabilir stoğu yok. Girişteki ürünü önce rafa koyun.")
+            return
+        self.f_from.setCurrentIndex(i)
+        qty_on_shelf = sum(qty for _, qty in self._lots.get(self.f_from.currentData(), []))
+        self.f_qty.setValue(min(float(sg["qty"]), qty_on_shelf))
 
     @pyqtSlot()
     def _restyle_op_chrome(self):

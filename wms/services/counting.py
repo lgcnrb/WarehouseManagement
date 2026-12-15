@@ -116,7 +116,7 @@ def rows_to_count(s: Session, count_id: int) -> list[dict]:
     for (lid, pid, b), q in stock.lots(s).items():
         if lid == cnt.location_id and q > 0:
             p = s.get(Product, pid)
-            out.append({"pid": pid, "batch": b, "sku": p.sku, "name": p.title, "unit": p.unit,
+            out.append({"pid": pid, "batch": b, "sku": p.sku, "ifs": p.ifs or "", "name": p.title, "unit": p.unit,
                         "system": units.norm(q)})
     out.sort(key=lambda r: (r["sku"], r["batch"]))
     return out

@@ -7,15 +7,18 @@ Product label QR content: STOCKCODE&MAKERCODE&LOTCODE&QTY (e.g. KNV-0002&ORNEK-4
 When scanned on the Operations page, product, lot and quantity are filled in; the maker code is compared with the
 record.
 """
-from PyQt6.QtCore import Qt, QTimer, QUrl
+from datetime import date
+
+from PyQt6.QtCore import QSignalBlocker, Qt, QTimer, QUrl
 from PyQt6.QtGui import QDesktopServices, QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
                              QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QSizePolicy, QSpinBox,
                              QVBoxLayout, QWidget)
 
 from ... import units
-from ...services import catalog, label_jobs, label_templates as lt, labels, stock
-from ...services.label_content import SAMPLES, enrich, equipment_items
+from ...i18n import t as tr
+from ...services import label_jobs, label_templates as lt, labels
+from ...services.label_content import SAMPLES, enrich, label_barcode, label_qr, label_selection
 from ...units import fmt
 from .. import label_render as lr
 from ..base import Page, make_table, selected_key, set_rows
@@ -55,17 +58,25 @@ class LabelsPage(Page):
         row.setSpacing(14)
         self.body.addLayout(row, 1)
 
-        left = Card("1 · Ne basılacak?", "Birden fazla öğe seçebilirsin (Ctrl / Shift veya Tümünü seç)",
+        left = Card("1 · Ne basılacak?", "Seçmek veya seçimi kaldırmak için satıra tıklayın.",
                     icon_name="tag")
         self.search = search_edit("Stok kodu, ürün, parti, adres veya ekipman ara…")
         self.search.changed.connect(self.refresh)
         left.body.addWidget(self.search)
+        self.warehouse_filter = QComboBox()
+        for text, code in (("Tüm depolar", ""), ("Ana depo", "ANA"), ("Küçük depo", "KUCUK")):
+            self.warehouse_filter.addItem(text, code)
+        self.warehouse_filter.setAccessibleName("Depo")
+        self.warehouse_filter.hide()
+        left.body.addWidget(self.warehouse_filter)
         self.list = QListWidget()
-        self.list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.list.setSelectionMode(QAbstractItemView.SelectionMode.MultiSelection)
+        self.list.setWordWrap(True)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list.itemSelectionChanged.connect(self.preview)
         left.body.addWidget(self.list, 1)
         sel = QHBoxLayout()
-        a = button("Tümünü seç")
+        a = button("Sonuçları seç")
         a.clicked.connect(self.list.selectAll)
         c = button("Temizle")
         c.clicked.connect(self.list.clearSelection)
@@ -90,11 +101,6 @@ class LabelsPage(Page):
 
         area, mid = scroll_column(10)                    # a low window scrolls here; the print buttons stay in view
         self.opts = QFormLayout()
-        self.f_batch = QLineEdit()
-        self.f_batch.setPlaceholderText("boş = partisiz")
-        self.f_batch.setToolTip("Etikete yazılacak parti kodu. Varsayılan: sıradaki otomatik kod (YYAAGG-NN); tedarikçi "
-                                "lot no da yazılabilir. Kabul edilmiş stok için 'Stoktaki partiler'i kullanın.")
-        self._auto_batch = ""
         self.f_qty = qty_spin("kg", 0)          # decimal box; integer units are checked before printing
         self.f_qty.setValue(1)
         self.f_qty.setSingleStep(1)
@@ -116,16 +122,15 @@ class LabelsPage(Page):
         self.f_skip = QSpinBox()
         self.f_skip.setRange(0, 99)
         self.f_skip.setToolTip("Yarım kullanılmış A4 tabakada ilk kaç etiket boş geçilsin")
-        no_wheel(self.tpl, self.f_qty, self.f_copies, self.f_skip)
+        no_wheel(self.tpl, self.f_qty, self.f_copies, self.f_skip, self.warehouse_filter)
         self.opt_rows = {}
-        for key, text, row_w, sig_w in (("batch", "Parti", self.f_batch, self.f_batch),
-                                        ("qty", "Etiketteki miktar", self.f_qty, self.f_qty),
+        for key, text, row_w, sig_w in (("qty", "Etiketteki miktar", self.f_qty, self.f_qty),
                                         ("copies", "Kopya", copies_row, self.f_copies),
                                         ("skip", "Tabakada boş geç", self.f_skip, self.f_skip)):
             lb = label(text, muted=True)
             self.opts.addRow(lb, row_w)
             self.opt_rows[key] = (lb, row_w)
-            (sig_w.textChanged if isinstance(sig_w, QLineEdit) else sig_w.valueChanged).connect(self.preview)
+            sig_w.valueChanged.connect(self.preview)
         mid.addLayout(self.opts)
         self.content_title = label("", muted=True)
         mid.addWidget(self.content_title)
@@ -150,8 +155,9 @@ class LabelsPage(Page):
         mid.addWidget(self.pic, 1)
         right.body.addWidget(area, 1)
         self.payload_lbl = label("", muted=True, wrap=True)
+        self.payload_lbl.setTextFormat(Qt.TextFormat.PlainText)
         self.payload_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        right.body.addWidget(self.payload_lbl)
+        mid.addWidget(self.payload_lbl)
         self.count = label("", wrap=True)
         self.count.setStyleSheet("font-weight:600;")
         right.body.addWidget(self.count)
@@ -169,7 +175,11 @@ class LabelsPage(Page):
         right.body.addLayout(out)
         row.addWidget(right, 2)
         self.items: list[dict] = []
+        self.result_total = 0
+        self.list_mode = ""
+        self.search_by_mode: dict[str, str] = {}
         self.template = lt.PRESETS[0]
+        self.warehouse_filter.currentIndexChanged.connect(self.refresh)
         self._load_templates()
 
     # ---- templates ----
@@ -204,12 +214,18 @@ class LabelsPage(Page):
         self.content_title.setText({"product": "Ürün etiketinde QR ile birlikte:", "lot": "Parti etiketinde QR ile birlikte:",
                                     "location": "Adres etiketinde QR ile birlikte:",
                                     "equipment": "Ekipman etiketinde QR ile birlikte:"}[kind])
+        if kind == "product":
+            self.content_title.setText("Ürün etiketi · Barkod için stoktaki partiyi seçin")
+        elif kind == "lot":
+            self.content_title.setText("Parti etiketi · Barkod parti kodunu içerir")
         for cb in self.content_checks.values():          # hidden at once: deleted a little later
             cb.hide()
         clear_layout(self.content_grid)
         self.content_checks = {}
         shown = self.template.fields(kind)
         for key, text in lt.CONTENT[kind].items():
+            if key == "barcode" and kind in ("product", "lot"):
+                continue
             cb = QCheckBox(text)
             cb.setChecked(key in shown)
             cb.clicked.connect(lambda *_: self._content_changed())
@@ -221,7 +237,10 @@ class LabelsPage(Page):
         self.f_text.setText(self.template.text_of(kind))
 
     def _content_changed(self):
-        self._save_content([k for k, cb in self.content_checks.items() if cb.isChecked()])
+        fields = [k for k, cb in self.content_checks.items() if cb.isChecked()]
+        if "barcode" not in self.content_checks and "barcode" in self.template.fields(self._kind()):
+            fields.append("barcode")
+        self._save_content(fields)
 
     def _save_content(self, fields: list[str] | None):
         kind, text = self._kind(), " ".join(self.f_text.text().split())
@@ -243,66 +262,56 @@ class LabelsPage(Page):
         prod = self.mode.current == "product"
         for w in self.opt_rows["qty"]:
             w.setVisible(prod)
-        for w in self.opt_rows["batch"]:      # the system assigns the lot code: not entered by hand
-            w.setVisible(False)
         for w in self.opt_rows["skip"]:
             w.setVisible(self.template.sheet == "A4")
+        self.warehouse_filter.setVisible(self.mode.current == "lots")
 
     # ---- list ----
     def _mode_changed(self, *_):
+        mode = self.mode.current
+        if self.list_mode and self.list_mode != mode:
+            self.search_by_mode[self.list_mode] = self.search.text()
+            with QSignalBlocker(self.search):
+                self.search.setText(self.search_by_mode.get(mode, ""))
         self._sync_options()
         self._fill_content()
         self.refresh()
 
     def refresh(self, *_):
         super().refresh()
-        t = self.search.text().strip().lower()
+        mode = self.mode.current
+        keep = {self._row_key(row) for row in self._selected()} if self.list_mode == mode else set()
+        self.list_mode = mode
+        with self.ctx.scope() as s:
+            self.items, self.result_total = label_selection(s, mode, self.search.text(), self.warehouse_filter.currentData())
         self.list.blockSignals(True)
         self.list.clear()
-        self.items = []
-        info = ""
-        with self.ctx.scope() as s:
-            nxt = stock.next_batch(s)
-            if self.f_batch.text() in ("", self._auto_batch):     # if not changed by hand, update to the next code
-                self.f_batch.blockSignals(True)
-                self.f_batch.setText(nxt)
-                self.f_batch.blockSignals(False)
-            self._auto_batch = nxt
-            if self.mode.current == "product":
-                for p in catalog.list_products(s, t):
-                    self.items.append({"kind": "product", "sku": p["sku"], "name": p["name"], "unit": p["unit"],
-                                       "maker": f"{p['brand']} {p['model']}".strip(), "mcode": p["model"],
-                                       "text": "  ·  ".join(x for x in (p["sku"], f"{p['brand']} {p['model']}".strip(), p["name"]) if x)})
-            elif self.mode.current == "lots":
-                rows, n, _ = stock.search_stock(s, self.search.text(), "", 1500)
-                from ...services import shelf_life
-                exp = {x["batch"]: x["expiry"] for x in shelf_life.lots(s) if x["batch"]}
-                for r in rows:
-                    if r["kind"] == "TRANSIT":
-                        continue
-                    self.items.append({"kind": "lot", "sku": r["sku"], "name": r["name"], "unit": r["unit"],
-                                       "maker": f"{r['brand']} {catalog.real_model(r['code'], r['sku'])}".strip(),
-                                       "mcode": catalog.real_model(r["code"], r["sku"]),
-                                       "batch": r["batch"], "location": r["location"],
-                                       "expiry": exp.get(r["batch"]),
-                                       "qty": r["qty"], "text": f"{r['sku']}  ·  {stock.batch_label(r['batch'])}  ·  "
-                                                                f"{r['location']}  ·  {fmt(r['qty'])} {r['unit']}  —  {r['name']}"})
-                if n > len(rows):
-                    info = f"{len(rows)} / {n} gösteriliyor — aramayı daraltın"
-            elif self.mode.current == "equipment":
-                self.items = [{**e, "text": f"{e['title']}  ·  {e['name']}"} for e in equipment_items(s, t)]
-            else:
-                for l in stock.list_locations(s, kinds={"NORMAL", "GIRIS", "KARANTINA", "ALAN"}):
-                    if l["wh"] == "KUCUK":
-                        continue
-                    if t and t not in l["full"].lower():
-                        continue
-                    self.items.append({"kind": "location", "full": l["full"], "text": l["full"]})
         for it in self.items:
-            self.list.addItem(QListWidgetItem(it["text"]))
+            item = QListWidgetItem(self._row_text(it))
+            item.setToolTip(item.text())
+            self.list.addItem(item)
+            item.setSelected(self._row_key(it) in keep)
         self.list.blockSignals(False)
-        self.list_info.setText(info or f"{len(self.items)} öğe")
         self.preview()
+
+    @staticmethod
+    def _row_key(it: dict) -> tuple:
+        return tuple(it.get(key) for key in ("kind", "sku", "batch", "location", "full", "title"))
+
+    @staticmethod
+    def _row_text(it: dict) -> str:
+        if it["kind"] == "location":
+            return f"{it['full']}\n{tr(it['location_kind'])}"
+        if it["kind"] == "equipment":
+            details = [it["title"], f"{tr('Sonraki kalibrasyon')} {it['cal']}" if it.get("cal") else ""]
+        else:
+            details = [f"IFS {it['ifs']}" if it.get("ifs") else "", it["sku"]]
+            if it["kind"] == "lot":
+                location = tr("Küçük depo") if it["location"].startswith("KUCUK:") else it["location"]
+                details += [it["batch"] or tr("Partisiz"), location, f"{fmt(it['qty'])} {tr(it['unit'])}"]
+            else:
+                details.append(it.get("maker", ""))
+        return f"{it['name']}\n" + " · ".join(filter(None, details))
 
     def _selected(self) -> list[dict]:
         return [self.items[i.row()] for i in sorted(self.list.selectedIndexes(), key=lambda x: x.row())]
@@ -322,9 +331,11 @@ class LabelsPage(Page):
                 "sku": it["sku"],
                 "name": it["name"], "batch": batch, "qty_text": f"{fmt(qty)} {it['unit']}" if qty else "",
                 "maker": it["maker"], "location": it.get("location", ""),
-                "expiry": it["expiry"].strftime("%d.%m.%Y") if it.get("expiry") else ""}
+                "expiry": date.fromisoformat(it["expiry"]).strftime("%d.%m.%Y") if it.get("expiry") else ""}
 
     def _check(self, sel: list[dict]) -> str | None:
+        if len(sel) * self._copies() > 10000:
+            return "Bir baskıda en çok 10000 etiket seçilebilir"
         if self.mode.current != "product":
             return None
         q = self.f_qty.value()
@@ -336,6 +347,8 @@ class LabelsPage(Page):
 
     def preview(self, *_):
         sel = self._selected()
+        shown = f"{len(self.items)} / {self.result_total}" if len(self.items) != self.result_total else str(self.result_total)
+        self.list_info.setText(f"{tr('Seçili')} {len(sel)} · {tr('Sonuç')} {shown}")
         t = self.template
         n = len(sel) * self._copies()
         skip = self.f_skip.value() if t.sheet == "A4" else 0
@@ -346,8 +359,15 @@ class LabelsPage(Page):
         scale = min(min(400, self.pic.width() - 12) / t.w_mm, min(200, self.pic.height() - 8) / t.h_mm)
         self.pic.setPixmap(QPixmap.fromImage(lr.preview(t, d, scale)))
         err = self._check(sel)
-        self.payload_lbl.setText((f"QR içeriği: {d['payload']}" if sel else "Örnek önizleme — soldan öğe seçin")
-                                 + (f"\n⚠ {err}" if err else ""))
+        details = [] if sel else ["Örnek önizleme — soldan öğe seçin"]
+        details.append(f"QR içeriği: {label_qr(t, d)}")
+        if (barcode := label_barcode(t, d)):
+            details.append(f"Barkod içeriği: {barcode}")
+        elif self._kind() in ("product", "lot"):
+            details.append("Parti barkodu için stoktaki bir partiyi seçin.")
+        if err:
+            details.append(f"⚠ {err}")
+        self.payload_lbl.setText("\n".join(details))
 
     def _items(self) -> list[dict] | None:
         sel = self._selected()

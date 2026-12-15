@@ -258,3 +258,21 @@ def test_restore_needs_the_password(e, tmp_path):
     with session_scope(e) as s:
         assert "geri yükleme" in s.scalar(select(AuditLog.detail).order_by(AuditLog.id.desc()))
     sound(e)
+
+
+def test_first_load_undo_retains_notes_from_the_backup(e, tmp_path):
+    from wms.services import user_messages
+
+    with session_scope(e) as s:
+        target = s.scalar(select(User.id).where(User.username == "operator"))
+        user_messages.send(s, "yonetici", target, "note", "İlk yüklemeden önceki not")
+        original, = user_messages.mailbox(s, "operator")["items"]
+        admin = s.scalar(select(User.id).where(User.username == "yonetici"))
+        user_messages.send(s, "operator", admin, "note", "Aldım", reply_to=original["id"])
+    loaded(e, tmp_path)
+    do(e, reset.UNDO)
+    with session_scope(e) as s:
+        msg, = user_messages.mailbox(s, "operator")["items"]
+        assert msg["body"] == "İlk yüklemeden önceki not" and msg["read"]
+        reply, = user_messages.mailbox(s, "yonetici")["items"]
+        assert reply["quote"] == msg["body"]

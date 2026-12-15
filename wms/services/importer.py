@@ -48,10 +48,10 @@ def export_stock(s: Session, path: str, *, text: str = "", warehouse: str = "",
     if balances is None:
         balances = (stock.search_stock(s, text, warehouse, limit=None)[0] if text or warehouse
                     else stock.stock_rows(s, by_batch=True))
-    rows = [[r["location"], r["sku"], r["batch"], r["brand"], r["code"], r["name"], r["category"], r["qty"], r["unit"]]
+    rows = [[r["location"], r["sku"], r.get("ifs", ""), r["batch"], r["brand"], r["code"], r["name"], r["category"], r["qty"], r["unit"]]
             for r in balances]
-    return _write(path, "Stok", ["Adres", "Stok Kodu", "Parti", "Marka", "Üretici Kodu", "Ürün Adı", "Kategori",
-                                 "Miktar", "Birim"], rows, [16, 12, 14, 14, 30, 34, 18, 10, 10])
+    return _write(path, "Stok", ["Adres", "Stok Kodu", "IFS Kodu", "Parti", "Marka", "Üretici Kodu", "Ürün Adı", "Kategori",
+                                 "Miktar", "Birim"], rows, [16, 12, 24, 14, 14, 30, 34, 18, 10, 10])
 
 
 def export_movements(rows: list[dict], path: str) -> str:

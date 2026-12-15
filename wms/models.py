@@ -4,7 +4,7 @@
 """Database models. Stock quantity is not stored; it is computed from the movement ledger (Movement)."""
 import json
 from datetime import date, datetime
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -351,6 +351,53 @@ class User(Base):
     last_login: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     pages_json: Mapped[str | None] = mapped_column(Text, nullable=True)   # pages chosen by the admin (None = role default)
     web_access: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")   # may sign in to the web UI
+    general_chat_seen: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class UserMessage(Base):
+    __tablename__ = "user_message"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sender_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"), index=True)
+    recipient_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), index=True)
+    sender_name: Mapped[str] = mapped_column(String(80))
+    recipient_name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(8))
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime)
+    reply_to: Mapped[int | None] = mapped_column(ForeignKey("user_message.id", ondelete="SET NULL"))
+
+
+class TeamChatMessage(Base):
+    __tablename__ = "team_chat_message"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sender_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    sender_name: Mapped[str] = mapped_column(String(80))
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class ChatAttachment(Base):
+    __tablename__ = "chat_attachment"
+    __table_args__ = (CheckConstraint("(private_id IS NULL) <> (general_id IS NULL)"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    private_id: Mapped[int | None] = mapped_column(ForeignKey("user_message.id", ondelete="CASCADE"), unique=True)
+    general_id: Mapped[int | None] = mapped_column(ForeignKey("team_chat_message.id", ondelete="CASCADE"), unique=True)
+    name: Mapped[str] = mapped_column(String(160))
+    media_type: Mapped[str] = mapped_column(String(40))
+    size: Mapped[int] = mapped_column(Integer)
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+
+
+class TeamChatEntry(Base):
+    __tablename__ = "team_chat_entry"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8), index=True)
+    body: Mapped[str] = mapped_column(Text)
+    author_name: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    completed_by: Mapped[str | None] = mapped_column(String(80))
 
 
 class AuditLog(Base):

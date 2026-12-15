@@ -60,6 +60,336 @@ class Client:
             return e.code, json.loads(e.read() or b"{}"), e.headers
 
 
+def test_team_messages_are_private_and_only_recipient_can_mark_read(web):
+    srv, engine, _, _, _ = web
+    with session_scope(engine) as s:
+        veli = s.scalar(select(User).where(User.username == "veli"))
+        veli.web_access = True
+        target = veli.id
+        auth.create_user(s, "observer", "Observer", "OPERATOR", "parola1234", web_access=True)
+    sender, recipient = Client(srv), Client(srv)
+    assert sender.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 200
+    assert recipient.req("/api/login", {"username": "veli", "password": "parola1234"})[0] == 200
+    assert sender.req("/api/w/user_message_send", {"recipient": target, "kind": "warning", "body": "Rafı kontrol et."})[0] == 200
+    assert sender.req("/api/r/user_messages")[1]["items"] == []
+    row, = sender.req("/api/r/user_messages?box=sent")[1]["items"]
+    assert not row["read"]
+    assert sender.req("/api/w/user_message_read", {"id": row["id"]})[0] == 400
+    assert recipient.req("/api/r/shell")[1]["unread_messages"] == 1
+    inbox, = recipient.req("/api/r/user_messages")[1]["items"]
+    assert (inbox["kind"], inbox["body"], inbox["name"]) == ("warning", "Rafı kontrol et.", "Ali Operatör")
+    assert recipient.req("/api/w/user_message_read", {"id": inbox["id"]})[0] == 200
+    assert recipient.req("/api/r/shell")[1]["unread_messages"] == 0
+    assert sender.req("/api/r/user_messages?box=sent")[1]["items"][0]["read"]
+    reply = {"recipient": inbox["reply_from"], "kind": "note", "body": "Kontrol ettim.", "reply_to": inbox["id"]}
+    assert recipient.req("/api/w/user_message_send", reply)[0] == 200
+    found, = sender.req("/api/r/user_messages?" + urlencode({"q": "KONTROL", "kind": "note", "unread": "1"}))[1]["items"]
+    assert found["quote"] == "Rafı kontrol et." and found["body"] == "Kontrol ettim."
+    assert sender.req("/api/r/user_messages?box=conversation")[1]["items"] == []
+    thread = sender.req(f"/api/r/user_messages?box=conversation&partner={target}")[1]["items"]
+    assert [(item["id"], item["mine"]) for item in thread] == [(found["id"], False), (inbox["id"], True)]
+    assert sender.req("/api/r/user_messages?box=notes")[1]["items"] == []
+    assert recipient.req("/api/r/user_messages?box=notes")[1]["items"][0]["id"] == inbox["id"]
+    observer = Client(srv)
+    assert observer.req("/api/login", {"username": "observer", "password": "parola1234"})[0] == 200
+    assert observer.req(f"/api/r/user_messages?box=conversation&partner={target}")[1]["items"] == []
+    assert Client(srv).req("/api/r/user_messages?box=general")[0] == 401
+    assert sender.req("/api/w/team_chat_send", {"body": "Ekip toplantısı saat 14.00."})[0] == 200
+    general, = observer.req("/api/r/user_messages?box=general")[1]["items"]
+    assert general["body"] == "Ekip toplantısı saat 14.00." and not general["mine"]
+    assert sender.req("/api/r/user_messages?box=general")[1]["items"][0]["mine"]
+    assert observer.req("/api/r/user_messages?box=notes")[1]["items"] == []
+    assert sender.req("/api/w/user_conversation_read", {"partner": target, "through": found["id"]})[0] == 200
+    later = {"recipient": inbox["reply_from"], "kind": "chat", "body": "Bir mesaj daha."}
+    assert recipient.req("/api/w/user_message_send", later)[0] == 200
+    assert sender.req("/api/w/user_conversation_read", {"partner": target, "through": found["id"]})[0] == 200
+    assert sender.req("/api/r/shell")[1]["unread_messages"] == 1
+    assert sender.req("/api/r/user_messages?box=notes")[1]["items"] == []
+
+
+def test_label_preview_header_matches_the_configured_qr(web):
+    from urllib.parse import unquote
+
+    from wms.services import label_templates
+
+    server, *_ = web
+    server.label_preview = lambda template, item: b"preview"
+    client = Client(server)
+    assert client.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 200
+    design = {**label_templates.PRESETS[0].to_json(), "qr_mode": "custom", "qr_text": "https://example.com/ç"}
+    status, body, headers = client.req("/api/label_preview", {"design": design}, raw=True)
+    assert status == 200 and body == b"preview"
+    assert unquote(headers["X-Label-Payload"]) == design["qr_text"]
+    assert unquote(headers["X-Label-Barcode"]) == "26110401010001"
+    status, _, headers = client.req("/api/label_preview", {"design": design, "mode": "product"}, raw=True)
+    assert status == 200 and headers["X-Label-Barcode"] == ""
+
+
+def test_label_lists_report_totals_and_filter_parties_by_warehouse(web):
+    from wms.services.label_content import label_selection
+
+    server, engine, pid, lot, _ = web
+    client = Client(server)
+    assert client.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 200
+    assert client.req("/api/op", {"op": "transfer", "product_id": pid, "qty": 3, "src": "ANA:A1-1",
+                                 "batch": lot, "dst": "KUCUK:STOK"})[0] == 200
+    for warehouse, location, qty in (("ANA", "ANA:A1-1", 7), ("KUCUK", "KUCUK:STOK", 3)):
+        status, result, _ = client.req(f"/api/r/label_items?mode=lots&warehouse={warehouse}&summary=1")
+        assert status == 200 and result["total"] == 1
+        item, = result["items"]
+        assert (item["location"], item["qty"], item["name"]) == (location, qty, "Rulman")
+    with session_scope(engine) as session:
+        rows, total = label_selection(session, "lots", limit=1)
+        assert len(rows) == 1 and total == 2
+
+
+def test_chat_attachment_permissions_and_general_unread_are_per_account(web):
+    import base64
+    from io import BytesIO
+
+    from PIL import Image
+
+    srv, engine, *_ = web
+    with session_scope(engine) as s:
+        receiver_id = auth.create_user(s, "file_reader", "File reader", "OPERATOR", "parola1234", web_access=True).id
+        auth.create_user(s, "file_observer", "File observer", "OPERATOR", "parola1234", web_access=True)
+    sender, recipient, observer = Client(srv), Client(srv), Client(srv)
+    for client, username in ((sender, "ali"), (recipient, "file_reader"), (observer, "file_observer")):
+        assert client.req("/api/login", {"username": username, "password": "parola1234"})[0] == 200
+    text = {"name": "Raf notu.txt", "data": base64.b64encode(b"example text").decode()}
+    assert sender.req("/api/w/user_message_send", {"recipient": receiver_id, "kind": "chat", "body": "",
+                                                  "attachment": text})[0] == 200
+    item, = recipient.req("/api/r/user_messages")[1]["items"]
+    assert item["body"] == "" and item["attachment"]["name"] == text["name"]
+    path = f"/api/chat_attachment?id={item['attachment']['id']}"
+    assert observer.req(path)[0] == 404 and Client(srv).req(path)[0] == 401
+    status, body, headers = recipient.req(path, raw=True)
+    assert (status, body) == (200, b"example text")
+    assert headers["Content-Type"] == "application/octet-stream"
+    img = BytesIO()
+    Image.new("RGB", (3, 3)).save(img, "PNG")
+    photo = {"name": "Fotoğraf.png", "data": base64.b64encode(img.getvalue()).decode()}
+    assert sender.req("/api/w/team_chat_send", {"body": "", "attachment": {**text, "name": "bad.png"}})[0] == 400
+    assert sender.req("/api/w/team_chat_send", {"body": "Ekibin fotoğrafı", "attachment": photo})[0] == 200
+    assert sender.req("/api/r/shell")[1]["unread_messages"] == 0
+    assert recipient.req("/api/r/shell")[1]["chat_counts"] == {"general": 1, "private": 1, "notes": 0}
+    row, = observer.req("/api/r/user_messages?box=general")[1]["items"]
+    assert row["attachment"]["image"] and "data" not in row["attachment"]
+    status, body, headers = observer.req(f"/api/chat_attachment?id={row['attachment']['id']}&preview=1", raw=True)
+    assert (status, body) == (200, img.getvalue()) and headers["Content-Type"] == "image/png"
+    assert observer.req("/api/w/team_chat_read", {"through": row["id"]})[0] == 200
+    assert observer.req("/api/r/shell")[1]["unread_messages"] == 0
+    assert recipient.req("/api/r/shell")[1]["unread_messages"] == 2
+
+
+def test_chat_notification_feed_seeds_without_replay_and_keeps_private_targets(web):
+    srv, engine, *_ = web
+    from wms.services import user_messages
+
+    with session_scope(engine) as s:
+        writer_id = s.scalar(select(User.id).where(User.username == "ali"))
+        reader_id = auth.create_user(s, "notify_reader", "Reader", "OPERATOR", "parola1234", web_access=True).id
+        observer_id = auth.create_user(s, "notify_observer", "Observer", "OPERATOR", "parola1234", web_access=True).id
+        user_messages.send_general(s, "ali", "Old message")
+        user_messages.send(s, "ali", reader_id, "chat", "Old private")
+    reader, observer = Client(srv), Client(srv)
+    for client, name in ((reader, "notify_reader"), (observer, "notify_observer")):
+        assert client.req("/api/login", {"username": name, "password": "parola1234"})[0] == 200
+    assert Client(srv).req("/api/r/chat_notifications")[0] == 401
+    path = "/api/r/chat_notifications"
+    first = reader.req(path)[1]
+    other = observer.req(path)[1]
+    assert first["items"] == other["items"] == []
+    with session_scope(engine) as s:
+        user_messages.send_general(s, "ali", "New for everyone")
+        user_messages.send(s, "ali", reader_id, "chat", "First")
+        user_messages.send(s, "ali", reader_id, "chat", "Second")
+        user_messages.send(s, "ali", observer_id, "chat", "Other conversation")
+        user_messages.send_general(s, "notify_reader", "No notification for my own post")
+    events = reader.req(path + "?" + urlencode(first["cursor"]))[1]
+    assert [(row["channel"], row["text"], row["count"]) for row in events["items"]] == [
+        ("general", "New for everyone", 1), (writer_id, "Second", 2)]
+    assert reader.req(path + "?" + urlencode(events["cursor"]))[1]["items"] == []
+    assert "Second" not in repr(observer.req(path + "?" + urlencode(other["cursor"]))[1]["items"])
+
+
+def test_desktop_chat_notice_opens_the_sender_and_respects_sound(engine, monkeypatch):
+    from PyQt6 import sip
+    from PyQt6.QtWidgets import QApplication
+
+    from wms.services import user_messages
+    from wms.ui import chat_notify
+    from wms.ui.base import Context
+    from wms.ui.main_window import MainWindow
+
+    with session_scope(engine) as s:
+        user = auth.user_dict(auth.create_user(s, "notice_reader", "Reader", "OPERATOR", "parola1234"))
+        writer = auth.create_user(s, "notice_writer", "Writer", "OPERATOR", "parola1234").id
+        user_messages.send_general(s, "notice_writer", "Old")
+    window = MainWindow(Context(engine, user), QApplication.instance())
+    cards, played = [], []
+    monkeypatch.setattr(window.toasts, "show", cards.append)
+    monkeypatch.setattr(window.chat_desktop_alerts, "present", cards.append)
+    monkeypatch.setattr(QApplication, "beep", lambda: played.append(True))
+    monkeypatch.setattr(chat_notify, "sound_enabled", lambda: False)
+    try:
+        window._refresh_message_count()
+        assert not cards and window.current != "chat"
+        with session_scope(engine) as s:
+            user_messages.send(s, "notice_writer", user["id"], "chat", "Private ping")
+        window._refresh_message_count()
+        private, = cards
+        assert private.msg == "Private ping" and not played
+        private.action[1]()
+        assert window.current == "chat" and window.pages["chat"].panel.channel == writer
+        monkeypatch.setattr(chat_notify, "sound_enabled", lambda: True)
+        with session_scope(engine) as s:
+            user_messages.send_general(s, "notice_writer", "General ping")
+        window._refresh_message_count()
+        window._refresh_message_count()
+        assert len(cards) == 2 and played == [True]
+        cards[-1].action[1]()
+        assert window.pages["chat"].panel.channel == "general"
+    finally:
+        sip.delete(window)
+        QApplication.processEvents()
+
+
+def test_desktop_team_message_composer_and_inbox(engine):
+    from PyQt6 import sip
+    from PyQt6.QtWidgets import QApplication
+
+    from wms.ui.base import Context
+    from wms.ui.main_window import MainWindow
+    from wms.ui.user_messages import TeamMessagesPanel
+
+    with session_scope(engine) as s:
+        author = auth.user_dict(auth.create_user(s, "sender", "Sender", "OPERATOR", "deneme1234"))
+        target = auth.create_user(s, "receiver", "Receiver", "OPERATOR", "deneme1234").id
+    ctx = Context(engine, author)
+    window = MainWindow(ctx, QApplication.instance())
+    window.chat_btn.click()
+    assert window.current == "chat" and window.stack.currentWidget() is window.pages["chat"]
+    sender = window.pages["chat"].panel
+    assert sender.channel == "general"
+    board = sender.board
+    board.input.setPlainText("Küçük depoyu say")
+    board.add.click()
+    task, = board.data["items"]
+    board.set_done(task["id"], True)
+    assert board.data["items"] == []
+    board.tabs.setCurrentIndex(2)
+    assert board.data["items"][0]["completed_by"] == "Sender"
+    sender.body.setPlainText("Ekip toplantısı")
+    sender.send()
+    assert sender.rows[0]["body"] == "Ekip toplantısı"
+    sender.people.setCurrentRow(0)
+    assert sender.channel == target and sender.heading.text() == "Receiver"
+    assert board.isHidden()
+    sender.kind.setCurrentIndex(sender.kind.findData("note"))
+    sender.body.setPlainText("Raf notu")
+    sender.send()
+    assert sender.channel == target and sender.rows[0]["body"] == "Raf notu"
+    receiver = TeamMessagesPanel(Context(engine, {"username": "receiver", "role": "OPERATOR"}))
+    assert receiver.rows[0]["body"] == "Ekip toplantısı"
+    receiver.notes.click()
+    note, = receiver.rows
+    assert note["body"] == "Raf notu" and not note["read"]
+    receiver.mark_read(note["id"])
+    assert receiver.rows[0]["read"]
+    receiver.begin_reply(note)
+    receiver.body.setPlainText("Notu aldım.")
+    receiver.send()
+    sender.load()
+    assert (sender.rows[0]["quote"], sender.rows[0]["body"]) == ("Raf notu", "Notu aldım.")
+    sip.delete(window)
+    sip.delete(receiver)
+    QApplication.processEvents()
+
+
+def test_general_chat_board_shared_notes_and_task_completion(web):
+    srv, engine, *_ = web
+    with session_scope(engine) as s:
+        auth.create_user(s, "board_reader", "Board reader", "OPERATOR", "deneme1234", web_access=True)
+    writer, reader = Client(srv), Client(srv)
+    assert Client(srv).req("/api/r/team_chat_board")[0] == 401
+    assert writer.req("/api/login", {"username": "ali", "password": "parola1234"})[0] == 200
+    assert reader.req("/api/login", {"username": "board_reader", "password": "deneme1234"})[0] == 200
+    assert writer.req("/api/w/team_chat_entry_add", {"kind": "note", "body": "Raf etiketleri masada."})[0] == 200
+    assert writer.req("/api/w/team_chat_entry_add", {"kind": "task", "body": "Eksik etiketleri bas."})[0] == 200
+    assert writer.req("/api/w/team_chat_entry_add", {"kind": "task", "body": "x" * 501})[0] == 400
+    note, = reader.req("/api/r/team_chat_board?view=notes")[1]["items"]
+    task, = reader.req("/api/r/team_chat_board?view=tasks")[1]["items"]
+    assert note["body"] == "Raf etiketleri masada." and task["body"] == "Eksik etiketleri bas."
+    complete = "/api/w/team_chat_task_complete"
+    assert reader.req(complete, {"id": note["id"], "done": True})[0] == 400
+    assert reader.req(complete, {"id": task["id"], "done": True})[0] == 200
+    assert writer.req(complete, {"id": task["id"], "done": True})[0] == 200
+    assert writer.req("/api/r/team_chat_board?view=tasks")[1]["items"] == []
+    done, = writer.req("/api/r/team_chat_board?view=completed")[1]["items"]
+    assert done["completed_by"] == "Board reader" and done["completed_at"]
+    assert writer.req(complete, {"id": task["id"], "done": False})[0] == 200
+    assert reader.req("/api/r/team_chat_board?view=completed")[1]["items"] == []
+    assert reader.req("/api/r/team_chat_board?view=tasks")[1]["items"][0]["id"] == task["id"]
+    assert reader.req("/api/r/user_messages?box=general")[1]["items"] == []
+
+
+def test_team_replies_are_scoped_and_message_search_covers_older_pages(engine):
+    from wms.errors import DomainError
+    from wms.services import user_messages as messages
+
+    with session_scope(engine) as s:
+        a = auth.create_user(s, "sender", "Selda Işık", "OPERATOR", "deneme1234").id
+        b = auth.create_user(s, "receiver", "Receiver", "OPERATOR", "deneme1234").id
+        c = auth.create_user(s, "bystander", "Bystander", "OPERATOR", "deneme1234").id
+        messages.send(s, "sender", b, "warning", "Çıkış rafını gözden geçirin.")
+        original, = messages.mailbox(s, "receiver", query="cikis ISIK", kind="warning", unread=True)["items"]
+        for i in range(messages.PAGE_SIZE + 1):
+            messages.send(s, "sender", b, "note", f"Not {i}")
+        first_page = messages.mailbox(s, "receiver")
+        assert first_page["next"] and all(row["id"] != original["id"] for row in first_page["items"])
+        assert messages.mailbox(s, "receiver", query="cikis")["items"] == [original]
+        assert messages.mailbox(s, "bystander", query="cikis")["items"] == []
+        with pytest.raises(DomainError, match="bulunamadı"):
+            messages.send(s, "receiver", c, "note", "Yanlış alıcı", reply_to=original["id"])
+        with pytest.raises(DomainError, match="bulunamadı"):
+            messages.send(s, "bystander", a, "note", "Yetkisiz yanıt", reply_to=original["id"])
+        messages.send(s, "receiver", a, "note", "Kontrol tamam.", reply_to=original["id"])
+        reply, = messages.mailbox(s, "sender")["items"]
+        assert reply["quote"] == original["body"]
+        assert messages.mailbox(s, "receiver", kind="warning", unread=True)["items"] == []
+
+
+def test_team_reply_schema_upgrade_retains_existing_messages(engine):
+    from wms.db import health_check, schema_version
+    from wms.services import user_messages as messages
+
+    with session_scope(engine) as s:
+        auth.create_user(s, "sender", "Sender", "OPERATOR", "deneme1234")
+        target = auth.create_user(s, "receiver", "Receiver", "OPERATOR", "deneme1234").id
+        messages.send(s, "sender", target, "note", "Eski not")
+    with engine.begin() as conn:
+        conn.exec_driver_sql("ALTER TABLE user_message RENAME TO message_fixture")
+        conn.exec_driver_sql("""
+            CREATE TABLE user_message (
+                id INTEGER PRIMARY KEY,
+                sender_id INTEGER REFERENCES app_user(id) ON DELETE SET NULL,
+                recipient_id INTEGER NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+                sender_name VARCHAR(80) NOT NULL, recipient_name VARCHAR(80) NOT NULL,
+                kind VARCHAR(8) NOT NULL, body TEXT NOT NULL, created_at DATETIME NOT NULL, read_at DATETIME
+            )
+        """)
+        conn.exec_driver_sql("INSERT INTO user_message SELECT id, sender_id, recipient_id, sender_name, recipient_name, "
+                             "kind, body, created_at, read_at FROM message_fixture")
+        conn.exec_driver_sql("DROP TABLE message_fixture")
+        conn.exec_driver_sql("PRAGMA user_version = 37")
+    init_db(engine, restore_trial=True)
+    assert schema_version(engine) >= 38 and health_check(engine) == []
+    with session_scope(engine) as s:
+        msg, = messages.mailbox(s, "receiver")["items"]
+        assert msg["body"] == "Eski not"
+
+
 def test_stock_rows_filter_the_line_side_store(web):
     srv, engine, pid, _, _ = web
     with session_scope(engine) as session:
@@ -578,6 +908,8 @@ def test_flow_rule_operations_and_undo(web):
     # now issue to area from the line-side store works
     srcs = c.req(f"/api/sources?id={pid}&op=area_out")[1]
     assert [x["location"] for x in srcs] == ["KUCUK:STOK"]
+    status, warning, _ = c.req(f"/api/r/issue_warning?product_id={pid}&qty=2")
+    assert status == 200 and warning == {"warning": ""}
     st, r, _ = c.req("/api/op", {"op": "area_out", "product_id": pid, "qty": 2, "src": "KUCUK:STOK",
                                  "batch": srcs[0]["batch"], "dst": stock.DEFAULT_AREA})
     assert st == 200
@@ -683,8 +1015,12 @@ def test_revoking_web_access_ends_the_session_and_blind_count(web):
     assert rows and all("system" not in r for r in rows)                           # blind
     st, body, _ = c.req("/api/count", {"id": cid, "lines": []})
     assert st == 400
-    st, r, _ = c.req("/api/count", {"id": cid, "lines": [{"pid": x["pid"], "batch": x["batch"], "counted": 9} for x in rows]})
+    data = {"id": cid, "request_id": "bcb7addd-0334-433c-9e8d-7bf9b4d527d3",
+            "lines": [{"pid": x["pid"], "batch": x["batch"], "counted": 9} for x in rows]}
+    st, r, _ = c.req("/api/count", data)
     assert st == 200 and r["diff"] == 1
+    assert c.req("/api/count", data)[:2] == (200, r)
+    assert c.req("/api/count", dict(data, lines=[dict(data["lines"][0], counted=8)]))[0] == 400
     with session_scope(eng) as s:
         u = s.scalar(select(User).where(User.username == "ali"))
         auth.update_user(s, u.id, u.full_name, u.role, True, "admin", web_access=False)
@@ -730,6 +1066,27 @@ def test_field_scan_honors_package_quantity_and_numeric_supplier_code(web):
         status, row, _ = client.req("/api/scan", {"op": "issue", "code": code})
         assert status == 200 and row["product"]["id"] == pid
         assert row["label_qty"] == expected_qty and row["lot"] == expected_lot
+
+
+def test_approved_ifs_is_searchable_and_scannable_during_count(web):
+    srv, eng, pid, lot, _ = web
+    client = Client(srv)
+    client.req("/api/login", {"username": "ali", "password": "parola1234"})
+    ifs = "1-02-03-00000-00001"
+    barcode = "86412345678901"
+    with session_scope(eng) as s:
+        product = s.get(stock.Product, pid)
+        catalog.save_product(s, pid, {**catalog.product_dict(product), "ifs": ifs})
+        sku = product.sku
+        catalog.link_barcode(s, barcode, pid)
+        cid = counting.open_counts(s, ["ANA:A1-1"], "admin")[0]
+    rows = client.req(f"/api/count?id={cid}")[1]
+    assert [(row["sku"], row["ifs"], row["batch"]) for row in rows] == [(sku, ifs, lot)]
+    for code in (ifs, sku, barcode):
+        result = client.req("/api/r/count_scan?code=" + urllib.parse.quote(code))[1]
+        assert result["sku"] == sku and result["batch"] is None
+    stock_data = client.req("/api/r/stock_rows?q=" + urllib.parse.quote(ifs))[1]
+    assert stock_data["rows"] and all(row["ifs"] == ifs for row in stock_data["rows"])
 
 
 def test_static_files_headers_and_no_path_traversal(web):

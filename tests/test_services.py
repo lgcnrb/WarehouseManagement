@@ -730,16 +730,19 @@ def test_filtered_stock_export_and_catalog_price_visibility(s, tmp_path):
     from openpyxl import load_workbook
     from wms.services import importer
 
-    p = catalog.save_product(s, None, {"brand": "TEST", "code": "XLS", "name": "Pompa", "price": 17})
+    p = catalog.save_product(s, None, {"brand": "TEST", "code": "XLS", "name": "Pompa", "price": 17,
+                                       "ifs": "1-02-03-00000-00001"})
     stock.receive(s, p.id, 3, "ANA", user="tester")
     stock.receive(s, p.id, 2, "KUCUK", user="tester")
     stock_file = tmp_path / "stock.xlsx"
     importer.export_stock(s, str(stock_file), text="Pompa", warehouse="KUCUK")
     with open(stock_file, "rb") as handle:
         book = load_workbook(handle, read_only=True)
-        exported = list(book.active.values)[1:]
+        headers, *exported = book.active.values
         book.close()
-    assert len(exported) == 1 and exported[0][0] == "KUCUK:STOK" and exported[0][7] == 2
+    assert headers[1:3] == ("Stok Kodu", "IFS Kodu")
+    assert len(exported) == 1 and exported[0][0] == "KUCUK:STOK" and exported[0][headers.index("Miktar")] == 2
+    assert exported[0][2] == p.ifs
 
     product_file = tmp_path / "products.xlsx"
     importer.export_products(catalog.list_products(s), stock.product_totals(s), str(product_file), include_price=False)

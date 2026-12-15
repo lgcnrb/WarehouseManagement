@@ -217,8 +217,8 @@ Menus and buttons you have no permission for are hidden or greyed out. The admin
 
 - **Left menu** headings expand or collapse each group. **General** and **Warehouse operations** start open.
   Opening a page from search also expands its group. Number
-  badges on the menu show pending work (e.g. packages waiting for putaway). **Collapse menu** at the bottom (Ctrl+B)
-  leaves only the icons. Some pages are a tab of a related page: **Address transfer** → *Operations*, **Audit log** →
+  badges on the menu show pending work (e.g. packages waiting for putaway). On a phone, open the side menu from the
+  menu button in the top bar. Some pages are a tab of a related page: **Address transfer** → *Operations*, **Audit log** →
   *Users*, **Web server** → *Settings* (a user who cannot open that page keeps it in the menu; e.g. engineers find the
   Audit log under *Records*).
 - **Search box (Ctrl+K):** type a menu, operation, report, product, location or equipment code to jump straight there.
@@ -471,7 +471,7 @@ lot code**, and packages are not split: the quantity is always the whole lot.
 
 1. In **1 · What to print?** choose the label type: *product label*, *lots in stock* or *location labels*.
    You can select several rows (Ctrl / Shift or **Select all**).
-2. In **2 · Label and template** choose the template. **Design…** sets size, layout and QR size.
+2. In **2 · Label and template** choose the template. **Design…** sets the dimensions, QR content and barcode size.
 3. Tick what is printed **with the QR code**. The choice is separate for each kind of label and is kept with the
    template. **Extra text** is printed on all labels of that kind; **Default** restores the original content.
 4. **Print** or **Save PDF.**
@@ -479,15 +479,18 @@ lot code**, and packages are not split: the quantity is always the whole lot.
 
 | Label | With the QR code (default) |
 |---|---|
-| **Product** | Card layout: stock code, product name, brand and model, quantity and the stock code barcode (depends on the template) |
+| **Product** | Card layout: IFS or stock code, product name, brand and model, and quantity (depends on the template) |
 | **Location** | Location |
 | **Equipment** | Equipment code, name, next calibration and barcode |
 | **Lot** | Stock code, product name, brand and model, lot, quantity, expiry and the lot code barcode |
 
-Every label has the QR code, and every operation can be done by scanning it. Content of the product and lot QR:
-`STOCK CODE & MANUFACTURER CODE & LOT & QTY`.
+The default **Operation QR** on product and lot labels contains the stock code, manufacturer code, lot if present,
+and quantity. You can choose the lot code, IFS, stock code or custom text instead. Warehouse operations may
+not recognize custom text as a product or lot. The lot-code option prints the operation QR on labels without a lot.
 
-> **Note:** if you take *Lot* off the lot label, the lot code cannot be typed when the QR code cannot be read.
+For a linear stock barcode, select an actual lot from **Lots in stock**. A width or height of **0** selects
+automatic sizing. Match the label size in the printer driver and print PDFs at 100% scale. Use direct ZPL
+only with a printer that supports ZPL.
 
 > **Tip:** print the shelf labels once during initial setup and stick them on the shelves. Scanning the shelf at
 > putaway and counting is faster and safer than picking it from a list.
@@ -1212,7 +1215,6 @@ If a problem persists, send the file created by **Settings → Support → Creat
 |---|---|
 | **Ctrl+K** | Global search (menu, operation, product, location, report) |
 | **Ctrl+1 … Ctrl+9** | Go to menu pages (in menu order) |
-| **Ctrl+B** | Collapse / expand the side menu |
 | **F5** | Refresh the page and alerts |
 | **F1** | Keyboard shortcuts window |
 | **F11** | Full screen in the field terminal |

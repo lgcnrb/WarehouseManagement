@@ -20,7 +20,7 @@ const L = {
   certHelp: "Tarayıcı 'bağlantı gizli değil' mi diyor? Bu cihaza sertifikayı kurun",
   takeoverQ: "Diğer oturum kapatılıp buradan girilsin mi? (Oradaki kaydedilmemiş işlem kaybolur.)",
   takeoverOk: "Kapat ve gir",
-  searchPh: "Ara: menü, işlem, rapor, ürün, adres…", collapse: "Menüyü daralt", expand: "Menüyü genişlet",
+  searchPh: "Ara: menü, işlem, rapor, ürün, adres…",
   themeDark: "Koyu tema", themeLight: "Açık tema", notes: "Bildirimler", noNotes: "Bekleyen iş yok",
   smallLow: "Küçük depo:", smallLowT: "ürün düşük — transfer edin", ifsTop: "IFS kodu:", ifsTopNone: "üründe yok", ifsTopWait: "kod onay bekliyor", ifsTopShow: "Eksikleri göster", mainCrit: "Ana depo:", mainCritT: "ürün kritik — satın alma gerekli",
   transferBtn: "Transfer et", shortage: "Eksik listesi", hideToday: "Bugün gizle", help: "Bu sayfa nasıl kullanılır?",
@@ -31,6 +31,12 @@ const L = {
   stockStale: "Stok listesi yenilenemedi. Son alınan miktarlar gösteriliyor.",
   invalidResponse: "Sunucudan geçerli bir yanıt alınamadı.",
   unconfirmedSave: "İşlemin sonucu doğrulanamadı. Tekrar denemeden önce kayıtları kontrol edin.",
+  stockSending: "Kayıt sunucuya gönderiliyor…",
+  stockPending: "Kayıt sonucu henüz bilinmiyor. Miktar korundu. Bağlantı gelince aynı işlemi tekrar deneyin.",
+  stockRetry: "Aynı kaydı tekrar dene",
+  scanNext: "Sonraki etiketi okut",
+  cameraScan: "Barkod okut",
+  countLines: "Sayım satırları",
   camera: "Kamera", camNo: "Bu tarayıcı kamerayla okumayı desteklemiyor — Chrome / Edge kullanın veya el okuyucu ile okutun.",
   camInsecure: "Kamera için güvenli bağlantı gerekli: bu cihaza sertifikayı bir kez kurun (giriş ekranındaki bağlantı ya da /ca) ve adresi https:// ile açın.",
   camHint: "Etiketi çerçeveye getirin", camRead: "Okundu: {x}",
@@ -44,7 +50,7 @@ const L = {
   wh: "Depo", kind: "Yer", lot: "Parti", qty: "Miktar", expiry: "SKT", date: "Tarih", op: "İşlem", from: "Nereden", to: "Nereye",
   userH: "Kullanıcı", noLot: "partisiz", noStock: "Depoda stoğu yok", lastMove: "Son hareket", productInfo: "Ürün bilgisi",
   productBrowserSearch: "Tarayıcıda ara",
-  mobileShortcuts: "Mobil kısayollar", mobileHome: "Özet", stockNavShort: "Stok", mobileParts: "Parçalar", mobileField: "Saha", mobileArea: "Alana ver",
+  mobileShortcuts: "Mobil kısayollar", mobileHome: "Özet", stockNavShort: "Stok", mobileParts: "Parçalar", mobileField: "Saha", mobileArea: "Alana ver", mobileCount: "Sayım",
   forgotPass: "Parolamı unuttum?", forgotTitle: "Parola kurtarma",
   forgotHint: "Yönetici onayıyla geçici parola oluşturun; ilk girişte yeni parolanızı belirlersiniz",
   forgotTarget: "Parolası sıfırlanacak kullanıcı adı", forgotAdmin: "Yönetici kullanıcı adı",
@@ -175,7 +181,7 @@ async function api(path, data) {
   const read = data === undefined || path === "i18n" || path === "scan";
   const preview = PREVIEW_ENDPOINTS.has(path);
   const write = !read && !preview && path !== "login" && path !== "logout";
-  const retryable = write && !!data?.request_id && (path === "op" || RETRYABLE_STOCK_WRITES.has(path.slice(2)));
+  const retryable = write && !!data?.request_id && (path === "op" || path === "count" || RETRYABLE_STOCK_WRITES.has(path.slice(2)));
   const opt = data === undefined ? { credentials: "same-origin" } : {
     method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-WMS": "1" }, body: JSON.stringify(data) };
   const controller = read || preview || retryable ? new AbortController() : null;
@@ -210,6 +216,8 @@ async function api(path, data) {
 const rd = (name, params = {}) => api("r/" + name + "?" + new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null)));
 
 const stockRetryIds = new Map(), stockRequests = new Map();
+const stockToken = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");
+const stockRejected = error => error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status);
 function stockRequest(path, data) {
   const key = path === "op" ? "wms.pendingField:" + JSON.stringify([ME.username, data])
     : "wms.pendingStock:" + JSON.stringify([ME.username, path, data]);
@@ -217,7 +225,7 @@ function stockRequest(path, data) {
   let id = stockRetryIds.get(key);
   try { id ||= sessionStorage.getItem(key); } catch (_) { /* Storage may be disabled. */ }
   if (!id) {
-    id = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");
+    id = stockToken();
     stockRetryIds.set(key, id);
     try { sessionStorage.setItem(key, id); } catch (_) { /* The in-memory request ID still works. */ }
   }
@@ -229,11 +237,71 @@ function stockRequest(path, data) {
     clear();
     return result;
   }, error => {
-    if (error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status)) clear();
+    if (stockRejected(error)) clear();
     throw error;
   }).finally(() => stockRequests.delete(key));
   stockRequests.set(key, request);
   return request;
+}
+
+const formDrafts = new Map();
+function formDraft(name) {
+  const key = "wms.form:" + JSON.stringify([ME.username, name]);
+  return {
+    get() {
+      if (formDrafts.has(key)) return formDrafts.get(key);
+      try { return JSON.parse(sessionStorage.getItem(key)); } catch (_) { return null; }
+    },
+    set(value) {
+      formDrafts.set(key, value);
+      try {
+        if (value === null) sessionStorage.removeItem(key);
+        else sessionStorage.setItem(key, JSON.stringify(value));
+      } catch (_) { /* Retain the draft in memory when storage is unavailable. */ }
+    },
+  };
+}
+
+function pendingStockForm(path, name, confirmed, changed) {
+  const draft = formDraft(name);
+  let pending = draft.get(), sending = false;
+  const node = h("div", { class: "stock-save-status", role: "status", hidden: true });
+  const retry = btn(t("stockRetry"), "refresh", "primary", () => send());
+  function draw(error = "") {
+    node.hidden = !pending && !error;
+    put(node, pending
+      ? msg(sending ? "info" : "warn", sending ? t("stockSending") : t("stockPending"),
+        h("small", { text: pending.label }),
+        !sending && pending.lines?.length ? h("details", { class: "pending-count-lines" },
+          h("summary", { text: t("countLines") }), h("ul", {}, pending.lines.map(line => h("li", { text: line })))) : null,
+        sending ? null : retry)
+      : error ? msg("err", error) : null);
+    changed?.(Boolean(pending));
+  }
+  async function send(data, label, lines) {
+    if (sending) return;
+    if (!pending) {
+      pending = { data: { ...data, request_id: stockToken() }, label, lines };
+      draft.set(pending);
+    }
+    const owner = ME;
+    const token = pending.data.request_id;
+    sending = true;
+    draw();
+    let result, error = "";
+    try {
+      result = await api(path, pending.data);
+      pending = null;
+    } catch (e) {
+      if (stockRejected(e)) { pending = null; error = e.message; }
+    } finally {
+      if (draft.get()?.data.request_id === token) draft.set(pending);
+      sending = false;
+      draw(error);
+    }
+    if (result) confirmed(result, node.isConnected && ME === owner);
+  }
+  return { node, draw, send, locked: () => Boolean(pending) };
 }
 
 async function act(name, data) {
@@ -365,9 +433,17 @@ function table(cols, rows, opts = {}) {
   };
   const api_ = {};
   const rowKeys = new WeakMap();
+  let focusRow, focusKey;
+  const trackFocus = row => {
+    if (focusRow && focusRow !== row) focusRow.tabIndex = -1;
+    focusRow = row;
+    focusKey = rowKeys.get(row);
+    row.tabIndex = 0;
+  };
   const draw = (start = 0) => {
     if (more) more.hidden = visibleRows >= rows.length;
     if (!rows.length) { tb.replaceChildren(h("tr", {}, h("td", { colspan: cols.length, class: "empty", text: opts.empty || t("noResults") }))); return; }
+    const restoreFocus = document.activeElement === focusRow;
     const fragment = document.createDocumentFragment();
     for (const r of sorted().slice(start, visibleRows)) {
       const row = h("tr", { class: [r.cls, selected.has(r.key) ? "sel" : "", opts.onOpen || opts.select ? "click" : ""].filter(Boolean).join(" ") },
@@ -379,25 +455,34 @@ function table(cols, rows, opts = {}) {
             (o.t === "" || o.t === null || o.t === undefined ? "—" : String(o.t)));
         }));
       rowKeys.set(row, r.key);
+      if (opts.select) row.setAttribute("aria-selected", String(selected.has(r.key)));
       if (opts.onOpen || opts.select) {
-        row.tabIndex = 0;
+        row.tabIndex = -1;
+        row.addEventListener("focus", () => trackFocus(row));
         row.addEventListener("keydown", e => {
           if (e.target !== row) return;
           if (e.key === "Enter" && opts.onOpen) { e.preventDefault(); opts.onOpen(r.key); }
-          else if (e.key === " ") { e.preventDefault(); row.click(); }
-          else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            e.preventDefault(); (e.key === "ArrowDown" ? row.nextElementSibling : row.previousElementSibling)?.focus();
+          else if (e.key === " " || (opts.select && e.key === "Enter")) { e.preventDefault(); row.click(); }
+          else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) {
+            e.preventDefault();
+            const next = { ArrowDown: row.nextElementSibling, ArrowUp: row.previousElementSibling,
+              Home: tb.firstElementChild, End: tb.lastElementChild }[e.key];
+            next?.focus();
           }
         });
       }
       if (opts.select) row.addEventListener("click", e => {
         if (e.target.closest("button,a,input,select")) return;
-        if (opts.select === "multi" && (e.ctrlKey || e.metaKey || matchMedia("(pointer: coarse)").matches)) { if (selected.has(r.key)) selected.delete(r.key); else selected.add(r.key); }
+        if (opts.select === "multi" && (opts.toggleSelect || e.ctrlKey || e.metaKey || matchMedia("(pointer: coarse)").matches)) { if (selected.has(r.key)) selected.delete(r.key); else selected.add(r.key); }
         else if (opts.select === "multi" && e.shiftKey && selected.size) {
           const list = sorted().map(x => x.key), last = [...selected].pop(), a = list.indexOf(last), b = list.indexOf(r.key);
           list.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(k => selected.add(k));
         } else selected = new Set([r.key]);
-        for (const tr of tb.rows) tr.classList.toggle("sel", selected.has(rowKeys.get(tr)));
+        for (const tr of tb.rows) {
+          const active = selected.has(rowKeys.get(tr));
+          tr.classList.toggle("sel", active);
+          tr.setAttribute("aria-selected", String(active));
+        }
         const shown = opts.onSelect?.(api_.selected());
         if (opts.detail && selected.size) Promise.resolve(shown).then(() => reveal(opts.detail(), wrap));
       });
@@ -408,6 +493,11 @@ function table(cols, rows, opts = {}) {
     }
     if (start) tb.append(fragment);
     else tb.replaceChildren(fragment);
+    if (!focusRow?.isConnected && (opts.select || opts.onOpen)) {
+      const candidate = [...tb.rows].find(row => rowKeys.get(row) === focusKey) || tb.firstElementChild;
+      trackFocus(candidate);
+      if (restoreFocus) candidate.focus({ preventScroll: true });
+    }
   };
   const ths = cols.map((c, i) => {
     const sort = () => setSort(i, sortCol === i ? !asc : true);
@@ -441,7 +531,8 @@ function table(cols, rows, opts = {}) {
   const foot = opts.foot ? h("tfoot", {}, h("tr", {}, opts.foot.map((c, i) => h("td", { class: cols[i] && cols[i].n ? "n" : "", text: c ?? "", "data-label": (cols[i] && cols[i].t) || "" })))) : null;
   if (sortOptions.length > 1) wrap.append(h("div", { class: "mobile-table-sort", role: "group", "aria-label": t("tableSort") },
     mobileSort, direction));
-  wrap.append(h("table", {}, h("thead", {}, h("tr", {}, ths)), tb, foot));
+  wrap.append(h("table", opts.select ? { role: "grid", "aria-multiselectable": String(opts.select === "multi") } : {},
+    h("thead", {}, h("tr", {}, ths)), tb, foot));
   if (more) { more.classList.add("table-more"); wrap.append(more); }
   Object.assign(api_, {
     el: wrap,
@@ -543,7 +634,17 @@ function rememberList(root, key) {
 }
 const ALIAS = { product: "products", count: "stock_adjust", machine: "machines", op: "operations", report: "reports" };
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
-window.addEventListener("hashchange", () => render());
+window.addEventListener("hashchange", () => {
+  document.querySelector(".cam")?.dispatchEvent(new Event("dismiss"));
+  const chat = location.hash.match(/^#\/chat(?:\/(general|notes|inbox|[1-9]\d*))?$/);
+  const layout = CUR === "chat" && $("app").querySelector(".chat-layout");
+  if (chat && layout?.restoreChatRoute) {
+    document.querySelectorAll(".dlg").forEach(x => x.dispatchEvent(new Event("dismiss")));
+    layout.restoreChatRoute(chat[1] || "");
+    return;
+  }
+  render();
+});
 window.addEventListener("online", checkVersion);
 document.addEventListener("visibilitychange", checkVersion);
 let CUR = "";
@@ -559,7 +660,8 @@ function render() {
     location.replace("#/area_ops/" + rest.join("/"));
     return;
   }
-  const k = allowed.includes(key) ? key : "dashboard";
+  const canOpen = allowed.includes(key) || key === "chat";
+  const k = canOpen ? key : "dashboard";
   document.querySelectorAll("#nav a, #mobile-shortcuts a").forEach(a => {
     a.classList.toggle("on", a.dataset.key === k);
     if (a.dataset.key === k) {
@@ -569,17 +671,19 @@ function render() {
     } else a.removeAttribute("aria-current");
   });
   const m = META.pages[k] || {}, nav = ME.nav.find(n => n.key === k) || {};
-  $("crumb-group").textContent = nav.group || ""; $("title").textContent = nav.title || tr(m.menu) || "";
+  $("crumb-group").textContent = nav.group || ""; $("title").textContent = k === "chat" ? t("chatPage") : nav.title || tr(m.menu) || "";
+  if (k === "chat") $("chat").setAttribute("aria-current", "page");
+  else $("chat").removeAttribute("aria-current");
   setDrawer(false);
   document.querySelectorAll(".dlg").forEach(x => x.dispatchEvent(new Event("dismiss")));
   dismissPopup();
   LIVE = null; STEP_BADGE = null;                    // the new page registers its own reload
-  const root = $("app").cloneNode(false); $("app").replaceWith(root); CUR = k;
+  const root = $("app").cloneNode(false); root.classList.remove("chat-page"); $("app").replaceWith(root); CUR = k;
   root.setAttribute("aria-busy", "true");
   const indicator = loadingState();
   root.append(indicator);
-  const view = allowed.includes(key) ? ROUTES[page] || ROUTES[k] : ROUTES.dashboard;
-  return Promise.resolve().then(() => view(root, ...(allowed.includes(key) ? rest.map(decodeURIComponent) : [])))
+  const view = canOpen ? ROUTES[page] || ROUTES[k] : ROUTES.dashboard;
+  return Promise.resolve().then(() => view(root, ...(canOpen ? rest.map(decodeURIComponent) : [])))
     .catch(error => {
       if (root.isConnected) root.replaceChildren(retryState(t("pageUnavailable"), error.message, render));
     }).finally(() => { indicator.remove(); root.removeAttribute("aria-busy"); });
@@ -607,12 +711,14 @@ function buildShell() {
   $("side").hidden = false; $("top").hidden = false;
   $("brand").textContent = t("app"); document.title = t("app");
   $("company").textContent = ME.company || "";
+  $("company").title = ME.company || "";
   $("who-name").textContent = ME.full_name; $("who-role").textContent = ME.role_label;
   $("avatar").textContent = (ME.full_name || "?").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase();
   $("gsearch").placeholder = t("searchPh");
   $("gsearch").setAttribute("aria-label", t("searchPh"));
   $("search-open").replaceChildren(ic("search"));
   $("search-open").setAttribute("aria-label", t("searchPh"));
+  drawChatButton(0);
   $("today").textContent = new Date().toLocaleDateString(loc(), { day: "numeric", month: "long", year: "numeric", weekday: "long" });
   const nav = $("nav"); nav.replaceChildren();
   CUR = "";
@@ -637,26 +743,19 @@ function buildShell() {
   const pages = new Map(ME.nav.map(page => [page.key, page]));
   const primaryPages = [["dashboard", t("mobileHome")], ["stock", t("stockNavShort")],
     pages.has("operations") ? ["operations", pages.get("operations").title] : ["terminal", t("mobileField")],
-    pages.has("area_ops") ? ["area_ops", t("mobileArea")] : ["part_quantities", t("mobileParts")],
-    pages.has("area_ops") && pages.has("part_quantities") ? ["part_quantities", t("mobileParts")] : null].filter(Boolean);
+    pages.has("area_ops") ? ["area_ops", t("mobileArea")] : null,
+    pages.has("stock_adjust") && can("count") ? ["stock_adjust", t("mobileCount")] : ["part_quantities", t("mobileParts")]].filter(Boolean);
   shortcuts.replaceChildren(...primaryPages.filter(([key]) => pages.has(key)).map(([key, title]) =>
-    h("a", { href: "#/" + key, "data-key": key, "aria-label": pages.get(key).title },
+    h("a", { href: "#/" + (key === "stock_adjust" ? "stock_adjust/count" : key), "data-key": key, "aria-label": pages.get(key).title },
       ic(META.pages[key]?.icon || "box"), h("span", { text: title }),
       h("span", { class: "m-badge", hidden: true, "data-mobile-badge": key }))));
   shortcuts.setAttribute("aria-label", t("mobileShortcuts"));
   shortcuts.hidden = !shortcuts.childElementCount;
-  let mini = false;
-  try { mini = localStorage.getItem("wms-mini") === "1"; } catch (e) { /* private mode */ }
-  setMini(mini);
   refreshShell();
   clearInterval(buildShell.tm); buildShell.tm = setInterval(refreshShell, 60000);
   clearInterval(buildShell.vt); buildShell.vt = setInterval(checkVersion, 5000);
   checkVersion();
-}
-function setMini(on) {
-  $("side").classList.toggle("mini", on);
-  $("collapse").replaceChildren(ic(on ? "chevrons-right" : "chevrons-left"), h("span", { class: "lbl", text: t(on ? "expand" : "collapse") }));
-  try { localStorage.setItem("wms-mini", on ? "1" : "0"); } catch (e) { /* private mode */ }
+  startChatNotices();
 }
 const hideKey = k => { try { return localStorage.getItem("wms-hide-" + k); } catch (e) { return null; } };
 let shellRequest = 0;
@@ -683,6 +782,7 @@ async function refreshShell() {
   }
   const nTodo = SHELL.todo.filter(x => x.allowed).length;
   $("bell").replaceChildren(...[ic("bell"), nTodo ? h("span", { class: "dot", text: nTodo }) : null].filter(Boolean));   // null would print "null"
+  drawChatButton(SHELL.unread_messages || 0);
   const al = $("alerts"); al.replaceChildren();
   const today = iso(new Date());
   const hidden = k => hideKey(k) === today + "|" + SHELL.alerts["sig_" + k];
@@ -777,7 +877,6 @@ systemTheme.addEventListener("change", () => {
 $("theme").addEventListener("click", () => {
   applyTheme(META.counterpart[document.documentElement.dataset.theme], true);
 });
-$("collapse").addEventListener("click", () => setMini(!$("side").classList.contains("mini")));
 const mobileMenu = matchMedia("(max-width: 900px)");
 if (window.visualViewport) {
   const viewport = window.visualViewport;
@@ -827,6 +926,14 @@ $("who-more").addEventListener("click", e => popup(e.currentTarget,
   h("a", { href: "/api/guide", target: "_blank", rel: "noopener" }, ic("list"), t("guideOpen")),
   h("button", { type: "button", onclick: () => $("theme").click() }, ic("moon"), t("themeDark") + " / " + t("themeLight")),
   h("button", { type: "button", onclick: async () => { await api("logout", {}).catch(() => {}); ME = null; showLogin(); } }, ic("logout"), t("signOut"))));
+function drawChatButton(count) {
+  const chat = $("chat");
+  chat.title = t("chatPage");
+  chat.setAttribute("aria-label", count ? t("chatPage") + " (" + count + ")" : t("chatPage"));
+  chat.replaceChildren(ic("chat"), h("span", { class: "top-chat-label", text: t("chatPage") }));
+  if (count) chat.append(h("span", { class: "dot", text: count > 9 ? "9+" : count }));
+}
+$("chat").addEventListener("click", () => go("#/chat"));
 $("bell").addEventListener("click", e => {
   const items = (SHELL ? SHELL.todo : []).filter(x => x.allowed);
   popup(e.currentTarget, h("div", { class: "note" }, h("b", { text: t("notes") })),
@@ -881,14 +988,14 @@ $("bell").addEventListener("click", e => {
     const mod = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
     if (mod && key === "k") { e.preventDefault(); focusSearch(); }
     else if (mod && /^[1-9]$/.test(key) && ME.nav[Number(key) - 1]) { e.preventDefault(); go("#/" + ME.nav[Number(key) - 1].key); }
-    else if (mod && key === "b") { e.preventDefault(); $("collapse").click(); }
     else if (key === "f5") { e.preventDefault(); render(); }
-    else if (key === "f1") { e.preventDefault(); info(t("shortcuts"), form([["Ctrl+K", t("searchPh")], ["Ctrl+B", t("collapse")], ["Ctrl+1…9", t("pages")], ["F5", t("refresh")]])); }
+    else if (key === "f1") { e.preventDefault(); info(t("shortcuts"), form([["Ctrl+K", t("searchPh")], ["Ctrl+1…9", t("pages")], ["F5", t("refresh")]])); }
   });
 })();
 
 // ---------------------------------------------------------------- sign in
 function showLogin(error) {
+  stopChatNotices();
   clearInterval(buildShell.tm); clearInterval(buildShell.vt);
   SHELL = null; SEEN = null; LIVE = null; STEP_BADGE = null;
   connectionStatus(false);
@@ -1009,34 +1116,40 @@ function passwordDialog(login) {
 }
 
 // ---------------------------------------------------------------- scanning (keyboard scanners + camera)
-function scanInput(ph, onCode) {
-  const i = inp("search", "", { placeholder: ph, autocomplete: "off", enterkeyhint: "go" });
-  i.addEventListener("keydown", e => { if (e.key === "Enter" && i.value.trim()) { const v = i.value.trim(); i.value = ""; onCode(v); } });
-  const touch = matchMedia("(pointer: coarse)").matches;      // phones / tablets: camera; PC: like the desktop (no camera)
+function scanInput(ph, onCode, cameraLabel = t("camera"), announce = true) {
+  const i = inp("search", "", { placeholder: ph, "aria-label": ph, autocomplete: "off", enterkeyhint: "go" });
+  i.addEventListener("keydown", e => {
+    if (e.key === "Enter" && i.value.trim()) {
+      e.preventDefault(); const v = i.value.trim(); i.value = ""; onCode(v);
+    }
+  });
+  const touch = matchMedia("(any-pointer: coarse)").matches;
   const fromCamera = code => {                      // the code shows in the box, then it is handled like Enter
     i.value = code;
     i.classList.add("got");
-    toast(tf("camRead", { x: code }), "ok");
-    setTimeout(() => { i.classList.remove("got"); i.value = ""; onCode(code); }, 350);
+    if (announce) toast(tf("camRead", { x: code }), "ok");
+    i.classList.remove("got"); i.value = ""; if (i.isConnected) onCode(code);
   };
-  const box = h("div", { class: "bar" }, h("div", { class: "srch" }, ic("scan"), i), touch ? btn(t("camera"), "scan", "", () => camera(fromCamera)) : null);
+  const box = h("div", { class: "bar" }, h("div", { class: "srch" }, ic("scan"), i),
+    touch ? btn(cameraLabel, "scan", "scan-camera", () => camera(fromCamera)) : null);
   box.input = i;
+  box.next = () => touch ? camera(fromCamera) : i.focus();
   return box;
 }
-// QR decoding: the browser's own BarcodeDetector when it can read QR (Android Chrome with Play services), otherwise
-// the bundled jsQR (vendor/jsQR.js, Apache-2.0; loaded only then) — so iPhone Safari and every Android phone work too.
-let JSQR = null;
-function loadJsQR() {
-  if (window.jsQR) return Promise.resolve(window.jsQR);
-  JSQR = JSQR || new Promise((ok, no) => {
-    const s = h("script", { src: "vendor/jsQR.js" });
-    s.addEventListener("load", () => ok(window.jsQR));
-    s.addEventListener("error", () => { JSQR = null; no(new Error(t("camNo"))); });
+function scanNext(scan) { return btn(t("scanNext"), "scan", "", scan.next); }
+// Use the browser decoder when it supports the warehouse's labels, otherwise load local ZXing.
+let barcodeLibrary;
+function loadBarcodeLibrary() {
+  if (window.ZXing) return Promise.resolve(window.ZXing);
+  barcodeLibrary ||= new Promise((ok, no) => {
+    const s = h("script", { src: "vendor/zxing-0.23.0.min.js" });
+    s.addEventListener("load", () => ok(window.ZXing));
+    s.addEventListener("error", () => { barcodeLibrary = null; no(new Error(t("camNo"))); });
     document.head.append(s);
   });
-  return JSQR;
+  return barcodeLibrary;
 }
-async function qrDecoder() {
+async function barcodeDecoder() {
   // every frame is copied to a canvas first: some phones' BarcodeDetector cannot read a <video> directly
   const cv = document.createElement("canvas"), cx = cv.getContext("2d", { willReadFrequently: true });
   const grab = video => {
@@ -1047,15 +1160,25 @@ async function qrDecoder() {
     cx.drawImage(video, 0, 0, cv.width, cv.height);
     return true;
   };
-  let det = null, misses = 0, jsQR = null;
+  let det = null, misses = 0, fallback;
+  const formats = ["qr_code", "code_128", "ean_13", "ean_8", "code_39", "data_matrix"];
+  const useFallback = async () => {
+    const zx = await loadBarcodeLibrary();
+    const reader = new zx.MultiFormatReader();
+    reader.setHints(new Map([[zx.DecodeHintType.POSSIBLE_FORMATS, formats.map(f => zx.BarcodeFormat[f.toUpperCase()])]]));
+    return () => {
+      const image = new zx.BinaryBitmap(new zx.HybridBinarizer(new zx.HTMLCanvasElementLuminanceSource(cv)));
+      try { return reader.decodeWithState(image).getText(); }
+      catch (e) { if (!(e instanceof zx.NotFoundException)) throw e; return null; }
+    };
+  };
   if ("BarcodeDetector" in window) {
     try {
       const have = await BarcodeDetector.getSupportedFormats();
-      const want = ["qr_code", "code_128", "ean_13", "ean_8", "code_39", "data_matrix"].filter(f => have.includes(f));
-      if (want.includes("qr_code")) det = new BarcodeDetector({ formats: want });
+      if (formats.every(f => have.includes(f))) det = new BarcodeDetector({ formats });
     } catch (e) { det = null; }
   }
-  if (!det) jsQR = await loadJsQR();
+  if (!det) fallback = await useFallback();
   return async video => {
     if (!grab(video)) return null;
     if (det) {
@@ -1064,14 +1187,12 @@ async function qrDecoder() {
         misses = 0;
         if (c.length && c[0].rawValue) return c[0].rawValue;
         return null;
-      } catch (e) {                                          // the detector does not work on this phone: jsQR
-        if (++misses >= 5) { det = null; jsQR = await loadJsQR(); }
+      } catch (e) {
+        if (++misses >= 5) { fallback = await useFallback(); det = null; }
         return null;
       }
     }
-    const img = cx.getImageData(0, 0, cv.width, cv.height);
-    const r = jsQR(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" });
-    return r && r.data ? r.data : null;
+    return fallback();
   };
 }
 function camError(e) {
@@ -1081,32 +1202,65 @@ function camError(e) {
   return t(key) + (key === "camFail" && e && e.message ? " " + e.message : "");
 }
 async function camera(onCode) {
+  if (document.querySelector(".cam")) return;
   if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return fail(t("camInsecure"));
-  let decode, stream;
-  try { decode = await qrDecoder(); } catch (e) { return fail(t("camNo")); }
-  try {                                                       // the back camera; any camera if that is not possible
-    stream = await navigator.mediaDevices.getUserMedia({ audio: false,
-      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } });
-  } catch (e) {
-    if (e && (e.name === "NotAllowedError" || e.name === "SecurityError")) return fail(camError(e));
-    try { stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
-    catch (e2) { return fail(camError(e2)); }
-  }
   const video = h("video", { autoplay: true, playsinline: true, muted: true });
-  video.muted = true; video.srcObject = stream;
-  let done = false;
-  const stop = () => { done = true; stream.getTracks().forEach(x => x.stop()); box.remove(); };
-  const box = h("div", { class: "cam" }, video, h("div", { class: "frame" }), h("div", { class: "camb" }, h("span", { text: t("camHint") }), btn(t("close"), "x", "", stop)));
-  box.addEventListener("dismiss", stop);
+  const opener = document.activeElement, marker = Date.now();
+  let done = false, stream, timer;
+  const stop = (back = true, restore = true) => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    stream?.getTracks().forEach(track => track.stop());
+    video.srcObject = null;
+    window.removeEventListener("popstate", onBack);
+    window.removeEventListener("pagehide", onExit);
+    window.removeEventListener("keydown", onKey, true);
+    box.remove();
+    if (back && history.state?.wmsCamera === marker) history.back();
+    if (restore && opener?.isConnected) opener.focus({ preventScroll: true });
+  };
+  const onBack = () => stop(false);
+  const onExit = () => stop(false, false);
+  const onKey = e => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); stop(); }
+  };
+  const close = btn(t("close"), "x", "", () => stop());
+  const box = h("div", { class: "cam", role: "dialog", "aria-modal": "true", "aria-label": t("camera") },
+    video, h("div", { class: "frame" }), h("div", { class: "camb" }, h("span", { text: t("camHint") }), close));
+  box.addEventListener("dismiss", () => stop(false, false));
+  try { history.pushState({ ...history.state, wmsCamera: marker }, "", location.href); } catch (e) { /* close still works */ }
+  window.addEventListener("popstate", onBack);
+  window.addEventListener("pagehide", onExit);
+  window.addEventListener("keydown", onKey, true);
   document.body.append(box);
-  try { await video.play(); } catch (e) { /* autoplay starts it */ }
+  close.focus({ preventScroll: true });
+  let decode;
+  try {
+    decode = await barcodeDecoder();
+    if (done) return;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false,
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+    } catch (e) {
+      if (done) return;
+      if (e?.name === "NotAllowedError" || e?.name === "SecurityError") throw e;
+      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    }
+  } catch (e) {
+    if (!done) { stop(); fail(decode ? camError(e) : t("camNo")); }
+    return;
+  }
+  if (done) { stream.getTracks().forEach(track => track.stop()); return; }
+  video.muted = true; video.srcObject = stream;
+  video.play().catch(() => {});
   const tick = async () => {
     if (done) return;
     try {
       const code = await decode(video);
-      if (code) { stop(); if (navigator.vibrate) navigator.vibrate(60); onCode(code); return; }
+      if (code && !done) { stop(true, false); navigator.vibrate?.(60); onCode(code); return; }
     } catch (e) { /* frame not ready */ }
-    setTimeout(tick, 150);
+    if (!done) timer = setTimeout(tick, 150);
   };
   tick();
 }

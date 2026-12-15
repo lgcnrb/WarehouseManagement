@@ -4,7 +4,7 @@
 """Main window: sidebar, top bar and page stack."""
 import importlib
 from datetime import datetime
-from PyQt6.QtCore import QPoint, QSettings, Qt, pyqtSignal
+from PyQt6.QtCore import QPoint, QSettings, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QPushButton, QToolButton,
                              QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
@@ -18,7 +18,7 @@ from .login import ChangePasswordDialog
 from .theme import T, apply_theme, apply_window_frame
 from .widgets import ElideLabel, button, label
 
-SIDEBAR_W, SIDEBAR_MINI = 248, 76
+SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH = 208, 224
 TR_MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
 TR_DAYS = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
 
@@ -67,8 +67,9 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         right.addWidget(self.stack, 1)
 
-        from .notify import ToastHost
+        from .notify import DesktopToasts, ToastHost
         self.toasts = ToastHost(self)
+        self.chat_desktop_alerts = DesktopToasts(parent=self)
         ctx.notified.connect(self._on_notice)
         ctx.navigate.connect(self.go)
         T.changed.connect(self._restyle_icons)
@@ -89,8 +90,19 @@ class MainWindow(QMainWindow):
         super().showEvent(event)
         apply_window_frame(self, T.c)
 
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        if hasattr(self, "sidebar"):
+            self.sidebar.setFixedWidth(self._sidebar_width())
+
+    def _sidebar_width(self):
+        return max(SIDEBAR_MIN_WIDTH, min(SIDEBAR_MAX_WIDTH, round(self.width() * 0.17)))
+
     def closeEvent(self, e):
         super().closeEvent(e)
+        if e.isAccepted():
+            self._message_timer.stop()
+            self.chat_desktop_alerts.clear()
         if getattr(self, "_watch", None) is not None:
             self._watch_timer.stop()
             self._watch.close()
@@ -101,32 +113,32 @@ class MainWindow(QMainWindow):
         from PyQt6.QtWidgets import QScrollArea
         sb = QWidget()
         sb.setObjectName("sidebar")
-        sb.setFixedWidth(SIDEBAR_W)
+        sb.setFixedWidth(self._sidebar_width())
         self.sidebar = sb
         lay = QVBoxLayout(sb)
-        lay.setContentsMargins(14, 18, 14, 14)
+        lay.setContentsMargins(10, 14, 10, 10)
         lay.setSpacing(4)
         brand = QHBoxLayout()
-        brand.setSpacing(10)
+        brand.setSpacing(8)
         logo = QLabel()
-        logo.setFixedSize(40, 40)
+        logo.setFixedSize(36, 36)
         logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         from .app_icon import pixmap as app_pixmap
-        logo.setPixmap(app_pixmap(40))
+        logo.setPixmap(app_pixmap(36))
         brand.addWidget(logo)
-        self.brand_text = QWidget()
-        col = QVBoxLayout(self.brand_text)
+        brand_text = QWidget()
+        col = QVBoxLayout(brand_text)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(0)
         t = QLabel(APP_NAME)
         t.setObjectName("brandTitle")
         t.setWordWrap(True)                                  # "Warehouse Management" does not fit on one line
-        s = QLabel(self.company or "Ekipman deposu")
+        s = ElideLabel(i18n.t(self.company or "Ekipman deposu"), weight=400, tone="sidebar_section")
         s.setObjectName("brandSub")
         self.brand_sub = s
         col.addWidget(t)
         col.addWidget(s)
-        brand.addWidget(self.brand_text, 1)
+        brand.addWidget(brand_text, 1)
         lay.addLayout(brand)
         lay.addSpacing(10)
 
@@ -140,7 +152,6 @@ class MainWindow(QMainWindow):
         nl = QVBoxLayout(body)
         nl.setContentsMargins(0, 0, 0, 8)
         nl.setSpacing(2)
-        self.nav_titles: dict[str, str] = {}
         self.nav_badges: dict[str, QLabel] = {}
         self.nav_sections: dict[str, tuple[QToolButton, QWidget]] = {}
         meta = {n[0]: n for n in NAV}
@@ -187,7 +198,6 @@ class MainWindow(QMainWindow):
                 bl.addWidget(badge, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 group_layout.addWidget(b)
                 self.nav_buttons[key] = b
-                self.nav_titles[key] = title
                 self.nav_badges[key] = badge
                 n = len(self.nav_buttons)
                 tip = f"{title}" + (f"  (Ctrl+{n})" if n <= 9 else "")
@@ -200,18 +210,11 @@ class MainWindow(QMainWindow):
         lay.addWidget(scroll, 1)
         QShortcut(QKeySequence("F5"), self, activated=self._refresh_current)
         QShortcut(QKeySequence("F1"), self, activated=self.show_shortcuts)
-        QShortcut(QKeySequence("Ctrl+B"), self, activated=self.toggle_sidebar)
         QShortcut(QKeySequence("Ctrl+F"), self, activated=self._focus_page_search)
-        self.collapse_btn = QPushButton()
-        self.collapse_btn.setProperty("nav", True)
-        self.collapse_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.collapse_btn.setToolTip("Menüyü daralt / genişlet  (Ctrl+B)")
-        self.collapse_btn.clicked.connect(self.toggle_sidebar)
-        lay.addWidget(self.collapse_btn)
         chip = QWidget()
         chip.setObjectName("userChip")
         cl = QHBoxLayout(chip)
-        cl.setContentsMargins(10, 10, 6, 10)
+        cl.setContentsMargins(8, 8, 6, 8)
         cl.setSpacing(8)
         av = QLabel(self._initials())
         av.setFixedSize(34, 34)
@@ -228,74 +231,41 @@ class MainWindow(QMainWindow):
         rl.setObjectName("userRole")
         info.addWidget(nm)
         info.addWidget(rl)
-        self.user_info = QWidget()
-        self.user_info.setLayout(info)
-        cl.addWidget(self.user_info, 1)
+        user_info = QWidget()
+        user_info.setLayout(info)
+        cl.addWidget(user_info, 1)
         menu_btn = QPushButton()
         menu_btn.setProperty("variant", "ghost")
         menu_btn.setFixedSize(26, 26)
         menu_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         menu_btn.setToolTip("Hesap")
         menu_btn.clicked.connect(lambda: self._user_menu(menu_btn))
-        av.mousePressEvent = lambda e: self._user_menu(av)     # also when clicking the avatar in the collapsed menu
+        av.mousePressEvent = lambda e: self._user_menu(av)
         av.setCursor(Qt.CursorShape.PointingHandCursor)
         self.user_menu_btn = menu_btn
         cl.addWidget(menu_btn)
-        self.user_chip_layout = cl
         lay.addWidget(chip)
-        self.collapsed = QSettings(APP_ORG, "WMS").value("ui/sidebar_collapsed", "false") == "true"
-        self._apply_sidebar()
-        self._restyle_icons()
-        return sb
-
-    def toggle_sidebar(self):
-        self.collapsed = not self.collapsed
-        QSettings(APP_ORG, "WMS").setValue("ui/sidebar_collapsed", "true" if self.collapsed else "false")
-        self._apply_sidebar()
-
-    def _apply_sidebar(self):
-        """Wide (icon + text + section titles) ↔ narrow (icons only; names in tooltips)."""
-        mini = self.collapsed
-        self.sidebar.setFixedWidth(SIDEBAR_MINI if mini else SIDEBAR_W)
-        self.brand_text.setVisible(not mini)
-        self.user_info.setVisible(not mini)
-        self.user_menu_btn.setVisible(not mini)
-        self.user_chip_layout.setContentsMargins(*((7, 8, 7, 8) if mini else (12, 10, 8, 10)))
         for section in self.nav_sections:
             self._sync_nav_section(section)
-        for key, b in self.nav_buttons.items():
-            b.setText("" if mini else f"  {self.nav_titles[key]}")
-            b.setProperty("mini", mini)
-            b.style().unpolish(b)
-            b.style().polish(b)
-        self.collapse_btn.setText("" if mini else "  Menüyü daralt")
-        self.collapse_btn.setProperty("mini", mini)
-        self.collapse_btn.style().unpolish(self.collapse_btn)
-        self.collapse_btn.style().polish(self.collapse_btn)
-        self.collapse_btn.setIcon(icons.icon("chevrons-right" if mini else "chevrons-left", T.c["sidebar_text"], 18))
         self._update_badges_layout()
+        self._restyle_icons()
+        return sb
 
     def _sync_nav_section(self, section: str):
         heading, group = self.nav_sections[section]
         expanded = heading.isChecked()
-        heading.setVisible(not self.collapsed)
         heading.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
-        group.setVisible(self.collapsed or expanded)
+        group.setVisible(expanded)
 
     def _update_badges_layout(self):
-        mini = getattr(self, "collapsed", False)
-        for badge in self.nav_badges.values():        # a dot instead of a badge in the narrow menu
+        for badge in self.nav_badges.values():
             n = badge.property("count") or 0
-            if badge.property("dot") != mini:
-                badge.setProperty("dot", mini)
-                badge.style().unpolish(badge)
-                badge.style().polish(badge)
-            text = "" if mini else "999+" if n > 999 else str(n)
+            text = "999+" if n > 999 else str(n)
             badge.setText(text)
             # Measure glyphs only. QLabel.sizeHint() includes the current QSS box and can
             # keep a stale layout width when the app stylesheet is replaced.
             width = max(20, badge.fontMetrics().horizontalAdvance(text) + 10)
-            badge.setFixedSize(*((8, 8) if mini else (width, 20)))
+            badge.setFixedSize(width, 20)
             badge.setVisible(bool(n))
 
     def set_nav_badge(self, key: str, count: int, tip: str = ""):
@@ -359,7 +329,7 @@ class MainWindow(QMainWindow):
         m.exec(QPoint(x, y))
 
     SHORTCUTS = [("Ctrl+K", "Genel arama (menü, işlem, rapor, ürün, adres)"), ("Ctrl+1 … Ctrl+9", "Menüdeki sayfalara geç"),
-                 ("Ctrl+B", "Kenar menüsünü daralt / genişlet"), ("Ctrl+F", "Açık sayfada ara"),
+                 ("Ctrl+F", "Açık sayfada ara"),
                  ("F5", "Sayfayı ve uyarıları yenile"),
                  ("F1", "Bu pencere"), ("Ctrl+S", "Açık ürün / makine formunu kaydet"),
                  ("Ctrl+Enter", "İşlemler / Alana ver formunu hızlı kaydet"),
@@ -434,6 +404,16 @@ class MainWindow(QMainWindow):
             self.notices, self, (lambda: self.go("settings", {"section": "notify"})) if self.ctx.can("settings") else None)
         self.bell.clicked.connect(lambda: self.notif_panel.popup_at(self.bell))
         lay.addWidget(self.bell)
+        self.chat_btn = button("Sohbet", "chat", variant="ghost", tip="Sohbet")
+        self.chat_btn.setCheckable(True)
+        self.chat_btn.clicked.connect(lambda: self.go("chat"))
+        lay.addWidget(self.chat_btn)
+        self._message_timer = QTimer(self)
+        self._message_timer.timeout.connect(self._refresh_message_count)
+        self._message_timer.start(4000)
+        self._chat_cursor = None
+        self._refresh_message_count()
+        self.ctx.data_changed.connect(self._refresh_message_count)
         self.theme_btn = QPushButton()
         self.theme_btn.setProperty("variant", "ghost")
         self.theme_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -614,12 +594,12 @@ class MainWindow(QMainWindow):
 
     def _restyle_icons(self):
         apply_window_frame(self, T.c)
-        if hasattr(self, "collapse_btn"):
-            self.collapse_btn.setIcon(icons.icon("chevrons-right" if self.collapsed else "chevrons-left",
-                                                 T.c["sidebar_text"], 18))
         if hasattr(self, "theme_btn"):
             self.theme_btn.setIcon(icons.icon("sun" if T.is_dark else "moon", T.c["muted"], 20))
             self.theme_btn.setAccessibleName(i18n.t("Açık temaya geç" if T.is_dark else "Koyu temaya geç"))
+        if hasattr(self, "chat_btn"):
+            self.chat_btn.setChecked(self.current == "chat")
+            self.chat_btn.setIcon(icons.icon("chat", T.c["primary"] if self.current == "chat" else T.c["muted"], 18))
         if hasattr(self, "search_icon"):
             self.search_icon.setIcon(icons.icon("search", T.c["faint"], 16))
         if hasattr(self, "avatar"):
@@ -652,12 +632,18 @@ class MainWindow(QMainWindow):
         if (key == "operations" and params and params.get("op") in ("area_out", "issue", "area_close", "area_use", "return_use")
                 and "area_ops" in self.nav_buttons):
             key = "area_ops"
-        if key not in self.nav_buttons:
+        chat = key == "chat"
+        if not chat and key not in self.nav_buttons:
             return
         if key not in self.pages:
-            meta = next(n for n in NAV if n[0] == key)
-            cls = getattr(importlib.import_module(f"wms.ui.pages.{meta[4]}"), meta[5])
+            if chat:
+                from .user_messages import TeamMessagesPage as cls
+            else:
+                meta = next(n for n in NAV if n[0] == key)
+                cls = getattr(importlib.import_module(f"wms.ui.pages.{meta[4]}"), meta[5])
             page = cls(self.ctx)
+            if chat:
+                page.panel.messages_changed.connect(self._refresh_message_count)
             self.pages[key] = page
             self.stack.addWidget(page)
         page = self.pages[key]
@@ -672,15 +658,18 @@ class MainWindow(QMainWindow):
             b.style().polish(b)
         self._restyle_icons()
         changed = self.stack.currentWidget() is not page
+        if chat and params:
+            page.open_with(**params)
         self.stack.setCurrentWidget(page)
         if changed:
             from . import motion
             motion.fade_in(page)
-        self.crumb.setText(f"<span style='color:{T.c['faint']}'>{SECTION_OF.get(key, '')}&nbsp;&nbsp;›&nbsp;&nbsp;</span>"
+        self.crumb.setText(i18n.t("Sohbet") if chat else
+                           f"<span style='color:{T.c['faint']}'>{SECTION_OF.get(key, '')}&nbsp;&nbsp;›&nbsp;&nbsp;</span>"
                            f"{next(n[1] for n in NAV if n[0] == key)}")
-        if params:
+        if params and not chat:
             page.open_with(**params)
-        if page._dirty:
+        if page._dirty or (chat and changed):
             page.refresh()
 
     def _focus_page_search(self):
@@ -740,6 +729,48 @@ class MainWindow(QMainWindow):
         if n.keep:
             n = self.notices.add(n)
         self.toasts.show(n)
+
+    def _refresh_message_count(self):
+        from ..services.user_messages import notification_counts, notification_feed
+        with self.ctx.scope() as s:
+            counts = notification_counts(s, self.ctx.username)
+            feed = notification_feed(s, self.ctx.username, self._chat_cursor) if not self.ctx.closing else None
+        n = counts["private"] + counts["general"]
+        title = i18n.t("Sohbet")
+        self.chat_btn.setText(f"{title} ({n})" if n else title)
+        if feed is not None:
+            self._chat_cursor = feed["cursor"]
+            if feed["items"] and hasattr(self, "toasts"):
+                self._show_chat_alerts(feed["items"])
+
+    def _show_chat_alerts(self, items):
+        from .chat_notify import sound_enabled
+        from .notify import Notice
+
+        page = self.pages.get("chat")
+        active = self.isActiveWindow() and not self.isMinimized()
+        viewing = page.panel.channel if active and self.current == "chat" and page else None
+        play = False
+        for item in items:
+            channel = item["channel"]
+            if channel == viewing:
+                continue
+            title = f"{i18n.t('Genel sohbet')} · {item['name']}" if channel == "general" else item["name"]
+            if item["count"] > 1:
+                title += f" ({item['count']})"
+            notice = Notice(item["text"], "chat", title,
+                            (i18n.t("Sohbeti aç"), lambda channel=channel: self._open_chat_alert(channel)), keep=False)
+            (self.toasts.show if active else self.chat_desktop_alerts.present)(notice)
+            play = True
+        if play and sound_enabled():
+            QApplication.beep()
+
+    def _open_chat_alert(self, channel):
+        if self.isMinimized():
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        self.go("chat", {"channel": channel})
 
     def _notify_due(self):
         """Lots whose expiry date is near / passed and machine parts whose planned replacement is near / overdue become

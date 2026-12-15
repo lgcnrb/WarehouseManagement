@@ -503,7 +503,7 @@ class AppController(QObject):
             self.jobs.status_changed.connect(lambda: self.tray.set_status(self.jobs.status))
             self.tray.show()
         self.app.setQuitOnLastWindowClosed(False)
-        self.start_hidden = start_hidden and self.tray is not None
+        self.start_hidden = start_hidden
 
     def start(self):
         self.jobs.start()
@@ -515,7 +515,7 @@ class AppController(QObject):
         self._beat = QTimer(self)                    # one platform at a time: alive + was it taken over elsewhere?
         self._beat.timeout.connect(self._heartbeat)
         self._beat.start(HEARTBEAT_S * 1000)
-        if not self.start_hidden:
+        if not (self.start_hidden and self._keep_running()):
             self.open_ui()
         else:
             _log.info("STARTED IN BACKGROUND (Windows start-up)")
@@ -623,7 +623,7 @@ class AppController(QObject):
     def _closed(self):
         self._end_session("window closed")
         if self._keep_running():
-            if not self._told_tray:
+            if self.tray is not None and not self._told_tray:
                 self._told_tray = True
                 self.tray.message(APP_NAME, "Arka planda çalışmaya devam ediyor (yedek, e-posta özeti, stok "
                                             "uyarıları). Açmak için simgeye tıklayın; tamamen kapatmak için "
@@ -637,7 +637,7 @@ class AppController(QObject):
             self.win.ctx.data_changed.emit()
 
     def _keep_running(self) -> bool:
-        return self.tray is not None and bg_enabled()
+        return self.web.running or (bg_enabled() and self.tray is not None)
 
     def quit(self):
         self._end_session("app closed")

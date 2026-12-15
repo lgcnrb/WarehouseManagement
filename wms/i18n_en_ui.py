@@ -23,6 +23,167 @@ Raftaki bütün satırları sayın. Raf içeriği değiştiyse sayımı yenileyi
 Bulunan ürün bu rafa eklenemez || This found product cannot be added to this shelf
 Birden çok parti var; parti etiketini okutun || Several lots match. Scan the lot label.
 Bu ürün veya parti rafta kayıtlı değil || This product or lot is not listed on this shelf
+Etiketi okutun, gördüğünüz miktarı yazın. Rafta yoksa 0 yazın. || Scan the label and enter the quantity you see. Enter 0 if it is missing.
+Raf, IFS, ürün veya parti kodunu okutun || Scan a shelf, IFS, product or lot code
+Küçük depo stok kurallarına göre şu anda transfer önerisi yok. || No current transfer suggestions based on the line-side stock rules.
+Ürünün ana depo raflarında aktarılabilir stoğu yok. Girişteki ürünü önce rafa koyun. || No stock is available on the main warehouse shelves. Put away goods from receiving first.
+Satır kopyalandı || Row copied
+Birim bazında toplamlar || Totals by unit
+Depo hareketleri || Warehouse movements
+Mal kabul, tüketim, transfer, iade, sayım farkı ve stok düzeltmesi || Receipts, consumption, transfers, returns, count differences and stock corrections
+Mal kabulü olan ürün || Products received
+Tüketimi olan ürün || Products consumed
+Küçük depoya gönderilen ürün || Products sent to the line-side store
+Sayım farkı olan ürün || Products with count differences
+Stoğu düzeltilen ürün || Products with stock corrections
+En çok hareket kaydı olan ürünler || Products with the most movement records
+Hareket kaydı || Movement records
+Fazla çıkan ürün || Products with a surplus
+Eksik çıkan ürün || Products with a shortage
+Miktarlar iptaller düşüldükten sonra gösterilir. Net değişim depo dışına giriş ve çıkışları içerir. Depolar arası hareket toplam stoğu değiştirmez. || Quantities are shown after reversals. Net change covers receipts from and issues to outside the warehouse system. Transfers between warehouses leave total stock unchanged.
+Onaylanıp stoğa işlenen farklar ürün bazında netleştirilir. Yönetici stok düzeltmeleri Dönem hareket özetindedir. || Approved count differences posted to stock are netted by product. Administrator corrections appear in the period movement summary.
+Dönemdeki mal kabul, tüketim, transfer, iade ve düzeltmeleri ürün bazında gösterir. Tarihi, partiyi ve işlemi yapan kişiyi görmek için Hareketler sayfasını açın. || Review receipts, consumption, transfers, returns and corrections by product. Open Movements for the time, lot and operator.
+Parti yaşı en az (gün) || Minimum lot age (days)
+Parti yaşı için 7 ile 3650 arasında gün girin. || Enter a lot age between 7 and 3650 days.
+Rapor nasıl hesaplandı? || How was this report calculated?
+Excel ve PDF, rapor filtrelerine uyan tüm satırları içerir. || Excel and PDF include all rows matching the report filters.
+Satır ayrıntıları || Row details
+Rapor satırları || Report rows
+Rapor filtreleri || Report filters
+Başlangıç tarihi || Start date
+Bitiş tarihi || End date
+Ekip mesajları || Team messages
+Sohbet || Chat
+Sohbet ayarları || Chat settings
+Sohbet bildirim sesi || Chat notification sound
+Sohbeti aç || Open conversation
+Barkod okut || Scan barcode
+Sonraki etiketi okut || Scan next label
+Aynı kaydı tekrar dene || Retry the same submission
+Kayıt sunucuya gönderiliyor… || Sending the submission…
+Kayıt sonucu henüz bilinmiyor. Miktar korundu. Bağlantı gelince aynı işlemi tekrar deneyin. || Submission status is unknown. The quantity was kept. Retry the same submission when the connection returns.
+Web: telefon kamerasıyla barkod ve QR okuma || Web: barcode and QR scanning with the phone camera
+Ürün ayrıntıları ve stok listesi || Part details and stock list
+Elle ürün seç · parti ve alan || Choose a part manually · lot and area
+Küçük depoda kullanılabilir || Available in the line-side store
+En eski parti || Oldest lot
+Stok kodu, IFS veya parti || Stock code, IFS or lot
+{done} / {total} satır sayıldı || {done} / {total} lines counted
+Sayım kaydedildi || Count saved
+Başka raf seç || Choose another shelf
+Barkod içeriği || Barcode content
+Parti barkodu için stoktaki bir partiyi seçin. || Choose a lot in stock to print its barcode.
+Etiket seç || Select labels
+Önizle ve bas || Preview and print
+Etiket önizlemesi || Label preview
+Etikette görünen alanlar || Fields shown on the label
+{n} etiket · {pages} sayfa || {n} labels · {pages} pages
+Firma logosu || Company logo
+Seçmek veya seçimi kaldırmak için satıra tıklayın. || Click a row to select or deselect it.
+Seçmek veya seçimi kaldırmak için satıra dokunun. || Tap a row to select or deselect it.
+Sonuçları seç || Select results
+Daha fazla sonuç var. Aramayı daraltın. || More results are available. Narrow your search.
+Seçili {selected} · Sonuç {results} || Selected {selected} · Results {results}
+Seçili || Selected
+Bir baskıda en çok 10000 etiket seçilebilir || Up to 10,000 labels can be selected for one print job
+Logo seç… || Choose logo…
+Logoyu kaldır || Remove logo
+Logo şablona eklendi. || Logo added to the template.
+Logo seçilmedi. || No logo selected.
+PNG veya JPEG logo seçin. Dosya en çok 2 MB olabilir. || Choose a PNG or JPEG logo up to 2 MB.
+Logo okunamadı. PNG veya JPEG dosyası seçin. || Could not read the logo. Choose a PNG or JPEG file.
+Üstte hizalama || Top alignment
+Logo genişliği (mm) || Logo width (mm)
+Logo genişliği || Logo width
+Logo etiket alanına orantılı sığdırılır. || The logo is scaled proportionally to fit the label.
+Görsel (PNG veya JPEG) || Image (PNG or JPEG)
+Sol || Left
+Orta || Center
+Sağ || Right
+Sohbet listesine dön || Back to conversations
+Son mesaja git || Jump to latest message
+Bildirimi kapat || Dismiss notification
+Konuşmalar || Conversations
+Notlar ve uyarılar || Notes and alerts
+Genel sohbet || General chat
+Özel mesajlar || Private messages
+Dosya ekle || Attach a file
+Eki kaldır || Remove attachment
+Eki kaydet || Save attachment
+Fotoğrafı gör || View photo
+Dosya adı geçersiz. || Invalid file name.
+Dosya 5 MB sınırını aşamaz ve boş olamaz. || The attachment must be nonempty and no larger than 5 MB.
+Fotoğraf 12 megapiksel sınırını aşamaz. || The image must be no larger than 12 megapixels.
+Fotoğraf okunamadı. || The image could not be read.
+Dosya okunamadı. || The file could not be read.
+Dosya bulunamadı. || File not found.
+Ekip panosu || Team board
+Görevler || Tasks
+Bitenler || Completed
+Açık görev yok. || No open tasks.
+Henüz ekip notu yok. || No team notes yet.
+Tamamlanan görev yok. || No completed tasks.
+Ekip için bir not yazın… || Write a note for the team…
+Yapılacak işi yazın… || Describe what needs to be done…
+Tamamla || Complete
+Yeniden aç || Reopen
+Tamamlayan || Completed by
+Panoyu kapat || Close board
+En yeni || Newest
+Daha eski || Older
+Geçersiz liste. || Invalid list.
+Not veya görev 1–500 karakter olmalı. || A note or task must be 1–500 characters.
+Yapılacak iş bulunamadı. || Task not found.
+Bu sohbeti tüm ekip üyeleri görebilir. || Everyone on the team can see this chat.
+Size gönderilen notlar ve uyarılar burada görünür. || Notes and alerts sent to you appear here.
+Özel konuşma || Private conversation
+Kişi ara… || Search people…
+Eşleşen kişi yok. || No matching people.
+Önceki mesajlar || Earlier messages
+Gönder || Send
+Konuşma kişisi || Conversation contact
+Konuşma kişisi seçin || Choose a contact
+Sen || You
+Gönderilen || Sent
+Alıcı || Recipient
+Alıcı seçin || Choose a recipient
+Mesaj || Message
+Mesajınızı yazın… || Write your message…
+Mesaj gönder || Send message
+Okundu işaretle || Mark as read
+Okumak için bir mesaj seçin. || Select a message to read it.
+Henüz mesaj yok. || No messages yet.
+Mesaj gönderildi. || Message sent.
+Yeni mesaj || New message
+Okunmadı || Unread
+Kullanıcı hesabı etkin değil. || The user account is inactive.
+Geçersiz posta kutusu. || Invalid mailbox.
+Etkin bir alıcı seçin. || Choose an active recipient.
+Geçersiz mesaj türü. || Invalid message type.
+Mesaj 1–1500 karakter olmalı. || Enter a message of 1–1,500 characters.
+Mesaj bulunamadı. || Message not found.
+Yanıtlanacak mesaj bulunamadı. || The message to reply to was not found.
+Mesajlarda ara… || Search messages…
+Tüm mesajlar || All messages
+Notlar || Notes
+Uyarılar || Warnings
+Yalnız okunmamışlar || Unread only
+Yanıtla || Reply
+Yanıtlanan mesaj || Replying to
+Yanıtı iptal et || Cancel reply
+Bu filtrelere uyan mesaj yok. || No messages match these filters.
+Haftalık Excel'i kaydet || Save weekly Excel report
+E-posta ekinin bir kopyasını bilgisayara kaydeder || Save a local copy of the email attachment
+Haftalık Excel kaydedildi. || The weekly Excel report was saved.
+Günlük özet her gün, haftalık Excel seçilen günde aynı saatten sonra gönderilir. Uygulama bildirim alanında açıkken de gönderim çalışır. || The daily summary and the weekly workbook on the selected day are both sent after the configured hour. Sending also works while the app runs in the notification area.
+Son günlük özet || Last daily summary
+Son haftalık rapor (yıl–hafta) || Last weekly report (year–week)
+Henüz gönderilmedi || Not sent yet
+SMTP sunucusunu, alıcıları ve gönderim saatini masaüstü uygulamasındaki Bildirim ayarlarından yapılandırın. || Configure the SMTP server, recipients and send time in the desktop notification settings.
+IFS / stok kodu || IFS / stock code
+Ana depo rafında yok || No stock on main warehouse shelves
+Stok kodu, IFS, ürün, parti veya adres ara… || Search by stock code, IFS, product, lot or location…
+Stok kodu, IFS, ürün, parti, adres veya ekipman ara… || Search by stock code, IFS, product, lot, location or equipment…
 Yine de vermek için düğmeye tekrar basın. || Press the button again to issue anyway.
 ✓ Sorun bulunmadı || ✓ No problems found
 Olası hata denetimi || Possible error audit
@@ -50,6 +211,8 @@ Sütunları sığdır || Fit columns
 Tablo || Table
 Kılavuzu kaydet || Save guide
 Satırı kopyala || Copy row
+Seçili satırları kopyala || Copy selected rows
+Liste bölümü || List section
 Dosya kaydedilemedi: başka bir programda (ör. Excel) açık olabilir. Kapatıp tekrar deneyin. || File could not be saved: it may be open in another program (e.g. Excel). Close it and try again.
 Dosya kaydedilemedi: {} || File could not be saved: {}
 Bu sayfa nasıl kullanılır? || How to use this page?
@@ -183,6 +346,18 @@ Kendi şablonunuz. || Your own template.
 A4 yapışkan etiket kâğıdı || A4 adhesive label sheet
 Etiket yazıcısı (rulo, termal) || Label printer (roll, thermal)
 Kâğıt || Paper
+QR ve barkod || QR and barcode
+Yazı ve firma adı || Typography and company name
+Firma adını etikette göster || Show company name on the label
+Etikette göster || Show on label
+Baskı || Print
+A4 tabaka || A4 sheet
+Izgara (sütun × satır) || Grid (columns × rows)
+Kenar (sol, üst) || Margins (left, top)
+Aralık (yatay, dikey) || Gap (horizontal, vertical)
+Kaydırma (sağa, aşağı) || Offset (right, down)
+Parti etiketi alanları || Lot label fields
+Termal mod || Thermal mode
 Etiket (mm) || Label (mm)
 A4 yerleşimi || A4 layout
 Izgara || Grid
@@ -378,13 +553,11 @@ Makineyi ve kullanılan miktarı kaydedin. Bu miktar alandaki veya seçtiğiniz 
 Tanımlar || Definitions
 Sistem || System
 Ekipman deposu || Equipment store
-Menüyü daralt / genişlet  (Ctrl+B) || Collapse / expand menu  (Ctrl+B)
 Klavye kısayolları || Keyboard shortcuts
 Kullanım kılavuzu || User guide
 Çıkış yap || Sign out
 Genel arama (menü, işlem, rapor, ürün, adres) || Global search (menu, operation, report, product, location)
 Menüdeki sayfalara geç || Go to menu pages
-Kenar menüsünü daralt / genişlet || Collapse / expand the side menu
 Sayfayı ve uyarıları yenile || Refresh page and alerts
 Bu pencere || This window
 Okutulan / seçilen kaydı aç, formu kaydet || Open the scanned / selected entry, save the form
@@ -393,7 +566,24 @@ Aramayı / açılır pencereyi kapat || Close search / popup
 Tabloda seçili satırları kopyala || Copy selected table rows
 Açık / koyu tema || Light / dark theme
 ürün giriş alanında adreslenmeyi bekliyor || products waiting in receiving for putaway
-Menüyü daralt || Collapse menu
+Ürün / parti QR içeriği || Product / lot QR content
+İşlem QR’ı (ürün, parti ve miktar) || Operation QR (product, lot and quantity)
+IFS kodu (yoksa stok kodu) || IFS code (stock code if missing)
+Özel metin veya bağlantı || Custom text or link
+Özel QR içeriği || Custom QR content
+Barkod genişliği || Barcode width
+Barkod yüksekliği || Barcode height
+Barkod genişliği (mm) || Barcode width (mm)
+Barkod yüksekliği (mm) || Barcode height (mm)
+Barkod ölçülerinde 0 otomatik boyut demektir. || Set a barcode dimension to 0 to size it automatically.
+Barkod yalnız parti kodunu içerir. Ölçüler, etikete sığacak şekilde ayarlanır. || The barcode contains the lot code only. Dimensions are adjusted to fit the label.
+Özel QR metni depo işlemlerinde ürün veya parti olarak tanınmayabilir. || A custom QR may not be recognized as a product or lot in warehouse operations.
+Ürün etiketi · Barkod için stoktaki partiyi seçin || Product label · Select an existing lot to print a barcode
+Parti etiketi · Barkod parti kodunu içerir || Lot label · The barcode contains the lot code
+Windows yazıcı sürücüsü || Windows printer driver
+Geçersiz QR içeriği || Invalid QR content
+Özel QR içeriği tek satır olmalı ve 160 baytı geçmemeli. || Custom QR content must be a single line of at most 160 bytes.
+Parti barkodu etikete sığmıyor. Daha geniş bir etiket seçin. || The lot barcode does not fit. Choose a wider label.
 Açık temaya geç || Switch to light theme
 Koyu temaya geç || Switch to dark theme
 Parolanız güncellendi || Your password was updated
@@ -1743,7 +1933,6 @@ Kaynak adresi seçin veya adres QR'ını okutun || Choose the source location or
 Kullanım kayıtlarında makine yazı ile listeden seçilir || In usage records the machine is chosen from this list
 Makine, hat, istasyon… || Machine, line, station…
 Makineye uyan parça ekle… || Add a fitting part…
-Menüyü genişlet || Expand menu
 Merhaba, || Hello,
 Muadil parçalar (stok kodları, virgülle) || Equivalent parts (stock codes, comma separated)
 Planlı bakım / iş emri için gereken parçayı ayırın || Set aside the part needed for planned maintenance / a work order

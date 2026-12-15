@@ -28,8 +28,9 @@ KINDS = {
     "error": ("danger", "x", "İşlem yapılamadı"),
     "warning": ("warning", "alert", "Dikkat"),
     "info": ("primary", "info", "Bilgi"),
+    "chat": ("primary", "chat", "Sohbet"),
 }
-DURATION = {"success": 3800, "info": 5500, "warning": 7500, "error": 9000}   # ms; errors stay longer
+DURATION = {"success": 3800, "info": 5500, "warning": 7500, "error": 9000, "chat": 8500}
 
 
 @dataclass
@@ -149,6 +150,7 @@ class ToastCard(QFrame):
         head = QHBoxLayout()
         head.setSpacing(6)
         self.title = QLabel(notice.title)
+        self.title.setTextFormat(Qt.TextFormat.PlainText)
         self.title.setStyleSheet(f"font-weight:700; color:{c['text']};")
         self.counter = QLabel()
         self.counter.setStyleSheet(f"color:{self.fg}; font-weight:700; font-size:11px;")
@@ -157,9 +159,15 @@ class ToastCard(QFrame):
         head.addStretch(1)
         col.addLayout(head)
         self.text = QLabel(notice.msg)
+        self.text.setTextFormat(Qt.TextFormat.PlainText)
         self.text.setWordWrap(True)
         self.text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.text.setStyleSheet(f"color:{c['muted']};")
+        if notice.kind == "chat" and notice.action:
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.text.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+            for widget in (self.title, self.text, self.counter):
+                widget.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         col.addWidget(self.text)
         if notice.action:
             b = QPushButton(notice.action[0])
@@ -212,9 +220,18 @@ class ToastCard(QFrame):
         super().leaveEvent(e)
 
     def _run_action(self):
+        if self._closing or self.notice.action is None:
+            return
         fn = self.notice.action[1]
         self.dismiss()
         fn()
+
+    def mouseReleaseEvent(self, event):  # noqa: N802
+        if self.notice.kind == "chat" and self.notice.action and event.button() == Qt.MouseButton.LeftButton:
+            event.accept()
+            self._run_action()
+            return
+        super().mouseReleaseEvent(event)
 
     def paintEvent(self, e):
         super().paintEvent(e)
@@ -318,7 +335,7 @@ class DesktopToasts(QObject):
     app's own look. Instead of Windows' plain balloon: icon + app name, coloured kind badge, remaining-time bar,
     'Open' button; pauses on hover, does not steal focus, at most 3 cards stacked."""
     MAX, MARGIN, GAP, PAD = 3, 12, 0, 14
-    LIFE = {"success": 6000, "info": 9000, "warning": 12000, "error": 15000}
+    LIFE = {"success": 6000, "info": 9000, "warning": 12000, "error": 15000, "chat": 10500}
 
     def __init__(self, on_open: Callable | None = None, parent=None):
         super().__init__(parent)
@@ -328,6 +345,9 @@ class DesktopToasts(QObject):
     def show(self, title: str, msg: str, kind: str = "info") -> QWidget:
         n = Notice(msg, kind if kind in KINDS else "info", title,
                    ("Uygulamayı aç", self.on_open) if self.on_open else None)
+        return self.present(n)
+
+    def present(self, n: Notice) -> QWidget:
         w = QWidget(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool | Qt.WindowType.WindowStaysOnTopHint)
         w.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         w.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)

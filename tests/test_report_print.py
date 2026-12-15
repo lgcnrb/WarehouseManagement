@@ -76,9 +76,10 @@ def test_report_list_is_grouped_and_remembers_the_last_report(tmp_path):
     page.refresh()
     heads = [page.list.item(i).text() for i in range(page.list.count())
              if page.list.item(i).data(Qt.ItemDataRole.UserRole) is None]
-    assert heads[:4] == ["Kullanım", "Stok ve sipariş", "Maliyet", "Kontrol"]          # Maliyet: the cost permission
+    assert heads == ["Depo hareketleri", "Kullanım", "Stok ve sipariş", "Kontrol", "Maliyet"]
     page.list.setCurrentRow(0)                                               # a section title → the next report
     assert page.list.currentItem().data(Qt.ItemDataRole.UserRole) is not None and page.report is not None
+    assert page.report.key == "movement_summary"
     page.open_with("shortage")
     page2 = ReportsPage(ctx)
     page2.refresh()

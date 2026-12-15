@@ -178,6 +178,20 @@ def test_table_refresh_preserves_record_selection_only_when_it_still_matches():
     assert selected_key(table) is None
 
 
+def test_table_copy_keeps_numeric_zero_and_skips_hidden_columns():
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtWidgets import QTableWidgetItem
+    from wms.ui.base import make_table, set_rows
+
+    table = make_table(["Ürün", "Adet", "Not"])
+    set_rows(table, [["Conta", 0, "Gizli"]])
+    item = QTableWidgetItem()
+    item.setData(Qt.ItemDataRole.DisplayRole, 0)
+    table.setItem(0, 1, item)
+    table.hideColumn(2)
+    assert table.as_tsv([0]) == "Ürün\tAdet\nConta\t0"
+
+
 def test_navigation_badge_keeps_its_width_after_theme_swap(engine, monkeypatch):
     from PyQt6.QtWidgets import QApplication
     from wms.ui.base import Context
@@ -200,15 +214,15 @@ def test_navigation_badge_keeps_its_width_after_theme_swap(engine, monkeypatch):
             assert badge.isVisible() and badge.text() == "16" and btn.text().strip()
             assert 20 <= badge.width() < 55
             assert badge.x() > btn.width() // 2 and badge.geometry().right() < btn.width()
-        win.toggle_sidebar()
+        win.resize(1100, 700)
         app.processEvents()
-        assert badge.width() == badge.height() == 8
+        assert win.sidebar.width() == 208 and badge.text() == "16" and badge.width() >= 20
     finally:
         win.close()
         apply_theme(app, previous, accent)
 
 
-def test_sidebar_groups_open_on_navigation_and_keep_their_state_in_mini_mode(engine, monkeypatch):
+def test_sidebar_groups_open_on_navigation_and_keep_their_state_on_resize(engine, monkeypatch):
     from PyQt6.QtWidgets import QApplication
     from wms.ui.base import Context
     from wms.ui.main_window import MainWindow
@@ -218,8 +232,6 @@ def test_sidebar_groups_open_on_navigation_and_keep_their_state_in_mini_mode(eng
     user = {"role": "ADMIN", "username": "admin", "full_name": "Admin", "role_label": "Yönetici"}
     window = MainWindow(Context(engine, user), QApplication.instance())
     try:
-        window.collapsed = False
-        window._apply_sidebar()
         window.show()
         assert {section for section, (heading, _) in window.nav_sections.items() if heading.isChecked()} == {
             "Genel", "Depo işlemleri",
@@ -230,12 +242,11 @@ def test_sidebar_groups_open_on_navigation_and_keep_their_state_in_mini_mode(eng
         assert heading.isChecked() and group.isVisible()
         heading.click()
         assert not heading.isChecked() and group.isHidden()
-        window.collapsed = True
-        window._apply_sidebar()
-        assert heading.isHidden() and group.isVisible()
-        window.collapsed = False
-        window._apply_sidebar()
-        assert heading.isVisible() and group.isHidden()
+        window.resize(1500, 750)
+        assert window.sidebar.width() == 224 and heading.isVisible() and group.isHidden()
+        window.resize(1100, 700)
+        assert window.sidebar.width() == 208 and heading.isVisible() and group.isHidden()
+        assert window.nav_buttons["operations"].text().strip()
     finally:
         window.close()
 
@@ -656,15 +667,17 @@ def test_qr_is_drawn_module_by_module():
     payload = "KNV-0002|261104-01|20"
     m = lr._qr_matrix(payload)
     n, cell = len(m), 6
-    img = QImage(n * cell, n * cell, QImage.Format.Format_RGB32)
+    side = (n + 8) * cell
+    img = QImage(side, side, QImage.Format.Format_RGB32)
     img.fill(QColor("white"))
     p = QPainter(img)
-    lr.draw_qr(p, 0, 0, n * cell, payload)
+    lr.draw_qr(p, 0, 0, side, payload)
     p.end()
-    for r in range(n):
-        for c in range(n):
+    for r in range(n + 8):
+        for c in range(n + 8):
             dark = QColor(img.pixel(c * cell + cell // 2, r * cell + cell // 2)).lightness() < 128
-            assert dark == m[r][c], (r, c)
+            expected = 4 <= r < n + 4 and 4 <= c < n + 4 and m[r - 4][c - 4]
+            assert dark == expected, (r, c)
 
 
 def test_label_pdf_pages(tmp_path):
@@ -716,6 +729,7 @@ def test_reports_page_exports(tmp_path):
 
 
 def test_label_designer_printer_settings(engine):
+    from PyQt6.QtWidgets import QApplication
     from wms.db import session_scope
     from wms.services import auth, label_templates as lt
     from wms.ui.base import Context
@@ -726,6 +740,7 @@ def test_label_designer_printer_settings(engine):
                               s.scalar(__import__("sqlalchemy").select(__import__("wms.models", fromlist=["User"]).User)))
     d = LabelDesigner(Context(engine, user), lt.PRESETS[2])
     assert not d.pbox.isHidden()                                  # roll: printer settings visible
+    assert d.settings_tabs.isTabVisible(d.print_tab) and not d.preview_tabs.isTabVisible(1)
     d.rotate.setCurrentIndex(d.rotate.findData(180))
     d.ox.setValue(1.5)
     d.method.setCurrentIndex(d.method.findData("zpl"))
@@ -734,6 +749,21 @@ def test_label_designer_printer_settings(engine):
     assert "ZPL" in d.info.text()
     d.sheet.setCurrentIndex(0)                                    # A4: printer settings hidden
     assert d.pbox.isHidden()
+    assert not d.settings_tabs.isTabVisible(d.print_tab) and d.preview_tabs.isTabVisible(1)
+    assert not d.sheet_pic.pixmap().isNull()
+    d.show()
+    for sheet in ("A4", "roll"):
+        d.sheet.setCurrentIndex(d.sheet.findData(sheet))
+        for width in (760, 1060):
+            d.resize(width, 690)
+            for index in range(d.settings_tabs.count()):
+                if not d.settings_tabs.isTabVisible(index):
+                    continue
+                d.settings_tabs.setCurrentIndex(index)
+                QApplication.processEvents()
+                scroll = d.settings_tabs.currentWidget()
+                assert scroll.widget().width() <= scroll.viewport().width(), (sheet, width, index)
+            assert d.pic.pixmap().width() <= d.pic.width()
     d.close()
 
 
